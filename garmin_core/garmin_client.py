@@ -1,0 +1,312 @@
+"""
+Client Garmin Connect per convertire un WorkoutProposal nei payload ufficiali Garmin Connect
+e caricarli/aggiornarli/eliminarli sull'account dell'utente.
+"""
+from __future__ import annotations
+
+import os
+from typing import Any, Optional
+from garminconnect import Garmin
+from garminconnect.workout import (
+    ConditionType,
+    StepType,
+    TargetType,
+    pace_to_mps,
+)
+
+from garmin_core.workout_schema import WorkoutItem, WorkoutProposal
+
+DEFAULT_TOKEN_STORE = os.path.expanduser("~/.garminconnect")
+
+SPORT_TYPES = {
+    "running": {"sportTypeId": 1, "sportTypeKey": "running", "displayOrder": 1},
+    "strength_training": {"sportTypeId": 5, "sportTypeKey": "strength_training", "displayOrder": 5},
+    "cardio_training": {"sportTypeId": 6, "sportTypeKey": "cardio_training", "displayOrder": 6},
+}
+
+STEP_TYPES = {
+    "warmup": {"stepTypeId": StepType.WARMUP, "stepTypeKey": "warmup", "displayOrder": 1},
+    "cooldown": {"stepTypeId": StepType.COOLDOWN, "stepTypeKey": "cooldown", "displayOrder": 2},
+    "interval": {"stepTypeId": StepType.INTERVAL, "stepTypeKey": "interval", "displayOrder": 3},
+    "recovery": {"stepTypeId": StepType.RECOVERY, "stepTypeKey": "recovery", "displayOrder": 4},
+    "rest": {"stepTypeId": StepType.REST, "stepTypeKey": "rest", "displayOrder": 5},
+    "repeat": {"stepTypeId": StepType.REPEAT, "stepTypeKey": "repeat", "displayOrder": 6},
+}
+
+CONDITION_TYPES = {
+    "lap.button": {"conditionTypeId": ConditionType.LAP_BUTTON, "conditionTypeKey": "lap.button", "displayOrder": 1, "displayable": True},
+    "time": {"conditionTypeId": ConditionType.TIME, "conditionTypeKey": "time", "displayOrder": 2, "displayable": True},
+    "distance": {"conditionTypeId": ConditionType.DISTANCE, "conditionTypeKey": "distance", "displayOrder": 3, "displayable": True},
+    "reps": {"conditionTypeId": ConditionType.REPS, "conditionTypeKey": "reps", "displayOrder": 10, "displayable": True},
+}
+
+NO_TARGET = {"workoutTargetTypeId": TargetType.NO_TARGET, "workoutTargetTypeKey": "no.target", "displayOrder": 1}
+HR_ZONE_TARGET = {"workoutTargetTypeId": TargetType.HEART_RATE_ZONE, "workoutTargetTypeKey": "heart.rate.zone", "displayOrder": 4}
+PACE_ZONE_TARGET = {"workoutTargetTypeId": TargetType.PACE_ZONE, "workoutTargetTypeKey": "pace.zone", "displayOrder": 6}
+
+
+def _parse_pace_str(pace_str: str) -> float:
+    """Converte 'MM:SS' al km in metri al secondo (m/s)."""
+    parts = pace_str.strip().split(":")
+    minutes = int(parts[0])
+    seconds = int(parts[1]) if len(parts) > 1 else 0
+    return pace_to_mps(minutes, seconds, "km")
+
+
+def _apply_targets(step_dict: dict[str, Any], item: WorkoutItem) -> None:
+    """Applica eventuale Zona Cardio o Passo min/km allo step."""
+    if item.pace_min_per_km_fast and item.pace_min_per_km_slow:
+        mps_slow = _parse_pace_str(item.pace_min_per_km_slow)
+        mps_fast = _parse_pace_str(item.pace_min_per_km_fast)
+        step_dict["targetType"] = PACE_ZONE_TARGET
+        step_dict["targetValueOne"] = min(mps_slow, mps_fast)
+        step_dict["targetValueTwo"] = max(mps_slow, mps_fast)
+    elif item.hr_zone and item.hr_zone > 0:
+        step_dict["targetType"] = HR_ZONE_TARGET
+        step_dict["zoneNumber"] = int(item.hr_zone)
+    else:
+        step_dict["targetType"] = NO_TARGET
+
+
+def build_garmin_workout_payload(proposal: WorkoutProposal) -> dict[str, Any]:
+    """Costruisce il dizionario JSON pronto per `client.upload_workout(payload)`."""
+    sport_info = SPORT_TYPES.get(proposal.sport_type, SPORT_TYPES["strength_training"])
+    steps: list[dict[str, Any]] = []
+    step_order = 1
+    estimated_secs = 0
+
+    for item in proposal.items:
+        if item.item_type in ("warmup", "cooldown", "recovery", "interval"):
+            st_key = item.item_type
+            step: dict[str, Any] = {
+                "type": "ExecutableStepDTO",
+                "stepOrder": step_order,
+                "stepType": STEP_TYPES[st_key],
+                "description": item.notes or "",
+            }
+            if item.use_lap_button:
+                step["endCondition"] = CONDITION_TYPES["lap.button"]
+                estimated_secs += 180
+            elif item.distance_meters and item.distance_meters > 0:
+                step["endCondition"] = CONDITION_TYPES["distance"]
+                step["endConditionValue"] = float(item.distance_meters)
+                estimated_secs += int(item.distance_meters * 0.36)
+            else:
+                dur = float(item.duration_seconds if item.duration_seconds and item.duration_seconds > 0 else 300)
+                step["endCondition"] = CONDITION_TYPES["time"]
+                step["endConditionValue"] = dur
+                estimated_secs += int(dur)
+
+            _apply_targets(step, item)
+
+            if item.category:
+                step["category"] = item.category
+                step["exerciseName"] = item.exercise_name or ""
+
+            steps.append(step)
+            step_order += 1
+
+        elif item.item_type == "exercise_sets":
+            sets_count = int(item.sets if item.sets and item.sets > 0 else 3)
+            group_order = step_order
+
+            # Step di lavoro (ripetizioni o durata in secondi)
+            work_step: dict[str, Any] = {
+                "type": "ExecutableStepDTO",
+                "stepOrder": group_order + 1,
+                "childStepId": group_order,
+                "stepType": STEP_TYPES["interval"],
+                "targetType": NO_TARGET,
+                "category": item.category or "CORE",
+                "exerciseName": item.exercise_name or "",
+                "description": item.notes or "",
+            }
+            if item.duration_seconds and item.duration_seconds > 0:
+                work_step["endCondition"] = CONDITION_TYPES["time"]
+                work_step["endConditionValue"] = float(item.duration_seconds)
+                estimated_secs += sets_count * int(item.duration_seconds)
+            elif item.reps and item.reps > 0:
+                work_step["endCondition"] = CONDITION_TYPES["reps"]
+                work_step["endConditionValue"] = float(item.reps)
+                estimated_secs += sets_count * 45
+            else:
+                work_step["endCondition"] = CONDITION_TYPES["lap.button"]
+                estimated_secs += sets_count * 45
+
+            if item.weight_kg and item.weight_kg > 0:
+                work_step["weightValue"] = float(item.weight_kg)
+                work_step["weightUnit"] = {"unitId": 8, "unitKey": "kilogram", "factor": 1000.0}
+
+            # Step di recupero tra le serie
+            rest_step: dict[str, Any] = {
+                "type": "ExecutableStepDTO",
+                "stepOrder": group_order + 2,
+                "childStepId": group_order,
+                "stepType": STEP_TYPES["rest"],
+                "targetType": NO_TARGET,
+            }
+            if item.rest_use_lap_button:
+                rest_step["endCondition"] = CONDITION_TYPES["lap.button"]
+                estimated_secs += sets_count * 60
+            else:
+                rest_sec = float(item.rest_seconds if item.rest_seconds is not None and item.rest_seconds >= 0 else 60)
+                rest_step["endCondition"] = CONDITION_TYPES["time"]
+                rest_step["endConditionValue"] = rest_sec
+                estimated_secs += sets_count * int(rest_sec)
+
+            if item.rest_description:
+                rest_step["description"] = item.rest_description
+
+            repeat_group: dict[str, Any] = {
+                "type": "RepeatGroupDTO",
+                "stepOrder": group_order,
+                "stepType": STEP_TYPES["repeat"],
+                "numberOfIterations": sets_count,
+                "smartRepeat": False,
+                "description": item.notes or "",
+                "workoutSteps": [work_step, rest_step],
+            }
+            steps.append(repeat_group)
+            step_order += 3
+
+        elif item.item_type == "repeat_intervals":
+            reps_count = int(item.sets if item.sets and item.sets > 0 else 1)
+            group_order = step_order
+
+            work_step = {
+                "type": "ExecutableStepDTO",
+                "stepOrder": group_order + 1,
+                "childStepId": group_order,
+                "stepType": STEP_TYPES["interval"],
+                "description": item.notes or "",
+            }
+            if item.distance_meters and item.distance_meters > 0:
+                work_step["endCondition"] = CONDITION_TYPES["distance"]
+                work_step["endConditionValue"] = float(item.distance_meters)
+                estimated_secs += reps_count * int(item.distance_meters * 0.36)
+            elif item.duration_seconds and item.duration_seconds > 0:
+                work_step["endCondition"] = CONDITION_TYPES["time"]
+                work_step["endConditionValue"] = float(item.duration_seconds)
+                estimated_secs += reps_count * int(item.duration_seconds)
+            else:
+                work_step["endCondition"] = CONDITION_TYPES["lap.button"]
+                estimated_secs += reps_count * 120
+
+            _apply_targets(work_step, item)
+
+            rec_step: dict[str, Any] = {
+                "type": "ExecutableStepDTO",
+                "stepOrder": group_order + 2,
+                "childStepId": group_order,
+                "stepType": STEP_TYPES["recovery"],
+                "targetType": NO_TARGET,
+                "description": item.rest_description or "Recupero",
+            }
+            if item.rest_use_lap_button:
+                rec_step["endCondition"] = CONDITION_TYPES["lap.button"]
+                estimated_secs += reps_count * 60
+            else:
+                rest_sec = float(item.rest_seconds if item.rest_seconds is not None and item.rest_seconds >= 0 else 60)
+                rec_step["endCondition"] = CONDITION_TYPES["time"]
+                rec_step["endConditionValue"] = rest_sec
+                estimated_secs += reps_count * int(rest_sec)
+
+            repeat_group = {
+                "type": "RepeatGroupDTO",
+                "stepOrder": group_order,
+                "stepType": STEP_TYPES["repeat"],
+                "numberOfIterations": reps_count,
+                "smartRepeat": False,
+                "workoutSteps": [work_step, rec_step],
+            }
+            steps.append(repeat_group)
+            step_order += 3
+
+    return {
+        "workoutName": proposal.workout_name,
+        "description": proposal.description or "",
+        "sportType": sport_info,
+        "estimatedDurationInSecs": max(estimated_secs, 600),
+        "workoutSegments": [
+            {
+                "segmentOrder": 1,
+                "sportType": sport_info,
+                "workoutSteps": steps,
+            }
+        ],
+    }
+
+
+class GarminWorkoutManager:
+    """Gestore connessione e operazioni sugli allenamenti Garmin Connect."""
+
+    def __init__(self, token_store: str = DEFAULT_TOKEN_STORE, token_b64: Optional[str] = None):
+        self.token_store = token_store
+        self.token_b64 = token_b64 or os.environ.get("GARMIN_TOKENS_B64", "").strip()
+        self._client: Optional[Garmin] = None
+
+    def connect(self) -> Garmin:
+        if self._client is None:
+            client = Garmin()
+            if self.token_b64:
+                import base64
+                import tempfile
+                raw_json = base64.b64decode(self.token_b64).decode("utf-8")
+                temp_dir = tempfile.mkdtemp(prefix="garmin_token_")
+                token_file = os.path.join(temp_dir, "garmin_tokens.json")
+                with open(token_file, "w", encoding="utf-8") as f:
+                    f.write(raw_json)
+                client.login(tokenstore=temp_dir)
+            else:
+                client.login(tokenstore=self.token_store)
+            self._client = client
+        return self._client
+
+    def get_user_name(self) -> str:
+        client = self.connect()
+        return client.get_full_name() or "Utente Garmin"
+
+    def list_workouts(self, limit: int = 20) -> list[dict[str, Any]]:
+        client = self.connect()
+        workouts = client.get_workouts() or []
+        return workouts[:limit]
+
+    def find_workouts_by_name(self, workout_name: str) -> list[dict[str, Any]]:
+        """Restituisce gli allenamenti esistenti con lo stesso identico nome (case-insensitive)."""
+        workouts = self.list_workouts(limit=50)
+        target = workout_name.strip().lower()
+        return [
+            w for w in workouts
+            if (w.get("workoutName") or "").strip().lower() == target
+        ]
+
+    def delete_workout(self, workout_id: int | str) -> None:
+        client = self.connect()
+        client.delete_workout(str(workout_id))
+
+    def upload_proposal(
+        self,
+        proposal: WorkoutProposal,
+        replace_existing: bool = False,
+    ) -> dict[str, Any]:
+        """
+        Carica il WorkoutProposal su Garmin Connect.
+        Se `replace_existing=True`, elimina prima eventuali allenamenti con lo stesso nome.
+        """
+        client = self.connect()
+        deleted_ids = []
+        if replace_existing:
+            existing = self.find_workouts_by_name(proposal.workout_name)
+            for w in existing:
+                w_id = w.get("workoutId")
+                if w_id:
+                    self.delete_workout(w_id)
+                    deleted_ids.append(w_id)
+
+        payload = build_garmin_workout_payload(proposal)
+        res = client.upload_workout(payload)
+        return {
+            "workoutId": res.get("workoutId"),
+            "workoutName": res.get("workoutName", proposal.workout_name),
+            "deletedIds": deleted_ids,
+        }
