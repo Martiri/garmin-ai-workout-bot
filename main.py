@@ -356,8 +356,8 @@ def handle_update(update: dict[str, Any]) -> None:
 
         text = (msg.get("text") or msg.get("caption") or "").strip()
 
-        # Comandi
-        if text.startswith("/start") or text.startswith("/help"):
+        cmd = text.lower().split()[0] if text else ""
+        if cmd in ("/start", "/help") or cmd.startswith(("/start@", "/help@")):
             save_cloud_proposal(None)
             save_cloud_session(None, None)
             mgr = GarminWorkoutManager()
@@ -376,30 +376,37 @@ def handle_update(update: dict[str, Any]) -> None:
                 "3. Ti mostrerò l'**anteprima completa**.\n"
                 "4. Potrai confermare con **✅ Carica su Garmin** oppure scrivermi in chat qualsiasi modifica.\n\n"
                 "🛠 *Comandi utili:*\n"
-                "• `/lista` — Vedi ed elimina gli allenamenti salvati su Garmin\n"
+                "• `/lista` o `/list` — Vedi ed elimina gli allenamenti salvati su Garmin\n"
                 "• `/annulla` — Azzera l'allenamento in memoria"
             )
             safe_reply_text(chat_id, welcome)
             return
 
-        if text.startswith("/annulla"):
+        if cmd == "/annulla" or cmd.startswith("/annulla@"):
             save_cloud_proposal(None)
             save_cloud_session(None, None)
             safe_reply_text(chat_id, "🗑️ Sessione azzerata. Mandami pure una nuova foto o testo quando vuoi!")
             return
 
-        if text.startswith("/lista"):
+        if cmd in ("/lista", "/list") or cmd.startswith(("/lista@", "/list@")):
             wait_res = safe_reply_text(chat_id, "🔄 Lettura degli allenamenti dal tuo account Garmin Connect...")
             w_msg_id = wait_res.get("result", {}).get("message_id")
             mgr = GarminWorkoutManager()
             try:
-                workouts = mgr.list_workouts(12)
+                workouts = mgr.list_workouts(15)
             except Exception as e:
-                safe_edit_text(chat_id, w_msg_id, f"❌ Errore di connessione a Garmin Connect: {e}")
+                logger.exception("Errore recupero lista allenamenti Garmin")
+                if w_msg_id:
+                    safe_edit_text(chat_id, w_msg_id, f"❌ Errore durante il recupero da Garmin Connect:\n`{e}`")
+                else:
+                    safe_reply_text(chat_id, f"❌ Errore durante il recupero da Garmin Connect:\n`{e}`")
                 return
 
             if not workouts:
-                safe_edit_text(chat_id, w_msg_id, "📭 Non ci sono allenamenti salvati sul tuo Garmin Connect.")
+                if w_msg_id:
+                    safe_edit_text(chat_id, w_msg_id, "📭 Non ci sono allenamenti salvati sul tuo Garmin Connect.")
+                else:
+                    safe_reply_text(chat_id, "📭 Non ci sono allenamenti salvati sul tuo Garmin Connect.")
                 return
 
             lines = ["📋 *Ultimi allenamenti sul tuo Garmin Connect:*\n_(Premi 🗑️ per eliminare)_"]
