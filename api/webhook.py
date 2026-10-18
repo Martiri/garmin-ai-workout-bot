@@ -451,28 +451,28 @@ def handle_update(update: dict[str, Any]) -> None:
             safe_edit_text(chat_id, w_msg_id, f"❌ Errore durante l'analisi: `{e}`")
 
 
-class handler(BaseHTTPRequestHandler):
-    """Entrypoint HTTP per Vercel Serverless Function."""
+def app(environ: dict, start_response: Any) -> list[bytes]:
+    """Interfaccia WSGI standard per Vercel Python Serverless."""
+    method = environ.get("REQUEST_METHOD", "GET")
+    if method == "GET":
+        start_response("200 OK", [("Content-Type", "text/plain; charset=utf-8")])
+        return [b"Garmin AI Workout Webhook Online (Vercel Serverless)"]
 
-    def do_GET(self) -> None:
-        self.send_response(200)
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
-        self.end_headers()
-        self.wfile.write(b"Garmin AI Workout Webhook Online (Vercel Serverless)")
+    try:
+        content_length = int(environ.get("CONTENT_LENGTH", 0) or 0)
+    except (ValueError, TypeError):
+        content_length = 0
 
-    def do_POST(self) -> None:
-        content_len = int(self.headers.get("Content-Length", 0))
-        post_body = self.rfile.read(content_len)
-        try:
-            update = json.loads(post_body.decode("utf-8"))
-            handle_update(update)
-        except Exception as e:
-            logger.exception("Errore gestione update webhook")
+    request_body = environ["wsgi.input"].read(content_length) if content_length > 0 else b"{}"
+    try:
+        update = json.loads(request_body.decode("utf-8"))
+        handle_update(update)
+    except Exception as e:
+        logger.exception("Errore gestione update webhook WSGI")
 
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.end_headers()
-        self.wfile.write(b'{"status": "ok"}')
+    start_response("200 OK", [("Content-Type", "application/json")])
+    return [b'{"status": "ok"}']
 
 
-Handler = handler
+handler = app
+Handler = app
