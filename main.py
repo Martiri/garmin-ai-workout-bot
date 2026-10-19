@@ -5,15 +5,18 @@ Compatibile con l'infrastruttura Python Serverless di Vercel.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import os
+import re
 import sys
+import time
+import urllib.parse
+import urllib.request
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, Optional
-import urllib.request
-import urllib.parse
 
 # Configura path per trovare garmin_core
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -182,19 +185,20 @@ def format_workout_list_message(
     return "\n".join(lines), {"inline_keyboard": buttons}
 
 
-def safe_edit_text(chat_id: int, message_id: int, text: str, reply_markup: Optional[dict[str, Any]] = None) -> None:
+def safe_edit_text(chat_id: int, message_id: int, text: str, reply_markup: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "chat_id": chat_id,
         "message_id": message_id,
         "text": text,
         "parse_mode": "Markdown",
     }
-    if reply_markup:
+    if reply_markup is not None:
         payload["reply_markup"] = reply_markup
     res = tg_api_call("editMessageText", payload)
     if not res.get("ok"):
         payload.pop("parse_mode", None)
-        tg_api_call("editMessageText", payload)
+        res = tg_api_call("editMessageText", payload)
+    return res
 
 
 def safe_reply_text(chat_id: int, text: str, reply_markup: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -728,13 +732,17 @@ def handle_update(update: dict[str, Any]) -> None:
                 keyboard = build_album_choice_keyboard()
 
                 prompt_msg_id = album_data.get("prompt_msg_id")
-                if not prompt_msg_id:
+                edited = False
+                if prompt_msg_id:
+                    res_edit = safe_edit_text(chat_id, prompt_msg_id, prompt_text, reply_markup=keyboard)
+                    if res_edit.get("ok"):
+                        edited = True
+
+                if not edited:
                     res = safe_reply_text(chat_id, prompt_text, reply_markup=keyboard)
                     new_id = res.get("result", {}).get("message_id")
                     if new_id:
                         album_data["prompt_msg_id"] = new_id
-                else:
-                    safe_edit_text(chat_id, prompt_msg_id, prompt_text, reply_markup=keyboard)
 
                 try:
                     buf_file.write_text(json.dumps(album_data), encoding="utf-8")
