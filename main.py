@@ -153,6 +153,16 @@ def safe_reply_text(chat_id: int, text: str, reply_markup: Optional[dict[str, An
     return res
 
 
+def safe_delete_message(chat_id: int, message_id: int) -> None:
+    """Cancella un messaggio da Telegram in modo sicuro senza sollevare eccezioni bloccanti."""
+    if not message_id:
+        return
+    try:
+        tg_api_call("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+    except Exception as e:
+        logger.debug(f"Impossibile eliminare messaggio {message_id}: {e}")
+
+
 def save_cloud_proposal(workout: Optional[WorkoutProposal]) -> None:
     p = Path("/tmp/last_proposal.tmp.json")
     try:
@@ -181,10 +191,11 @@ def save_cloud_session(
     workout_queue: Optional[list[str]] = None,
     queue_index: Optional[int] = None,
     album_photos_b64: Optional[list[str]] = None,
+    preview_message_id: Optional[int] = None,
 ) -> None:
     p = Path("/tmp/last_session.tmp.json")
     try:
-        if raw_text is None and detected_titles is None and workout_queue is None and queue_index is None and album_photos_b64 is None:
+        if raw_text is None and detected_titles is None and workout_queue is None and queue_index is None and album_photos_b64 is None and preview_message_id is None:
             if p.exists():
                 p.unlink()
             return
@@ -204,6 +215,8 @@ def save_cloud_session(
             data["queue_index"] = queue_index
         if album_photos_b64 is not None:
             data["album_photos_b64"] = album_photos_b64
+        if preview_message_id is not None:
+            data["preview_message_id"] = preview_message_id
         p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception as e:
         logger.warning(f"Errore save_cloud_session: {e}")
@@ -282,6 +295,7 @@ def process_analysis_result(chat_id: int, message_id: int, result: AIAnalysisRes
         full_text,
         reply_markup=build_preview_keyboard(has_queue=has_queue, queue_remaining=queue_remaining),
     )
+    save_cloud_session(preview_message_id=message_id)
 
 
 def proceed_next_queued_workout(chat_id: int, message_id: int) -> None:
@@ -646,13 +660,20 @@ def handle_update(update: dict[str, Any]) -> None:
         else:
             images_bytes = []
 
-        wait_res = safe_reply_text(chat_id, "🤖 Analizzo con Gemini e preparo l'allenamento Garmin...")
+        current_workout = load_cloud_proposal() if not images_bytes else None
+        meta = load_cloud_session()
+
+        # Se l'utente sta modificando un allenamento esistente, cancelliamo la vecchia anteprima dalla chat!
+        if current_workout is not None and meta.get("preview_message_id"):
+            safe_delete_message(chat_id, meta["preview_message_id"])
+            save_cloud_session(preview_message_id=0)
+
+        wait_prompt = "🤖 Applico le modifiche richieste all'allenamento..." if current_workout else "🤖 Analizzo con Gemini e preparo l'allenamento Garmin..."
+        wait_res = safe_reply_text(chat_id, wait_prompt)
         w_msg_id = wait_res.get("result", {}).get("message_id")
 
         try:
             parser = GarminAIParser()
-            current_workout = load_cloud_proposal() if not images_bytes else None
-            meta = load_cloud_session()
             conv_context = meta.get("last_raw_text") if current_workout is None else None
 
             result = parser.analyze_input(

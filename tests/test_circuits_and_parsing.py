@@ -205,10 +205,56 @@ def test_ai_parsing_crossfit_cindy():
     print("✅ Test AI Parsing su CrossFit Cindy superato con successo!")
 
 
+def test_conversational_modification():
+    from dotenv import load_dotenv
+    load_dotenv(PROJECT_ROOT / ".env")
+    from garmin_core.ai_parser import GarminAIParser
+
+    # Bozza iniziale
+    proposal = WorkoutProposal(
+        workout_name="Mercoledì: Corpo Libero e Core Estremo",
+        sport_type="strength_training",
+        items=[
+            WorkoutItem(item_type="exercise_sets", category="PULL_UP", exercise_name="PULL_UP", sets=4, reps=8, rest_seconds=120, notes="Trazioni"),
+            WorkoutItem(item_type="exercise_sets", category="PUSH_UP", exercise_name="PUSH_UP", sets=4, reps=15, rest_seconds=90, notes="Piegamenti"),
+            WorkoutItem(item_type="exercise_sets", category="LUNGE", exercise_name="DUMBBELL_LUNGE", sets=3, reps=12, weight_kg=14.0, rest_seconds=90, notes="Affondi"),
+            WorkoutItem(
+                item_type="circuit",
+                circuit_rounds=3,
+                circuit_rest_between_rounds=120,
+                circuit_stations=[
+                    CircuitStation(category="LEG_RAISE", exercise_name="HANGING_LEG_RAISE", reps=10, rest_seconds=20),
+                    CircuitStation(category="SIT_UP", exercise_name="V_UP", reps=15, rest_seconds=20),
+                    CircuitStation(category="CRUNCH", exercise_name="HOLLOW_ROCK", duration_seconds=45, rest_seconds=20),
+                    CircuitStation(category="PLANK", exercise_name="CROSS_BODY_MOUNTAIN_CLIMBER", duration_seconds=40, rest_seconds=0),
+                ]
+            ),
+        ]
+    )
+
+    user_mod = "Metti 90 secondi di recupero alle trazioni invece di 2 minuti, e negli affondi porta le serie a 4 con 16 kg. Inoltre nel circuito addominali fai fare 4 giri invece di 3."
+    print("\n🤖 Avvio test modifica conversazionale...")
+    parser = GarminAIParser()
+    result = parser.analyze_input(user_text=user_mod, current_workout=proposal)
+    assert result.status == "ready_for_preview"
+    assert result.workout is not None
+    assert len(result.workout.items) == 4
+
+    pull_ups = result.workout.items[0]
+    assert pull_ups.rest_seconds in (90, 90.0)
+
+    lunges = result.workout.items[2]
+    assert lunges.sets == 4
+    assert lunges.weight_kg == 16.0
+
+    circ = result.workout.items[3]
+    assert circ.circuit_rounds == 4
+    assert len(circ.circuit_stations) == 4
+    print("ASSISTANT MESSAGE:", result.assistant_message)
+    print("✅ Test Modifica Conversazionale superato con successo!")
+
+
 if __name__ == "__main__":
     import time
     test_circuit_schema_and_snapping()
-    test_ai_parsing_wednesday_circuit()
-    print("⏳ Attendo 4 secondi per non saturare la quota API Gemini...")
-    time.sleep(4.0)
-    test_ai_parsing_crossfit_cindy()
+    test_conversational_modification()

@@ -545,14 +545,26 @@ class GarminAIParser:
         if current_workout is not None:
             workout_json = current_workout.model_dump_json(indent=2)
             prompt_parts.append(
-                f"BOZZA ATTUALE DELL'ALLENAMENTO (JSON):\n{workout_json}\n\n"
-                "L'utente ha inviato il messaggio qui sotto per rispondere a una domanda "
-                "(es. indicare i tempi di recupero mancanti o scegliere il giorno) oppure per chiedere modifiche "
-                "alla bozza attuale. Aggiorna l'allenamento di conseguenza e, se ora tutti i dati (inclusi i recuperi) "
-                "sono completi, imposta status='ready_for_preview'."
+                f"BOZZA ATTUALE DELL'ALLENAMENTO (JSON):\n{workout_json}"
             )
-
-        if user_text:
+            if user_text:
+                prompt_parts.append(
+                    f"MESSAGGIO DELL'UTENTE CON LE MODIFICHE RICHIESTE:\n\"{user_text}\"\n\n"
+                    "COMPITO: Modifica la BOZZA ATTUALE DELL'ALLENAMENTO (JSON) applicando con precisione le istruzioni dell'utente:\n"
+                    "- Se chiede di cambiare tempi di recupero (es. 'metti 90s', 'aumenta la pausa'), serie, ripetizioni o carichi in kg, modificali nei relativi esercizi.\n"
+                    "- Se chiede di sostituire o cambiare un esercizio (es. 'al posto di X metti Y'), sostituiscilo mappandolo sul codice Garmin ufficiale corrispondente.\n"
+                    "- Se chiede di rimuovere o eliminare un esercizio (es. 'togli il secondo esercizio', 'cancella gli affondi'), rimuovilo dall'array items.\n"
+                    "- Se chiede di aggiungere un esercizio, aggiungilo nella posizione corretta.\n"
+                    "- Se chiede di cambiare il nome dell'allenamento o le note tecniche, aggiornali.\n"
+                    "- Se chiede modifiche a un circuito (stazioni, numero di giri o recupero tra i giri), aggiorna il blocco circuito.\n"
+                    "- IMPORTANTE: Mantieni invariati tutti gli altri esercizi, serie e dettagli che l'utente non ha chiesto di modificare!\n"
+                    "Imposta status='ready_for_preview' e spiega in assistant_message cosa hai modificato."
+                )
+            else:
+                prompt_parts.append(
+                    "Conferma o aggiorna la bozza attuale dell'allenamento impostando status='ready_for_preview'."
+                )
+        elif user_text:
             prompt_parts.append(
                 f"MESSAGGIO / TESTO DELLA SCHEDA:\n{user_text}\n\n"
                 "COMPITO: Estrai TUTTI gli esercizi e circuiti presenti nella scheda in ordine cronologico. "

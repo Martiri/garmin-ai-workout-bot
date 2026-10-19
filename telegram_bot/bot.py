@@ -235,10 +235,11 @@ def save_session_meta(
     detected_titles: Optional[list[str]] = None,
     workout_queue: Optional[list[str]] = None,
     queue_index: Optional[int] = None,
+    preview_message_id: Optional[int] = None,
 ) -> None:
     import json
     try:
-        if raw_text is None and detected_titles is None and workout_queue is None and queue_index is None:
+        if raw_text is None and detected_titles is None and workout_queue is None and queue_index is None and preview_message_id is None:
             if LAST_SESSION_PATH.exists():
                 LAST_SESSION_PATH.unlink()
             return
@@ -256,6 +257,8 @@ def save_session_meta(
             data["workout_queue"] = workout_queue
         if queue_index is not None:
             data["queue_index"] = queue_index
+        if preview_message_id is not None:
+            data["preview_message_id"] = preview_message_id
         LAST_SESSION_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception as e:
         logger.warning(f"Impossibile salvare last_session.tmp.json: {e}")
@@ -269,6 +272,16 @@ def load_session_meta() -> dict[str, Any]:
     except Exception as e:
         logger.warning(f"Impossibile caricare last_session.tmp.json: {e}")
     return {}
+
+
+async def safe_delete_message(context: ContextTypes.DEFAULT_TYPE, chat_id: int, message_id: int) -> None:
+    """Cancella un messaggio da Telegram in modo sicuro."""
+    if not message_id:
+        return
+    try:
+        await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
+    except Exception as e:
+        logger.debug(f"Impossibile eliminare messaggio {message_id}: {e}")
 
 
 async def safe_edit_text(target_message: Any, text: str, reply_markup: Optional[InlineKeyboardMarkup] = None) -> None:
@@ -356,6 +369,10 @@ async def send_analysis_response(
         full_text,
         reply_markup=build_preview_keyboard(has_queue=has_queue, queue_remaining=queue_remaining),
     )
+    prev_id = getattr(target_message, "message_id", None)
+    if prev_id:
+        context.user_data["preview_message_id"] = prev_id
+        save_session_meta(preview_message_id=prev_id)
 
 
 async def proceed_next_queued_workout(
@@ -479,11 +496,20 @@ async def handle_photo_or_text(update: Update, context: ContextTypes.DEFAULT_TYP
             context.user_data.pop("last_images_list", None)
             save_session_meta(raw_text=user_text, detected_titles=[])
 
-    wait_msg = await message.reply_text("🤖 Analizzo con Gemini e preparo l'allenamento Garmin...")
+    current_workout: Optional[WorkoutProposal] = context.user_data.get("current_workout")
+    # Se l'utente sta modificando un allenamento esistente, cancelliamo la vecchia anteprima dalla chat!
+    meta = load_session_meta()
+    old_preview_id = context.user_data.get("preview_message_id") or meta.get("preview_message_id")
+    if current_workout is not None and old_preview_id:
+        await safe_delete_message(context, message.chat_id, old_preview_id)
+        context.user_data["preview_message_id"] = None
+        save_session_meta(preview_message_id=0)
+
+    wait_prompt = "🤖 Applico le modifiche richieste all'allenamento..." if current_workout else "🤖 Analizzo con Gemini e preparo l'allenamento Garmin..."
+    wait_msg = await message.reply_text(wait_prompt)
 
     try:
         parser = GarminAIParser()
-        current_workout: Optional[WorkoutProposal] = context.user_data.get("current_workout")
         conv_context = context.user_data.get("last_raw_text")
         # Passiamo le immagini grezze solo se non abbiamo già né una bozza né il testo OCR salvato
         images_list: Optional[list[bytes]] = None
