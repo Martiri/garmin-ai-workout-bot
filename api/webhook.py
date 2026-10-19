@@ -68,6 +68,39 @@ def download_file(file_path: str) -> bytes:
         return resp.read()
 
 
+def download_photo_by_id(file_id: str) -> Optional[bytes]:
+    res = tg_api_call("getFile", {"file_id": file_id})
+    if res.get("ok"):
+        file_path = res["result"].get("file_path")
+        if file_path:
+            try:
+                return download_file(file_path)
+            except Exception as e:
+                logger.error(f"Errore download_file {file_path}: {e}")
+    return None
+
+
+def extract_file_ids_from_message(msg: dict[str, Any]) -> list[str]:
+    """Estrae i file_id Telegram memorizzati nel link invisibile del messaggio."""
+    import urllib.parse
+    for entity in msg.get("entities", []):
+        if entity.get("type") == "text_link":
+            url = entity.get("url", "")
+            if "garmin.bot/?ids=" in url:
+                parsed = urllib.parse.urlparse(url)
+                qs = urllib.parse.parse_qs(parsed.query)
+                raw_ids = qs.get("ids", [""])[0]
+                if raw_ids:
+                    return [i.strip() for i in raw_ids.split(",") if i.strip()]
+    text = msg.get("text", "")
+    if "garmin.bot/?ids=" in text:
+        import re
+        match = re.search(r"https://garmin\.bot/\?ids=([^\)\s]+)", text)
+        if match:
+            return [i.strip() for i in match.group(1).split(",") if i.strip()]
+    return []
+
+
 def build_preview_keyboard(has_queue: bool = False, queue_remaining: int = 0) -> dict[str, Any]:
     upload_text = f"✅ Carica su Garmin ({queue_remaining} rimanenti)" if has_queue and queue_remaining > 0 else "✅ Carica su Garmin"
     buttons = [
@@ -397,6 +430,14 @@ def handle_update(update: dict[str, Any]) -> None:
                     except Exception:
                         pass
 
+            # Se la memoria locale è vuota, recuperiamo i file_id direttamente dal messaggio Telegram!
+            if not images_list:
+                file_ids = extract_file_ids_from_message(msg)
+                for fid in file_ids:
+                    img_bytes = download_photo_by_id(fid)
+                    if img_bytes:
+                        images_list.append(img_bytes)
+
             if not images_list and not meta.get("last_raw_text"):
                 safe_edit_text(chat_id, message_id, "⚠️ Foto scadute o non trovate. Rimandale pure in chat!")
                 return
@@ -634,92 +675,70 @@ def handle_update(update: dict[str, Any]) -> None:
 
         # Foto o Testo Allenamento
         if "photo" in msg:
-            import base64
-            import time
             best_photo = msg["photo"][-1]
             f_id = best_photo.get("file_id")
             media_group_id = msg.get("media_group_id")
-            downloaded_bytes: Optional[bytes] = None
 
-            f_res = tg_api_call("getFile", {"file_id": f_id})
-            if f_res.get("ok"):
-                f_path = f_res["result"].get("file_path")
-                if f_path:
-                    try:
-                        downloaded_bytes = download_file(f_path)
-                    except Exception as e:
-                        logger.error(f"Errore download foto Telegram: {e}")
-
-            if downloaded_bytes:
-                b64_img = base64.b64encode(downloaded_bytes).decode("utf-8")
+            # --- CASO 1: Foto appartenente a un ALBUM / Invio Multiplo ---
+            if media_group_id:
                 buf_file = Path(f"/tmp/album_{chat_id}.json")
-                album_data = {"photos": [], "caption": text, "last_ts": time.time(), "media_group_id": media_group_id}
+                album_data: dict[str, Any] = {
+                    "media_group_id": media_group_id,
+                    "file_ids": [],
+                    "caption": text,
+                    "prompt_msg_id": 0,
+                    "last_ts": time.time(),
+                }
                 if buf_file.exists():
                     try:
                         old_d = json.loads(buf_file.read_text(encoding="utf-8"))
-                        # Se è lo stesso album o inviato entro 3.5 secondi
-                        if (media_group_id and old_d.get("media_group_id") == media_group_id) or (time.time() - old_d.get("last_ts", 0) < 3.5):
-                            album_data["photos"] = old_d.get("photos", [])
-                            if not album_data["caption"]:
-                                album_data["caption"] = old_d.get("caption", "")
+                        if old_d.get("media_group_id") == media_group_id:
+                            album_data = old_d
+                            album_data["last_ts"] = time.time()
+                            if text and not album_data.get("caption"):
+                                album_data["caption"] = text
                     except Exception:
                         pass
-                album_data["photos"].append(b64_img)
-                album_data["last_ts"] = time.time()
-                if media_group_id:
-                    album_data["media_group_id"] = media_group_id
-                if text and not album_data["caption"]:
-                    album_data["caption"] = text
 
-                my_photo_index = len(album_data["photos"])
-                buf_file.write_text(json.dumps(album_data), encoding="utf-8")
+                if f_id and f_id not in album_data["file_ids"]:
+                    album_data["file_ids"].append(f_id)
 
-                # Attendiamo 2.0s per permettere a tutte le foto dell'album/invio multiplo di arrivare
-                time.sleep(2.0)
+                file_ids = album_data["file_ids"]
+                count = len(file_ids)
+                joined_ids = ",".join(file_ids)
+                invisible_tag = f"[\u200b](https://garmin.bot/?ids={joined_ids})"
 
-                # Rileggiamo il file di buffer per verificare se sono arrivate foto successive
-                fresh_photos = []
-                final_caption = album_data["caption"]
-                if buf_file.exists():
-                    try:
-                        fresh_d = json.loads(buf_file.read_text(encoding="utf-8"))
-                        fresh_photos = fresh_d.get("photos", [])
-                        final_caption = fresh_d.get("caption") or final_caption
-                        if len(fresh_photos) > my_photo_index:
-                            # Sono arrivate altre foto successive! Questo thread cede il passo all'ultimo thread.
-                            return
-                    except Exception:
-                        fresh_photos = album_data["photos"]
+                count_str = f"Ricevute {count} foto" if count > 1 else "Ricevute le foto"
+                prompt_text = (
+                    f"📸 *{count_str} della scheda!*\n\n"
+                    "Come preferisci elaborarle?"
+                    f"{invisible_tag}"
+                )
+                keyboard = build_album_choice_keyboard()
+
+                prompt_msg_id = album_data.get("prompt_msg_id")
+                if not prompt_msg_id:
+                    res = safe_reply_text(chat_id, prompt_text, reply_markup=keyboard)
+                    new_id = res.get("result", {}).get("message_id")
+                    if new_id:
+                        album_data["prompt_msg_id"] = new_id
                 else:
-                    fresh_photos = album_data["photos"]
+                    safe_edit_text(chat_id, prompt_msg_id, prompt_text, reply_markup=keyboard)
 
-                # Rimuoviamo il buffer per i futuri invii
                 try:
-                    if buf_file.exists():
-                        buf_file.unlink()
+                    buf_file.write_text(json.dumps(album_data), encoding="utf-8")
                 except Exception:
                     pass
 
-                # Se ci sono 2 o più foto accumulate nell'album:
-                if len(fresh_photos) >= 2:
-                    save_cloud_session(
-                        raw_text=final_caption,
-                        album_photos_b64=fresh_photos,
-                    )
-                    safe_reply_text(
-                        chat_id,
-                        f"📸 *Ricevute {len(fresh_photos)} foto della scheda!*\n\n"
-                        "Come preferisci elaborarle?",
-                        reply_markup=build_album_choice_keyboard(),
-                    )
-                    return
+                save_cloud_session(raw_text=album_data.get("caption", ""))
+                return
 
-                # Foto singola isolata: procediamo direttamente all'analisi
-                images_bytes = [downloaded_bytes]
-                if final_caption and not text:
-                    text = final_caption
-            else:
-                images_bytes = []
+            # --- CASO 2: Foto singola isolata (nessun media_group_id) ---
+            downloaded_bytes: Optional[bytes] = None
+            if f_id:
+                downloaded_bytes = download_photo_by_id(f_id)
+
+            images_bytes = [downloaded_bytes] if downloaded_bytes else []
         else:
             images_bytes = []
 
