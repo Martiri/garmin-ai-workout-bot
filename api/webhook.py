@@ -123,6 +123,32 @@ def build_workout_selection_keyboard(titles: list[str]) -> dict[str, Any]:
     return {"inline_keyboard": buttons}
 
 
+def format_workout_list_message(
+    workouts: list[dict[str, Any]], deleted_note: str = ""
+) -> tuple[str, dict[str, Any]]:
+    lines = [
+        "📋 *Allenamenti salvati su Garmin Connect:*",
+        "_(Tocca 🗑️ per eliminare gli allenamenti che non ti servono più, oppure premi Chiudi al termine)_",
+    ]
+    if deleted_note:
+        lines.append(f"\n{deleted_note}\n")
+    else:
+        lines.append("")
+
+    buttons: list[list[dict[str, Any]]] = []
+    for w in workouts:
+        w_id = w.get("workoutId")
+        name = w.get("workoutName", "Senza nome")
+        sport = (w.get("sportType") or {}).get("sportTypeKey", "")
+        icon = "🏋️" if sport == "strength_training" else ("🔥" if sport == "cardio_training" else "🏃")
+        lines.append(f"• {icon} *{name}* (`{w_id}`)")
+        short_name = name if len(name) <= 24 else name[:21] + "..."
+        buttons.append([{"text": f"🗑️ Elimina: {short_name}", "callback_data": f"del_w:{w_id}"}])
+
+    buttons.append([{"text": "❌ Chiudi lista", "callback_data": "list:close"}])
+    return "\n".join(lines), {"inline_keyboard": buttons}
+
+
 def safe_edit_text(chat_id: int, message_id: int, text: str, reply_markup: Optional[dict[str, Any]] = None) -> None:
     payload: dict[str, Any] = {
         "chat_id": chat_id,
@@ -340,7 +366,8 @@ def handle_update(update: dict[str, Any]) -> None:
             tg_api_call("answerCallbackQuery", {"callback_query_id": cq_id, "text": "Non autorizzato"})
             return
 
-        tg_api_call("answerCallbackQuery", {"callback_query_id": cq_id})
+        if not data.startswith("del_w:"):
+            tg_api_call("answerCallbackQuery", {"callback_query_id": cq_id})
         data = cq.get("data", "")
         msg = cq.get("message", {})
         chat_id = msg.get("chat", {}).get("id")
@@ -420,18 +447,42 @@ def handle_update(update: dict[str, Any]) -> None:
                     safe_edit_text(chat_id, message_id, f"❌ Errore: `{e}`")
                 return
 
+        if data == "list:close":
+            safe_edit_text(
+                chat_id,
+                message_id,
+                "📋 *Pannello allenamenti chiuso.*\n_Puoi riaprire la lista in qualsiasi momento con /lista._",
+            )
+            return
+
         if data.startswith("del_w:"):
             w_id = data.split(":", 1)[1]
             mgr = GarminWorkoutManager()
             try:
                 mgr.delete_workout(w_id)
+                tg_api_call("answerCallbackQuery", {"callback_query_id": cq_id, "text": f"✅ Eliminato ID {w_id}!"})
+            except Exception as e:
+                logger.warning(f"Errore eliminazione workout {w_id}: {e}")
+                tg_api_call("answerCallbackQuery", {"callback_query_id": cq_id, "text": f"⚠️ Errore: {e}", "show_alert": True})
+
+            try:
+                workouts = mgr.list_workouts(15)
+            except Exception as e:
+                safe_edit_text(chat_id, message_id, f"❌ Errore durante l'aggiornamento della lista: {e}")
+                return
+
+            if not workouts:
                 safe_edit_text(
                     chat_id,
                     message_id,
-                    f"🗑️ Allenamento ID `{w_id}` eliminato con successo dal tuo Garmin Connect!\nUsa `/lista` per vedere l'elenco aggiornato.",
+                    "🗑️ *Allenamento eliminato!*\n\n📭 Non ci sono più allenamenti salvati sul tuo Garmin Connect.",
                 )
-            except Exception as e:
-                safe_edit_text(chat_id, message_id, f"❌ Errore durante l'eliminazione: {e}")
+                return
+
+            text_body, keyboard = format_workout_list_message(
+                workouts, deleted_note=f"✅ _Eliminato con successo:_ `{w_id}`"
+            )
+            safe_edit_text(chat_id, message_id, text_body, reply_markup=keyboard)
             return
 
         if data.startswith("select_day:"):
@@ -577,18 +628,8 @@ def handle_update(update: dict[str, Any]) -> None:
                     safe_reply_text(chat_id, "📭 Non ci sono allenamenti salvati sul tuo Garmin Connect.")
                 return
 
-            lines = ["📋 *Ultimi allenamenti sul tuo Garmin Connect:*\n_(Premi 🗑️ per eliminare)_"]
-            buttons = []
-            for w in workouts:
-                w_id = w.get("workoutId")
-                name = w.get("workoutName", "Senza nome")
-                sport = (w.get("sportType") or {}).get("sportTypeKey", "")
-                icon = "🏋️" if sport == "strength_training" else ("🔥" if sport == "cardio_training" else "🏃")
-                lines.append(f"• {icon} *{name}* (`{w_id}`)")
-                short_name = name if len(name) <= 28 else name[:25] + "..."
-                buttons.append([{"text": f"🗑️ Elimina: {short_name}", "callback_data": f"del_w:{w_id}"}])
-
-            safe_edit_text(chat_id, w_msg_id, "\n".join(lines), reply_markup={"inline_keyboard": buttons})
+            text_body, keyboard = format_workout_list_message(workouts)
+            safe_edit_text(chat_id, w_msg_id, text_body, reply_markup=keyboard)
             return
 
         # Foto o Testo Allenamento
@@ -616,8 +657,8 @@ def handle_update(update: dict[str, Any]) -> None:
                 if buf_file.exists():
                     try:
                         old_d = json.loads(buf_file.read_text(encoding="utf-8"))
-                        # Se è lo stesso album o inviato entro 3 secondi
-                        if old_d.get("media_group_id") == media_group_id or (time.time() - old_d.get("last_ts", 0) < 3.0):
+                        # Se è lo stesso album o inviato entro 3.5 secondi
+                        if (media_group_id and old_d.get("media_group_id") == media_group_id) or (time.time() - old_d.get("last_ts", 0) < 3.5):
                             album_data["photos"] = old_d.get("photos", [])
                             if not album_data["caption"]:
                                 album_data["caption"] = old_d.get("caption", "")
@@ -625,36 +666,58 @@ def handle_update(update: dict[str, Any]) -> None:
                         pass
                 album_data["photos"].append(b64_img)
                 album_data["last_ts"] = time.time()
+                if media_group_id:
+                    album_data["media_group_id"] = media_group_id
+                if text and not album_data["caption"]:
+                    album_data["caption"] = text
+
+                my_photo_index = len(album_data["photos"])
                 buf_file.write_text(json.dumps(album_data), encoding="utf-8")
 
-                # Se ci sono più foto accumulate nell'album, chiedi la scelta all'utente!
-                if len(album_data["photos"]) >= 2:
+                # Attendiamo 2.0s per permettere a tutte le foto dell'album/invio multiplo di arrivare
+                time.sleep(2.0)
+
+                # Rileggiamo il file di buffer per verificare se sono arrivate foto successive
+                fresh_photos = []
+                final_caption = album_data["caption"]
+                if buf_file.exists():
+                    try:
+                        fresh_d = json.loads(buf_file.read_text(encoding="utf-8"))
+                        fresh_photos = fresh_d.get("photos", [])
+                        final_caption = fresh_d.get("caption") or final_caption
+                        if len(fresh_photos) > my_photo_index:
+                            # Sono arrivate altre foto successive! Questo thread cede il passo all'ultimo thread.
+                            return
+                    except Exception:
+                        fresh_photos = album_data["photos"]
+                else:
+                    fresh_photos = album_data["photos"]
+
+                # Rimuoviamo il buffer per i futuri invii
+                try:
+                    if buf_file.exists():
+                        buf_file.unlink()
+                except Exception:
+                    pass
+
+                # Se ci sono 2 o più foto accumulate nell'album:
+                if len(fresh_photos) >= 2:
                     save_cloud_session(
-                        raw_text=album_data["caption"],
-                        album_photos_b64=album_data["photos"],
+                        raw_text=final_caption,
+                        album_photos_b64=fresh_photos,
                     )
                     safe_reply_text(
                         chat_id,
-                        f"📸 *Ricevute {len(album_data['photos'])} foto della scheda!*\n\n"
+                        f"📸 *Ricevute {len(fresh_photos)} foto della scheda!*\n\n"
                         "Come preferisci elaborarle?",
                         reply_markup=build_album_choice_keyboard(),
                     )
                     return
 
-                # Se è la prima foto di un album (o foto singola), diamo 2.5s per vedere se ne arrivano altre
-                time.sleep(2.5)
-                # Rileggiamo se nel frattempo sono arrivate altre foto
-                if buf_file.exists():
-                    try:
-                        fresh = json.loads(buf_file.read_text(encoding="utf-8"))
-                        if len(fresh.get("photos", [])) >= 2:
-                            # Un'altra richiesta ha già o gestirà il menu di scelta
-                            return
-                    except Exception:
-                        pass
-
                 # Foto singola isolata: procediamo direttamente all'analisi
                 images_bytes = [downloaded_bytes]
+                if final_caption and not text:
+                    text = final_caption
             else:
                 images_bytes = []
         else:

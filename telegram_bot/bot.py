@@ -173,13 +173,39 @@ async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     await update.message.reply_text("🗑️ Sessione azzerata. Mandami pure una nuova foto o testo quando vuoi!")
 
 
+def format_workout_list_message_ptb(
+    workouts: list[dict[str, Any]], deleted_note: str = ""
+) -> tuple[str, InlineKeyboardMarkup]:
+    lines = [
+        "📋 *Allenamenti salvati su Garmin Connect:*",
+        "_(Tocca 🗑️ per eliminare gli allenamenti che non ti servono più, oppure premi Chiudi al termine)_",
+    ]
+    if deleted_note:
+        lines.append(f"\n{deleted_note}\n")
+    else:
+        lines.append("")
+
+    buttons: list[list[InlineKeyboardButton]] = []
+    for w in workouts:
+        w_id = w.get("workoutId")
+        name = w.get("workoutName", "Senza nome")
+        sport = (w.get("sportType") or {}).get("sportTypeKey", "")
+        icon = "🏋️" if sport == "strength_training" else ("🔥" if sport == "cardio_training" else "🏃")
+        lines.append(f"• {icon} *{name}* (`{w_id}`)")
+        short_name = name if len(name) <= 24 else name[:21] + "..."
+        buttons.append([InlineKeyboardButton(f"🗑️ Elimina: {short_name}", callback_data=f"del_w:{w_id}")])
+
+    buttons.append([InlineKeyboardButton("❌ Chiudi lista", callback_data="list:close")])
+    return "\n".join(lines), InlineKeyboardMarkup(buttons)
+
+
 async def cmd_lista(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not await check_auth(update):
         return
     msg = await update.message.reply_text("🔄 Lettura degli allenamenti dal tuo account Garmin Connect...")
     mgr = GarminWorkoutManager()
     try:
-        workouts = await asyncio.to_thread(mgr.list_workouts, 12)
+        workouts = await asyncio.to_thread(mgr.list_workouts, 15)
     except Exception as e:
         await msg.edit_text(f"❌ Errore di connessione a Garmin Connect: {e}")
         return
@@ -188,22 +214,8 @@ async def cmd_lista(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await msg.edit_text("📭 Non ci sono allenamenti salvati sul tuo Garmin Connect.")
         return
 
-    lines = ["📋 *Ultimi allenamenti sul tuo Garmin Connect:*\n_(Premi 🗑️ accanto a un allenamento per eliminarlo)_"]
-    buttons = []
-    for w in workouts:
-        w_id = w.get("workoutId")
-        name = w.get("workoutName", "Senza nome")
-        sport = (w.get("sportType") or {}).get("sportTypeKey", "")
-        icon = "🏋️" if sport == "strength_training" else ("🔥" if sport == "cardio_training" else "🏃")
-        lines.append(f"• {icon} *{name}* (`{w_id}`)")
-        short_name = name if len(name) <= 28 else name[:25] + "..."
-        buttons.append([InlineKeyboardButton(f"🗑️ Elimina: {short_name}", callback_data=f"del_w:{w_id}")])
-
-    await msg.edit_text(
-        "\n".join(lines),
-        parse_mode=ParseMode.MARKDOWN,
-        reply_markup=InlineKeyboardMarkup(buttons),
-    )
+    text_body, keyboard = format_workout_list_message_ptb(workouts)
+    await safe_edit_text(msg, text_body, reply_markup=keyboard)
 
 
 LAST_PROPOSAL_PATH = PROJECT_ROOT / "last_proposal.tmp.json"
@@ -415,8 +427,8 @@ async def proceed_next_queued_workout(
 
 
 async def _process_buffered_photos(chat_id: int, context: ContextTypes.DEFAULT_TYPE, trigger_message: Any) -> None:
-    """Attende 1.5 secondi per raccogliere tutti gli screenshot di un invio multiplo."""
-    await asyncio.sleep(1.5)
+    """Attende 2.0 secondi per raccogliere tutti gli screenshot di un invio multiplo."""
+    await asyncio.sleep(2.0)
     photos: list[bytes] = context.user_data.pop("photo_buffer", [])
     caption: str = context.user_data.pop("photo_caption_buffer", "")
     context.user_data.pop("photo_timer_task", None)
@@ -536,10 +548,11 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     query = update.callback_query
     if not query:
         return
-    try:
-        await query.answer()
-    except Exception:
-        pass
+    if not (query.data or "").startswith("del_w:"):
+        try:
+            await query.answer()
+        except Exception:
+            pass
     data = query.data or ""
 
     if data == "action:cancel":
@@ -608,17 +621,40 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 await safe_edit_text(query.message, f"❌ Errore: `{e}`")
             return
 
+    if data == "list:close":
+        await safe_edit_text(
+            query.message,
+            "📋 *Pannello allenamenti chiuso.*\n_Puoi riaprire la lista in qualsiasi momento con /lista._",
+        )
+        return
+
     if data.startswith("del_w:"):
         w_id = data.split(":", 1)[1]
         mgr = GarminWorkoutManager()
         try:
             await asyncio.to_thread(mgr.delete_workout, w_id)
-            await query.edit_message_text(
-                f"🗑️ Allenamento ID `{w_id}` eliminato con successo dal tuo Garmin Connect!\nUsa `/lista` per vedere l'elenco aggiornato.",
-                parse_mode=ParseMode.MARKDOWN,
-            )
+            await query.answer(f"✅ Eliminato ID {w_id}!")
         except Exception as e:
-            await query.edit_message_text(f"❌ Errore durante l'eliminazione: {e}")
+            logger.warning(f"Errore delete_workout {w_id}: {e}")
+            await query.answer(f"⚠️ Errore: {e}", show_alert=True)
+
+        try:
+            workouts = await asyncio.to_thread(mgr.list_workouts, 15)
+        except Exception as e:
+            await safe_edit_text(query.message, f"❌ Errore durante l'aggiornamento della lista: {e}")
+            return
+
+        if not workouts:
+            await safe_edit_text(
+                query.message,
+                "🗑️ *Allenamento eliminato!*\n\n📭 Non ci sono più allenamenti salvati sul tuo Garmin Connect.",
+            )
+            return
+
+        text_body, keyboard = format_workout_list_message_ptb(
+            workouts, deleted_note=f"✅ _Eliminato con successo:_ `{w_id}`"
+        )
+        await safe_edit_text(query.message, text_body, reply_markup=keyboard)
         return
 
     if data.startswith("select_day:"):
