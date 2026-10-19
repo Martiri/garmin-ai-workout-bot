@@ -548,12 +548,12 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     query = update.callback_query
     if not query:
         return
-    if not (query.data or "").startswith("del_w:"):
+    data = query.data or ""
+    if not data.startswith("del_w:") and data != "list:close":
         try:
             await query.answer()
         except Exception:
             pass
-    data = query.data or ""
 
     if data == "action:cancel":
         context.user_data.clear()
@@ -622,10 +622,17 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             return
 
     if data == "list:close":
-        await safe_edit_text(
-            query.message,
-            "📋 *Pannello allenamenti chiuso.*\n_Puoi riaprire la lista in qualsiasi momento con /lista._",
-        )
+        try:
+            await query.answer("Lista chiusa")
+        except Exception:
+            pass
+        try:
+            await query.message.delete()
+        except Exception:
+            await safe_edit_text(
+                query.message,
+                "📋 *Pannello allenamenti chiuso.*\n_Puoi riaprire la lista in qualsiasi momento con /lista._",
+            )
         return
 
     if data.startswith("del_w:"):

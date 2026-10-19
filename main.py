@@ -399,12 +399,13 @@ def handle_update(update: dict[str, Any]) -> None:
             tg_api_call("answerCallbackQuery", {"callback_query_id": cq_id, "text": "Non autorizzato"})
             return
 
-        if not data.startswith("del_w:"):
-            tg_api_call("answerCallbackQuery", {"callback_query_id": cq_id})
         data = cq.get("data", "")
         msg = cq.get("message", {})
         chat_id = msg.get("chat", {}).get("id")
         message_id = msg.get("message_id")
+
+        if not data.startswith("del_w:") and data != "list:close":
+            tg_api_call("answerCallbackQuery", {"callback_query_id": cq_id})
 
         if data == "action:cancel":
             save_cloud_proposal(None)
@@ -489,11 +490,21 @@ def handle_update(update: dict[str, Any]) -> None:
                 return
 
         if data == "list:close":
-            safe_edit_text(
-                chat_id,
-                message_id,
-                "📋 *Pannello allenamenti chiuso.*\n_Puoi riaprire la lista in qualsiasi momento con /lista._",
-            )
+            tg_api_call("answerCallbackQuery", {"callback_query_id": cq_id, "text": "Lista chiusa"})
+            try:
+                res = tg_api_call("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+                if not res.get("ok"):
+                    safe_edit_text(
+                        chat_id,
+                        message_id,
+                        "📋 *Pannello allenamenti chiuso.*\n_Puoi riaprire la lista in qualsiasi momento con /lista._",
+                    )
+            except Exception:
+                safe_edit_text(
+                    chat_id,
+                    message_id,
+                    "📋 *Pannello allenamenti chiuso.*\n_Puoi riaprire la lista in qualsiasi momento con /lista._",
+                )
             return
 
         if data.startswith("del_w:"):
