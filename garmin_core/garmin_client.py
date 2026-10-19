@@ -169,6 +169,86 @@ def build_garmin_workout_payload(proposal: WorkoutProposal) -> dict[str, Any]:
             steps.append(repeat_group)
             step_order += 3
 
+        elif item.item_type == "circuit":
+            rounds = int(item.circuit_rounds if item.circuit_rounds and item.circuit_rounds > 0 else 3)
+            group_order = step_order
+            circuit_steps: list[dict[str, Any]] = []
+            curr_sub_order = group_order + 1
+
+            for st_idx, st in enumerate(item.circuit_stations):
+                st_step: dict[str, Any] = {
+                    "type": "ExecutableStepDTO",
+                    "stepOrder": curr_sub_order,
+                    "childStepId": group_order,
+                    "stepType": STEP_TYPES["interval"],
+                    "targetType": NO_TARGET,
+                    "category": st.category or "CORE",
+                    "exerciseName": st.exercise_name or "",
+                    "description": st.notes or "",
+                }
+                if st.duration_seconds and st.duration_seconds > 0:
+                    st_step["endCondition"] = CONDITION_TYPES["time"]
+                    st_step["endConditionValue"] = float(st.duration_seconds)
+                    estimated_secs += rounds * int(st.duration_seconds)
+                elif st.reps and st.reps > 0:
+                    st_step["endCondition"] = CONDITION_TYPES["reps"]
+                    st_step["endConditionValue"] = float(st.reps)
+                    estimated_secs += rounds * 40
+                else:
+                    st_step["endCondition"] = CONDITION_TYPES["lap.button"]
+                    estimated_secs += rounds * 40
+
+                if st.weight_kg and st.weight_kg > 0:
+                    st_step["weightValue"] = float(st.weight_kg)
+                    st_step["weightUnit"] = {"unitId": 8, "unitKey": "kilogram", "factor": 1000.0}
+
+                circuit_steps.append(st_step)
+                curr_sub_order += 1
+
+                # Se c'è una pausa intermedia specificata tra le stazioni (e non è l'ultima stazione)
+                is_last_station = (st_idx == len(item.circuit_stations) - 1)
+                if not is_last_station and st.rest_seconds and st.rest_seconds > 0:
+                    inter_rest: dict[str, Any] = {
+                        "type": "ExecutableStepDTO",
+                        "stepOrder": curr_sub_order,
+                        "childStepId": group_order,
+                        "stepType": STEP_TYPES["rest"],
+                        "targetType": NO_TARGET,
+                        "endCondition": CONDITION_TYPES["time"],
+                        "endConditionValue": float(st.rest_seconds),
+                    }
+                    circuit_steps.append(inter_rest)
+                    curr_sub_order += 1
+                    estimated_secs += rounds * int(st.rest_seconds)
+
+            # Recupero a fine giro del circuito
+            end_round_rest_sec = float(item.circuit_rest_between_rounds if item.circuit_rest_between_rounds and item.circuit_rest_between_rounds > 0 else 90)
+            end_round_step: dict[str, Any] = {
+                "type": "ExecutableStepDTO",
+                "stepOrder": curr_sub_order,
+                "childStepId": group_order,
+                "stepType": STEP_TYPES["rest"],
+                "targetType": NO_TARGET,
+                "endCondition": CONDITION_TYPES["time"],
+                "endConditionValue": end_round_rest_sec,
+                "description": f"Recupero fine giro ({int(end_round_rest_sec)}s).",
+            }
+            circuit_steps.append(end_round_step)
+            curr_sub_order += 1
+            estimated_secs += rounds * int(end_round_rest_sec)
+
+            repeat_group = {
+                "type": "RepeatGroupDTO",
+                "stepOrder": group_order,
+                "stepType": STEP_TYPES["repeat"],
+                "numberOfIterations": rounds,
+                "smartRepeat": False,
+                "description": item.notes or f"Circuito {rounds} giri",
+                "workoutSteps": circuit_steps,
+            }
+            steps.append(repeat_group)
+            step_order = curr_sub_order
+
         elif item.item_type == "repeat_intervals":
             reps_count = int(item.sets if item.sets and item.sets > 0 else 1)
             group_order = step_order

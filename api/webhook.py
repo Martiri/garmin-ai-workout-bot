@@ -68,13 +68,35 @@ def download_file(file_path: str) -> bytes:
         return resp.read()
 
 
-def build_preview_keyboard() -> dict[str, Any]:
+def build_preview_keyboard(has_queue: bool = False, queue_remaining: int = 0) -> dict[str, Any]:
+    upload_text = f"✅ Carica su Garmin ({queue_remaining} rimanenti)" if has_queue and queue_remaining > 0 else "✅ Carica su Garmin"
+    buttons = [
+        [
+            {"text": upload_text, "callback_data": "action:upload"},
+        ]
+    ]
+    if has_queue and queue_remaining > 0:
+        buttons.append([
+            {"text": "⏭️ Salta questo giorno e vai al prossimo", "callback_data": "queue:skip"},
+        ])
+    buttons.append([
+        {"text": "🗑️ Annulla tutto", "callback_data": "action:cancel"},
+    ])
+    return {"inline_keyboard": buttons}
+
+
+def build_album_choice_keyboard() -> dict[str, Any]:
     return {
         "inline_keyboard": [
             [
-                {"text": "✅ Carica su Garmin", "callback_data": "action:upload"},
+                {"text": "🏋️ Allenamento Unico (unisci le foto)", "callback_data": "album:single"},
+            ],
+            [
+                {"text": "📑 Più Allenamenti Separati (giorni diversi)", "callback_data": "album:multi"},
+            ],
+            [
                 {"text": "🗑️ Annulla", "callback_data": "action:cancel"},
-            ]
+            ],
         ]
     }
 
@@ -112,7 +134,6 @@ def safe_edit_text(chat_id: int, message_id: int, text: str, reply_markup: Optio
         payload["reply_markup"] = reply_markup
     res = tg_api_call("editMessageText", payload)
     if not res.get("ok"):
-        # Fallback a testo normale se il markdown fallisce
         payload.pop("parse_mode", None)
         tg_api_call("editMessageText", payload)
 
@@ -154,10 +175,16 @@ def load_cloud_proposal() -> Optional[WorkoutProposal]:
     return None
 
 
-def save_cloud_session(raw_text: Optional[str] = None, detected_titles: Optional[list[str]] = None) -> None:
+def save_cloud_session(
+    raw_text: Optional[str] = None,
+    detected_titles: Optional[list[str]] = None,
+    workout_queue: Optional[list[str]] = None,
+    queue_index: Optional[int] = None,
+    album_photos_b64: Optional[list[str]] = None,
+) -> None:
     p = Path("/tmp/last_session.tmp.json")
     try:
-        if raw_text is None and detected_titles is None:
+        if raw_text is None and detected_titles is None and workout_queue is None and queue_index is None and album_photos_b64 is None:
             if p.exists():
                 p.unlink()
             return
@@ -171,6 +198,12 @@ def save_cloud_session(raw_text: Optional[str] = None, detected_titles: Optional
             data["last_raw_text"] = raw_text
         if detected_titles is not None:
             data["detected_titles"] = detected_titles
+        if workout_queue is not None:
+            data["workout_queue"] = workout_queue
+        if queue_index is not None:
+            data["queue_index"] = queue_index
+        if album_photos_b64 is not None:
+            data["album_photos_b64"] = album_photos_b64
         p.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception as e:
         logger.warning(f"Errore save_cloud_session: {e}")
@@ -192,6 +225,12 @@ def process_analysis_result(chat_id: int, message_id: int, result: AIAnalysisRes
 
     if result.workout is not None:
         save_cloud_proposal(result.workout)
+
+    meta = load_cloud_session()
+    queue = meta.get("workout_queue", [])
+    q_idx = meta.get("queue_index", 0)
+    has_queue = len(queue) > 1 and q_idx < len(queue)
+    queue_remaining = len(queue) - 1 - q_idx if has_queue else 0
 
     if result.status == "needs_workout_selection" and result.detected_workout_titles:
         save_cloud_session(detected_titles=result.detected_workout_titles)
@@ -225,14 +264,53 @@ def process_analysis_result(chat_id: int, message_id: int, result: AIAnalysisRes
         return
 
     preview_text = format_workout_preview(result.workout)
+    queue_banner = ""
+    if has_queue:
+        queue_banner = f"📍 *Allenamento {q_idx + 1} di {len(queue)}* (`{queue[q_idx]}`)\n\n"
+
     full_text = (
+        f"{queue_banner}"
         f"{preview_text}\n\n"
         f"💬 {result.assistant_message}\n\n"
         "👉 *Va bene così o vuoi modificare qualcosa?*\n"
-        "• Premi **✅ Carica su Garmin** per inviarlo subito all'orologio.\n"
+        "• Premi **✅ Carica su Garmin** per inviarlo all'orologio.\n"
         "• Oppure **scrivimi qui sotto** cosa cambiare (es. _\"cambia il nome\"_, _\"metti 90s di pausa\"_, _\"aggiungi 10 kg\"_)."
     )
-    safe_edit_text(chat_id, message_id, full_text, reply_markup=build_preview_keyboard())
+    safe_edit_text(
+        chat_id,
+        message_id,
+        full_text,
+        reply_markup=build_preview_keyboard(has_queue=has_queue, queue_remaining=queue_remaining),
+    )
+
+
+def proceed_next_queued_workout(chat_id: int, message_id: int) -> None:
+    """Passa al prossimo allenamento nella coda sequenziale."""
+    meta = load_cloud_session()
+    queue = meta.get("workout_queue", [])
+    q_idx = meta.get("queue_index", 0) + 1
+    raw_text = meta.get("last_raw_text", "")
+
+    if q_idx >= len(queue):
+        save_cloud_session(workout_queue=[], queue_index=0)
+        safe_reply_text(chat_id, "🏁 *Tutti gli allenamenti della scheda sono stati completati e gestiti!* Ottimo lavoro!")
+        return
+
+    save_cloud_session(queue_index=q_idx)
+    next_title = queue[q_idx]
+    wait_msg = safe_reply_text(chat_id, f"⏳ Preparo l'allenamento *{q_idx + 1} di {len(queue)}*: `{next_title}`...")
+    new_msg_id = wait_msg.get("result", {}).get("message_id", message_id)
+
+    try:
+        parser = GarminAIParser()
+        result = parser.analyze_input(
+            user_text=f"Estrai SOLO l'allenamento '{next_title}' dalla scheda precedente.",
+            conversation_context=raw_text if raw_text else None,
+        )
+        process_analysis_result(chat_id, new_msg_id, result)
+    except Exception as e:
+        logger.exception("Errore caricamento prossimo allenamento in coda")
+        safe_edit_text(chat_id, new_msg_id, f"❌ Errore durante l'estrazione di `{next_title}`: `{e}`")
 
 
 def handle_update(update: dict[str, Any]) -> None:
@@ -256,9 +334,77 @@ def handle_update(update: dict[str, Any]) -> None:
 
         if data == "action:cancel":
             save_cloud_proposal(None)
-            save_cloud_session(None, None)
+            save_cloud_session(None, None, [], 0, [])
             safe_edit_text(chat_id, message_id, "🗑️ Operazione annullata. Mandami pure una nuova scheda quando vuoi!")
             return
+
+        if data == "queue:skip":
+            safe_edit_text(chat_id, message_id, "⏭️ Allenamento saltato.")
+            proceed_next_queued_workout(chat_id, message_id)
+            return
+
+        if data.startswith("album:"):
+            choice = data.split(":", 1)[1]
+            meta = load_cloud_session()
+            photos_b64 = meta.get("album_photos_b64", [])
+            images_list: list[bytes] = []
+            if photos_b64:
+                import base64
+                for b in photos_b64:
+                    try:
+                        images_list.append(base64.b64decode(b))
+                    except Exception:
+                        pass
+
+            if not images_list and not meta.get("last_raw_text"):
+                safe_edit_text(chat_id, message_id, "⚠️ Foto scadute o non trovate. Rimandale pure in chat!")
+                return
+
+            if choice == "single":
+                safe_edit_text(chat_id, message_id, "🤖 Unisco le foto ed estraggo un unico allenamento completo...")
+                try:
+                    parser = GarminAIParser()
+                    result = parser.analyze_input(
+                        images_list=images_list if images_list else None,
+                        conversation_context=meta.get("last_raw_text"),
+                    )
+                    process_analysis_result(chat_id, message_id, result)
+                except Exception as e:
+                    logger.exception("Errore unione album singolo")
+                    safe_edit_text(chat_id, message_id, f"❌ Errore durante l'analisi: `{e}`")
+                return
+
+            elif choice == "multi":
+                safe_edit_text(chat_id, message_id, "🔍 Analizzo le foto e individuo i singoli allenamenti distinti...")
+                try:
+                    parser = GarminAIParser()
+                    ocr_result = parser.analyze_input(
+                        user_text="Individua TUTTI i giorni/allenamenti distinti presenti in questa scheda e rispondi con status='needs_workout_selection'.",
+                        images_list=images_list if images_list else None,
+                        conversation_context=meta.get("last_raw_text"),
+                    )
+                    titles = ocr_result.detected_workout_titles
+                    if not titles:
+                        # Fallback se non ha rilevato giorni espliciti
+                        titles = ["Giorno 1", "Giorno 2"]
+
+                    # Imposta la coda sequenziale
+                    save_cloud_session(
+                        raw_text=ocr_result.extracted_ocr_text or meta.get("last_raw_text"),
+                        workout_queue=titles,
+                        queue_index=0,
+                        album_photos_b64=[],
+                    )
+                    safe_edit_text(chat_id, message_id, f"📑 Trovati {len(titles)} allenamenti! Iniziamo dal primo: *{titles[0]}*...")
+                    first_res = parser.analyze_input(
+                        user_text=f"Estrai SOLO l'allenamento '{titles[0]}' dalla scheda precedente.",
+                        conversation_context=ocr_result.extracted_ocr_text or meta.get("last_raw_text"),
+                    )
+                    process_analysis_result(chat_id, message_id, first_res)
+                except Exception as e:
+                    logger.exception("Errore flusso multi album")
+                    safe_edit_text(chat_id, message_id, f"❌ Errore: `{e}`")
+                return
 
         if data.startswith("del_w:"):
             w_id = data.split(":", 1)[1]
@@ -338,7 +484,15 @@ def handle_update(update: dict[str, Any]) -> None:
                     "📱 _Apri l'app Garmin Connect e sincronizza l'orologio per trovarlo pronto!_",
                 )
                 save_cloud_proposal(None)
-                save_cloud_session(None, None)
+
+                # Se fa parte di una sequenza di allenamenti, passa automaticamente al prossimo!
+                meta = load_cloud_session()
+                queue = meta.get("workout_queue", [])
+                q_idx = meta.get("queue_index", 0)
+                if queue and q_idx < len(queue) - 1:
+                    proceed_next_queued_workout(chat_id, message_id)
+                else:
+                    save_cloud_session(None, None, [], 0, [])
             except Exception as e:
                 logger.exception("Errore upload Garmin")
                 safe_edit_text(chat_id, message_id, f"❌ Errore durante il caricamento su Garmin: `{e}`")
@@ -356,8 +510,8 @@ def handle_update(update: dict[str, Any]) -> None:
 
         text = (msg.get("text") or msg.get("caption") or "").strip()
 
-        # Comandi
-        if text.startswith("/start") or text.startswith("/help"):
+        cmd = text.lower().split()[0] if text else ""
+        if cmd in ("/start", "/help") or cmd.startswith(("/start@", "/help@")):
             save_cloud_proposal(None)
             save_cloud_session(None, None)
             mgr = GarminWorkoutManager()
@@ -376,30 +530,37 @@ def handle_update(update: dict[str, Any]) -> None:
                 "3. Ti mostrerò l'**anteprima completa**.\n"
                 "4. Potrai confermare con **✅ Carica su Garmin** oppure scrivermi in chat qualsiasi modifica.\n\n"
                 "🛠 *Comandi utili:*\n"
-                "• `/lista` — Vedi ed elimina gli allenamenti salvati su Garmin\n"
+                "• `/lista` o `/list` — Vedi ed elimina gli allenamenti salvati su Garmin\n"
                 "• `/annulla` — Azzera l'allenamento in memoria"
             )
             safe_reply_text(chat_id, welcome)
             return
 
-        if text.startswith("/annulla"):
+        if cmd == "/annulla" or cmd.startswith("/annulla@"):
             save_cloud_proposal(None)
             save_cloud_session(None, None)
             safe_reply_text(chat_id, "🗑️ Sessione azzerata. Mandami pure una nuova foto o testo quando vuoi!")
             return
 
-        if text.startswith("/lista"):
+        if cmd in ("/lista", "/list") or cmd.startswith(("/lista@", "/list@")):
             wait_res = safe_reply_text(chat_id, "🔄 Lettura degli allenamenti dal tuo account Garmin Connect...")
             w_msg_id = wait_res.get("result", {}).get("message_id")
             mgr = GarminWorkoutManager()
             try:
-                workouts = mgr.list_workouts(12)
+                workouts = mgr.list_workouts(15)
             except Exception as e:
-                safe_edit_text(chat_id, w_msg_id, f"❌ Errore di connessione a Garmin Connect: {e}")
+                logger.exception("Errore recupero lista allenamenti Garmin")
+                if w_msg_id:
+                    safe_edit_text(chat_id, w_msg_id, f"❌ Errore durante il recupero da Garmin Connect:\n`{e}`")
+                else:
+                    safe_reply_text(chat_id, f"❌ Errore durante il recupero da Garmin Connect:\n`{e}`")
                 return
 
             if not workouts:
-                safe_edit_text(chat_id, w_msg_id, "📭 Non ci sono allenamenti salvati sul tuo Garmin Connect.")
+                if w_msg_id:
+                    safe_edit_text(chat_id, w_msg_id, "📭 Non ci sono allenamenti salvati sul tuo Garmin Connect.")
+                else:
+                    safe_reply_text(chat_id, "📭 Non ci sono allenamenti salvati sul tuo Garmin Connect.")
                 return
 
             lines = ["📋 *Ultimi allenamenti sul tuo Garmin Connect:*\n_(Premi 🗑️ per eliminare)_"]
@@ -417,18 +578,73 @@ def handle_update(update: dict[str, Any]) -> None:
             return
 
         # Foto o Testo Allenamento
-        images_bytes: list[bytes] = []
         if "photo" in msg:
+            import base64
+            import time
             best_photo = msg["photo"][-1]
             f_id = best_photo.get("file_id")
+            media_group_id = msg.get("media_group_id")
+            downloaded_bytes: Optional[bytes] = None
+
             f_res = tg_api_call("getFile", {"file_id": f_id})
             if f_res.get("ok"):
                 f_path = f_res["result"].get("file_path")
                 if f_path:
                     try:
-                        images_bytes.append(download_file(f_path))
+                        downloaded_bytes = download_file(f_path)
                     except Exception as e:
                         logger.error(f"Errore download foto Telegram: {e}")
+
+            if downloaded_bytes:
+                b64_img = base64.b64encode(downloaded_bytes).decode("utf-8")
+                buf_file = Path(f"/tmp/album_{chat_id}.json")
+                album_data = {"photos": [], "caption": text, "last_ts": time.time(), "media_group_id": media_group_id}
+                if buf_file.exists():
+                    try:
+                        old_d = json.loads(buf_file.read_text(encoding="utf-8"))
+                        # Se è lo stesso album o inviato entro 3 secondi
+                        if old_d.get("media_group_id") == media_group_id or (time.time() - old_d.get("last_ts", 0) < 3.0):
+                            album_data["photos"] = old_d.get("photos", [])
+                            if not album_data["caption"]:
+                                album_data["caption"] = old_d.get("caption", "")
+                    except Exception:
+                        pass
+                album_data["photos"].append(b64_img)
+                album_data["last_ts"] = time.time()
+                buf_file.write_text(json.dumps(album_data), encoding="utf-8")
+
+                # Se ci sono più foto accumulate nell'album, chiedi la scelta all'utente!
+                if len(album_data["photos"]) >= 2:
+                    save_cloud_session(
+                        raw_text=album_data["caption"],
+                        album_photos_b64=album_data["photos"],
+                    )
+                    safe_reply_text(
+                        chat_id,
+                        f"📸 *Ricevute {len(album_data['photos'])} foto della scheda!*\n\n"
+                        "Come preferisci elaborarle?",
+                        reply_markup=build_album_choice_keyboard(),
+                    )
+                    return
+
+                # Se è la prima foto di un album (o foto singola), diamo 2.5s per vedere se ne arrivano altre
+                time.sleep(2.5)
+                # Rileggiamo se nel frattempo sono arrivate altre foto
+                if buf_file.exists():
+                    try:
+                        fresh = json.loads(buf_file.read_text(encoding="utf-8"))
+                        if len(fresh.get("photos", [])) >= 2:
+                            # Un'altra richiesta ha già o gestirà il menu di scelta
+                            return
+                    except Exception:
+                        pass
+
+                # Foto singola isolata: procediamo direttamente all'analisi
+                images_bytes = [downloaded_bytes]
+            else:
+                images_bytes = []
+        else:
+            images_bytes = []
 
         wait_res = safe_reply_text(chat_id, "🤖 Analizzo con Gemini e preparo l'allenamento Garmin...")
         w_msg_id = wait_res.get("result", {}).get("message_id")

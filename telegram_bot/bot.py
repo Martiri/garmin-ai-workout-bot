@@ -87,12 +87,34 @@ async def check_auth(update: Update) -> bool:
     return True
 
 
-def build_preview_keyboard() -> InlineKeyboardMarkup:
+def build_preview_keyboard(has_queue: bool = False, queue_remaining: int = 0) -> InlineKeyboardMarkup:
+    upload_text = f"✅ Carica su Garmin ({queue_remaining} rimanenti)" if has_queue and queue_remaining > 0 else "✅ Carica su Garmin"
+    buttons = [
+        [
+            InlineKeyboardButton(upload_text, callback_data="action:upload"),
+        ]
+    ]
+    if has_queue and queue_remaining > 0:
+        buttons.append([
+            InlineKeyboardButton("⏭️ Salta questo giorno e vai al prossimo", callback_data="queue:skip"),
+        ])
+    buttons.append([
+        InlineKeyboardButton("🗑️ Annulla tutto", callback_data="action:cancel"),
+    ])
+    return InlineKeyboardMarkup(buttons)
+
+
+def build_album_choice_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("✅ Carica su Garmin", callback_data="action:upload"),
+            InlineKeyboardButton("🏋️ Allenamento Unico (unisci le foto)", callback_data="album:single"),
+        ],
+        [
+            InlineKeyboardButton("📑 Più Allenamenti Separati (giorni diversi)", callback_data="album:multi"),
+        ],
+        [
             InlineKeyboardButton("🗑️ Annulla", callback_data="action:cancel"),
-        ]
+        ],
     ])
 
 
@@ -208,10 +230,15 @@ def load_last_proposal() -> Optional[WorkoutProposal]:
     return None
 
 
-def save_session_meta(raw_text: Optional[str] = None, detected_titles: Optional[list[str]] = None) -> None:
+def save_session_meta(
+    raw_text: Optional[str] = None,
+    detected_titles: Optional[list[str]] = None,
+    workout_queue: Optional[list[str]] = None,
+    queue_index: Optional[int] = None,
+) -> None:
     import json
     try:
-        if raw_text is None and detected_titles is None:
+        if raw_text is None and detected_titles is None and workout_queue is None and queue_index is None:
             if LAST_SESSION_PATH.exists():
                 LAST_SESSION_PATH.unlink()
             return
@@ -225,6 +252,10 @@ def save_session_meta(raw_text: Optional[str] = None, detected_titles: Optional[
             data["last_raw_text"] = raw_text
         if detected_titles is not None:
             data["detected_titles"] = detected_titles
+        if workout_queue is not None:
+            data["workout_queue"] = workout_queue
+        if queue_index is not None:
+            data["queue_index"] = queue_index
         LAST_SESSION_PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception as e:
         logger.warning(f"Impossibile salvare last_session.tmp.json: {e}")
@@ -269,6 +300,12 @@ async def send_analysis_response(
         context.user_data["current_workout"] = result.workout
         save_last_proposal(result.workout)
 
+    meta = load_session_meta()
+    queue = context.user_data.get("workout_queue") or meta.get("workout_queue", [])
+    q_idx = context.user_data.get("queue_index") if context.user_data.get("queue_index") is not None else meta.get("queue_index", 0)
+    has_queue = len(queue) > 1 and q_idx < len(queue)
+    queue_remaining = len(queue) - 1 - q_idx if has_queue else 0
+
     if result.status == "needs_workout_selection" and result.detected_workout_titles:
         context.user_data["detected_titles"] = result.detected_workout_titles
         save_session_meta(detected_titles=result.detected_workout_titles)
@@ -302,7 +339,12 @@ async def send_analysis_response(
         return
 
     preview_text = format_workout_preview(result.workout)
+    queue_banner = ""
+    if has_queue:
+        queue_banner = f"📍 *Allenamento {q_idx + 1} di {len(queue)}* (`{queue[q_idx]}`)\n\n"
+
     full_text = (
+        f"{queue_banner}"
         f"{preview_text}\n\n"
         f"💬 {result.assistant_message}\n\n"
         "👉 *Va bene così o vuoi modificare qualcosa?*\n"
@@ -312,12 +354,51 @@ async def send_analysis_response(
     await safe_edit_text(
         target_message,
         full_text,
-        reply_markup=build_preview_keyboard(),
+        reply_markup=build_preview_keyboard(has_queue=has_queue, queue_remaining=queue_remaining),
     )
 
 
+async def proceed_next_queued_workout(
+    context: ContextTypes.DEFAULT_TYPE,
+    chat_id: int,
+    trigger_message: Any,
+) -> None:
+    """Passa al prossimo allenamento nella coda sequenziale."""
+    meta = load_session_meta()
+    queue: list[str] = context.user_data.get("workout_queue") or meta.get("workout_queue", [])
+    q_idx: int = (context.user_data.get("queue_index") if context.user_data.get("queue_index") is not None else meta.get("queue_index", 0)) + 1
+    raw_text: str = context.user_data.get("last_raw_text") or meta.get("last_raw_text", "")
+
+    if q_idx >= len(queue):
+        context.user_data["workout_queue"] = []
+        context.user_data["queue_index"] = 0
+        save_session_meta(workout_queue=[], queue_index=0)
+        await trigger_message.reply_text("🏁 *Tutti gli allenamenti della scheda sono stati completati e gestiti!* Ottimo lavoro!", parse_mode=ParseMode.MARKDOWN)
+        return
+
+    context.user_data["queue_index"] = q_idx
+    save_session_meta(queue_index=q_idx)
+    next_title = queue[q_idx]
+    wait_msg = await trigger_message.reply_text(
+        f"⏳ Preparo l'allenamento *{q_idx + 1} di {len(queue)}*: `{next_title}`...",
+        parse_mode=ParseMode.MARKDOWN,
+    )
+
+    try:
+        parser = GarminAIParser()
+        result = await asyncio.to_thread(
+            parser.analyze_input,
+            user_text=f"Estrai SOLO l'allenamento '{next_title}' dalla scheda precedente.",
+            conversation_context=raw_text if raw_text else None,
+        )
+        await send_analysis_response(wait_msg, result, context)
+    except Exception as e:
+        logger.exception("Errore caricamento prossimo allenamento in coda")
+        await safe_edit_text(wait_msg, f"❌ Errore durante l'estrazione di `{next_title}`: `{e}`")
+
+
 async def _process_buffered_photos(chat_id: int, context: ContextTypes.DEFAULT_TYPE, trigger_message: Any) -> None:
-    """Attende 1.5 secondi per raccogliere tutti gli screenshot di un invio multiplo e li analizza insieme."""
+    """Attende 1.5 secondi per raccogliere tutti gli screenshot di un invio multiplo."""
     await asyncio.sleep(1.5)
     photos: list[bytes] = context.user_data.pop("photo_buffer", [])
     caption: str = context.user_data.pop("photo_caption_buffer", "")
@@ -332,8 +413,17 @@ async def _process_buffered_photos(chat_id: int, context: ContextTypes.DEFAULT_T
     save_last_proposal(None)
     save_session_meta(raw_text=caption, detected_titles=[])
 
-    count_str = f"{len(photos)} immagini" if len(photos) > 1 else "l'immagine"
-    wait_msg = await trigger_message.reply_text(f"🤖 Analizzo {count_str} con Gemini e preparo l'allenamento Garmin...")
+    # Se ci sono 2 o più foto, chiediamo se è un allenamento unico o più allenamenti separati!
+    if len(photos) >= 2:
+        await trigger_message.reply_text(
+            f"📸 *Ricevute {len(photos)} foto della scheda!*\n\n"
+            "Come preferisci elaborarle?",
+            reply_markup=build_album_choice_keyboard(),
+            parse_mode=ParseMode.MARKDOWN,
+        )
+        return
+
+    wait_msg = await trigger_message.reply_text("🤖 Analizzo la foto con Gemini e preparo l'allenamento Garmin...")
 
     try:
         parser = GarminAIParser()
@@ -429,9 +519,68 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     if data == "action:cancel":
         context.user_data.clear()
         save_last_proposal(None)
-        save_session_meta(None, None)
+        save_session_meta(None, None, [], 0)
         await query.edit_message_text("🗑️ Operazione annullata. Mandami pure una nuova scheda quando vuoi!")
         return
+
+    if data == "queue:skip":
+        await safe_edit_text(query.message, "⏭️ Allenamento saltato.")
+        await proceed_next_queued_workout(context, query.message.chat_id, query.message)
+        return
+
+    if data.startswith("album:"):
+        choice = data.split(":", 1)[1]
+        photos: list[bytes] = context.user_data.get("last_images_list", [])
+        caption: str = context.user_data.get("last_raw_text", "")
+
+        if not photos and not caption:
+            await query.edit_message_text("⚠️ Foto scadute o non trovate. Rimandale pure in chat!")
+            return
+
+        if choice == "single":
+            await safe_edit_text(query.message, "🤖 Unisco le foto ed estraggo un unico allenamento completo...")
+            try:
+                parser = GarminAIParser()
+                result = await asyncio.to_thread(
+                    parser.analyze_input,
+                    user_text=caption if caption else None,
+                    images_list=photos if photos else None,
+                )
+                await send_analysis_response(query.message, result, context)
+            except Exception as e:
+                logger.exception("Errore unione album singolo")
+                await safe_edit_text(query.message, f"❌ Errore durante l'analisi: `{e}`")
+            return
+
+        elif choice == "multi":
+            await safe_edit_text(query.message, "🔍 Analizzo le foto e individuo i singoli allenamenti distinti...")
+            try:
+                parser = GarminAIParser()
+                ocr_result = await asyncio.to_thread(
+                    parser.analyze_input,
+                    user_text="Individua TUTTI i giorni/allenamenti distinti presenti in questa scheda e rispondi con status='needs_workout_selection'.",
+                    images_list=photos if photos else None,
+                )
+                titles = ocr_result.detected_workout_titles or ["Giorno 1", "Giorno 2"]
+                context.user_data["workout_queue"] = titles
+                context.user_data["queue_index"] = 0
+                context.user_data["last_raw_text"] = ocr_result.extracted_ocr_text or caption
+                save_session_meta(
+                    raw_text=ocr_result.extracted_ocr_text or caption,
+                    workout_queue=titles,
+                    queue_index=0,
+                )
+                await safe_edit_text(query.message, f"📑 Trovati {len(titles)} allenamenti! Iniziamo dal primo: *{titles[0]}*...")
+                first_res = await asyncio.to_thread(
+                    parser.analyze_input,
+                    user_text=f"Estrai SOLO l'allenamento '{titles[0]}' dalla scheda precedente.",
+                    conversation_context=ocr_result.extracted_ocr_text or caption,
+                )
+                await send_analysis_response(query.message, first_res, context)
+            except Exception as e:
+                logger.exception("Errore flusso multi album")
+                await safe_edit_text(query.message, f"❌ Errore: `{e}`")
+            return
 
     if data.startswith("del_w:"):
         w_id = data.split(":", 1)[1]
@@ -518,7 +667,16 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             )
             context.user_data.pop("current_workout", None)
             save_last_proposal(None)
-            save_session_meta(None, None)
+
+            # Se fa parte di una sequenza di allenamenti, passa automaticamente al prossimo!
+            queue = context.user_data.get("workout_queue") or []
+            q_idx = context.user_data.get("queue_index", 0)
+            if queue and q_idx < len(queue) - 1:
+                await proceed_next_queued_workout(context, query.message.chat_id, query.message)
+            else:
+                context.user_data["workout_queue"] = []
+                context.user_data["queue_index"] = 0
+                save_session_meta(None, None, [], 0)
         except Exception as e:
             logger.exception("Errore durante l'upload su Garmin Connect")
             await safe_edit_text(query.message, f"❌ Errore durante il caricamento su Garmin: `{e}`")
@@ -579,7 +737,7 @@ def main() -> None:
     app.add_handler(CommandHandler("start", cmd_start))
     app.add_handler(CommandHandler("help", cmd_start))
     app.add_handler(CommandHandler("annulla", cmd_cancel))
-    app.add_handler(CommandHandler("lista", cmd_lista))
+    app.add_handler(CommandHandler(["lista", "list"], cmd_lista))
     app.add_handler(CallbackQueryHandler(handle_callback))
     app.add_handler(MessageHandler(filters.PHOTO | (filters.TEXT & ~filters.COMMAND), handle_photo_or_text))
     app.add_error_handler(error_handler)

@@ -123,7 +123,7 @@ CANONICAL_IT_ALIASES: list[tuple[tuple[str, ...], str, str]] = [
 ]
 
 
-def build_relevant_exercises_subset(query_text: str, max_items: int = 260) -> str:
+def build_relevant_exercises_subset(query_text: str, max_items: int = 100) -> str:
     """
     Costruisce il catalogo di esercizi Garmin più pertinenti al testo della scheda
     (includendo sempre i fondamentali da palestra + il nome inglese originale così
@@ -189,14 +189,134 @@ def build_relevant_exercises_subset(query_text: str, max_items: int = 260) -> st
     return "\n".join(lines)
 
 
+def _snap_single_exercise(
+    cat: str,
+    code: str,
+    disp: str,
+    notes: str,
+    by_cat_code: dict,
+    by_code: dict,
+    all_ex: list,
+) -> tuple[str, str, str]:
+    """Valida e aggancia un singolo esercizio al catalogo Garmin applicando le regole anti-allucinazione."""
+    cat = (cat or "").strip().upper()
+    code = (code or "").strip().upper()
+    disp = (disp or "").strip()
+    notes = (notes or "").strip()
+    context_text = f"{disp} {notes} {code}".lower()
+
+    # --- Regole anti-allucinazione sui falsi amici del catalogo Garmin ---
+    # 1. BARBELL_JUMP_SQUAT: in Garmin è tradotto "Squat con Bilanciere", ma è uno squat pliometrico con bilanciere!
+    if code == "BARBELL_JUMP_SQUAT":
+        if any(w in context_text for w in ("bilancier", "barbell")) and any(w in context_text for w in ("jump", "salt", "balz")):
+            cat, code = "PLYO", "BARBELL_JUMP_SQUAT"
+        elif any(w in context_text for w in ("jump", "salt", "balz")):
+            cat, code = "PLYO", "JUMP_SQUAT"
+        else:
+            cat, code = "SQUAT", "BARBELL_BACK_SQUAT"
+
+    # 2. JUMP_ROPE / corda quando nel testo NON c'è scritto "corda" o "rope"
+    if "JUMP_ROPE" in code and not any(w in context_text for w in ("corda", "rope", "double under")):
+        cat, code = "PLYO", "JUMP_SQUAT"
+
+    # 3. SINGLE_LEG_ROMANIAN_DEADLIFT scelto al posto di ROMANIAN_DEADLIFT bilaterale
+    if "SINGLE_LEG" in code and not any(w in context_text for w in ("singol", "una gamba", "1 gamba", "bulgar", "per gamba", "ciascuna gamba", "per lato", "unilateral", "single")):
+        if "ROMANIAN" in code or "RDL" in code or "rumen" in context_text:
+            cat, code = "DEADLIFT", "ROMANIAN_DEADLIFT"
+
+    # 4. Plank zavorrato / con disco -> WEIGHTED_PLANK
+    if code == "PLANK" and any(w in context_text for w in ("zavorr", "disco", "sovraccaric", "weighted", "con peso")):
+        cat, code = "PLANK", "WEIGHTED_PLANK"
+
+    # 5. V-Up / chiusure a V -> SIT_UP:V_UP (spesso confuso con CRUNCH generico)
+    if any(w in context_text for w in ("v-up", "v up", "chiuditi a v", "chiusure a v", "chiusure a libro")):
+        cat, code = "SIT_UP", "V_UP"
+
+    # 6. Rotazioni ai cavi in ginocchio -> CHOP:KNEELING_ROTATIONAL_CHOP
+    if "rotazion" in context_text and "cav" in context_text and "ginocchi" in context_text:
+        cat, code = "CHOP", "KNEELING_ROTATIONAL_CHOP"
+
+    # 7. Spingi giù con una gamba + elastico a spalliera -> BANDED_EXERCISES:HIP_EXTENSION
+    if "elastic" in context_text and ("estension" in context_text and "gamb" in context_text):
+        cat, code = "BANDED_EXERCISES", "LEG_EXTENSION"
+    elif "elastic" in context_text and ("spalliera" in context_text or "spingi giù" in context_text):
+        cat, code = "BANDED_EXERCISES", "HIP_EXTENSION"
+
+    # 8. Panca romana per gamba -> HYPEREXTENSION:SINGLE_LEG_BACK_EXTENSION
+    if "panca romana" in context_text and ("per gamba" in context_text or "una gamba" in context_text):
+        cat, code = "HYPEREXTENSION", "SINGLE_LEG_BACK_EXTENSION"
+
+    # 9. Hollow Hold / Hollow Rock / Barchetta -> CRUNCH:HOLLOW_ROCK
+    if any(w in context_text for w in ("hollow", "barchetta")):
+        cat, code = "CRUNCH", "HOLLOW_ROCK"
+
+    # 10. Hanging Leg Raise / Addome sbarra -> LEG_RAISE:HANGING_LEG_RAISE
+    if any(w in context_text for w in ("hanging leg", "appeso alla sbarra", "gambe alla sbarra", "leg raise")):
+        cat, code = "LEG_RAISE", "HANGING_LEG_RAISE"
+
+    # 11. Mountain Climber / Mountain Climber Incrociato -> PLANK:CROSS_BODY_MOUNTAIN_CLIMBER
+    if "mountain climber" in context_text:
+        if any(w in context_text for w in ("incrociat", "cross", "opposto")):
+            cat, code = "PLANK", "CROSS_BODY_MOUNTAIN_CLIMBER"
+        else:
+            cat, code = "PLANK", "MOUNTAIN_CLIMBER"
+
+    # 1. Match esatto (categoria, codice)
+    if (cat, code) in by_cat_code:
+        matched = by_cat_code[(cat, code)]
+        disp_out = f"{matched['nome_italiano']} ({matched['nome_inglese']})" if matched["nome_italiano"].lower() != matched["nome_inglese"].lower() else matched["nome_italiano"]
+        return matched["codice_categoria"], matched["codice_esercizio"], disp_out
+
+    # 2. Match esatto per codice esercizio
+    if code in by_code:
+        matched = by_code[code]
+        disp_out = f"{matched['nome_italiano']} ({matched['nome_inglese']})" if matched["nome_italiano"].lower() != matched["nome_inglese"].lower() else matched["nome_inglese"]
+        return matched["codice_categoria"], matched["codice_esercizio"], disp_out
+
+    # 3. Controllo nella mappa canonica italiana
+    for aliases, c_cat, c_code in CANONICAL_IT_ALIASES:
+        if any(alias in context_text for alias in aliases):
+            if (c_cat, c_code) in by_cat_code:
+                matched = by_cat_code[(c_cat, c_code)]
+                return matched["codice_categoria"], matched["codice_esercizio"], f"{matched['nome_italiano']} ({matched['nome_inglese']})"
+
+    # 4. Ricerca intelligente multi-token
+    code_words = set(re.findall(r"[a-z]{3,}", code.lower().replace("_", " ")))
+    best_ex = None
+    best_score = -999.0
+
+    for e in all_ex:
+        if "WHEELCHAIR" in e["codice_esercizio"]:
+            continue
+        cand_code_str = e["codice_esercizio"].lower().replace("_", " ")
+        cand_en_str = e["nome_inglese"].lower()
+        cand_it_str = e["nome_italiano"].lower()
+        cand_code_words = set(re.findall(r"[a-z]{3,}", cand_code_str))
+
+        token_overlap = len(code_words & cand_code_words) / max(1, len(code_words | cand_code_words)) if code_words else 0.0
+        seq_code = difflib.SequenceMatcher(None, code.lower().replace("_", " "), cand_code_str).ratio() if code else 0.0
+        seq_it = difflib.SequenceMatcher(None, disp.lower(), cand_it_str).ratio() if disp else 0.0
+        seq_en = difflib.SequenceMatcher(None, disp.lower(), cand_en_str).ratio() if disp else 0.0
+
+        score = max(token_overlap * 1.15, seq_code, seq_en, seq_it * 0.9)
+
+        if "single_leg" in e["codice_esercizio"].lower() and "single" not in code.lower() and not any(w in context_text for w in ("singol", "una gamba", "bulgar", "per gamba", "ciascuna gamba")):
+            score -= 0.35
+        if "jump" in e["codice_esercizio"].lower() and "jump" not in code.lower() and not any(w in context_text for w in ("jump", "salt", "balz")):
+            score -= 0.35
+
+        if score > best_score:
+            best_score = score
+            best_ex = e
+
+    if best_ex and best_score >= 0.40:
+        return best_ex["codice_categoria"], best_ex["codice_esercizio"], f"{best_ex['nome_italiano']} ({best_ex['nome_inglese']})"
+
+    return cat, code, disp or code
+
+
 def validate_and_snap_garmin_exercises(proposal: Optional[WorkoutProposal]) -> None:
-    """
-    Verifica e corregge ogni esercizio rispetto al database ufficiale dei 1548 esercizi Garmin:
-    1. Applica le regole anti-allucinazione per correggere le traduzioni Garmin ambigue (es. BARBELL_JUMP_SQUAT,
-       V_UP confuso con CRUNCH, KNEELING_ROTATIONAL_CHOP confuso con CABLE_SIDE_BEND, ecc.).
-    2. Verifica l'esistenza esatta di (category, exercise_name) o exercise_name nel catalogo Garmin.
-    3. Se il codice non è valido, applica un matching intelligente su token inglesi + italiani.
-    """
+    """Verifica e corregge tutti gli esercizi sia in exercise_sets che nelle stazioni dei circuiti."""
     if not proposal:
         return
     all_ex = load_garmin_exercises()
@@ -207,158 +327,64 @@ def validate_and_snap_garmin_exercises(proposal: Optional[WorkoutProposal]) -> N
     by_code = {e["codice_esercizio"]: e for e in all_ex}
 
     for item in proposal.items:
-        if item.item_type != "exercise_sets":
-            continue
-
-        cat = (item.category or "").strip().upper()
-        code = (item.exercise_name or "").strip().upper()
-        disp = (item.exercise_display_it or "").strip()
-        notes = (item.notes or "").strip()
-        context_text = f"{disp} {notes}".lower()
-
-        # --- Regole anti-allucinazione sui falsi amici del catalogo Garmin ---
-        # 1. BARBELL_JUMP_SQUAT: in Garmin è tradotto "Squat con Bilanciere", ma è uno squat pliometrico con bilanciere!
-        if code == "BARBELL_JUMP_SQUAT":
-            if any(w in context_text for w in ("bilancier", "barbell")) and any(w in context_text for w in ("jump", "salt", "balz")):
-                cat, code = "PLYO", "BARBELL_JUMP_SQUAT"
-            elif any(w in context_text for w in ("jump", "salt", "balz")):
-                cat, code = "PLYO", "JUMP_SQUAT"
-            else:
-                cat, code = "SQUAT", "BARBELL_BACK_SQUAT"
-
-        # 2. JUMP_ROPE / corda quando nel testo NON c'è scritto "corda" o "rope"
-        if "JUMP_ROPE" in code and not any(w in context_text for w in ("corda", "rope", "double under")):
-            cat, code = "PLYO", "JUMP_SQUAT"
-
-        # 3. SINGLE_LEG_ROMANIAN_DEADLIFT scelto al posto di ROMANIAN_DEADLIFT bilaterale
-        if "SINGLE_LEG" in code and not any(w in context_text for w in ("singol", "una gamba", "1 gamba", "bulgar", "per gamba", "ciascuna gamba", "per lato", "unilateral", "single")):
-            if "ROMANIAN" in code or "RDL" in code or "rumen" in context_text:
-                cat, code = "DEADLIFT", "ROMANIAN_DEADLIFT"
-
-        # 4. Plank zavorrato / con disco -> WEIGHTED_PLANK
-        if code == "PLANK" and any(w in context_text for w in ("zavorr", "disco", "sovraccaric", "weighted", "con peso")):
-            cat, code = "PLANK", "WEIGHTED_PLANK"
-
-        # 5. V-Up / chiusure a V -> SIT_UP:V_UP (spesso confuso con CRUNCH generico)
-        if any(w in context_text for w in ("v-up", "v up", "chiuditi a v", "chiusure a v", "chiusure a libro")):
-            cat, code = "SIT_UP", "V_UP"
-
-        # 6. Rotazioni ai cavi in ginocchio -> CHOP:KNEELING_ROTATIONAL_CHOP
-        if "rotazion" in context_text and "cav" in context_text and "ginocchi" in context_text:
-            cat, code = "CHOP", "KNEELING_ROTATIONAL_CHOP"
-
-        # 7. Spingi giù con una gamba + elastico a spalliera -> BANDED_EXERCISES:HIP_EXTENSION
-        #    mentre Estensioni gamba con elastico -> BANDED_EXERCISES:LEG_EXTENSION
-        if "elastic" in context_text and ("estension" in context_text and "gamb" in context_text):
-            cat, code = "BANDED_EXERCISES", "LEG_EXTENSION"
-        elif "elastic" in context_text and ("spalliera" in context_text or "spingi giù" in context_text):
-            cat, code = "BANDED_EXERCISES", "HIP_EXTENSION"
-
-        # 8. Panca romana per gamba -> HYPEREXTENSION:SINGLE_LEG_BACK_EXTENSION
-        if "panca romana" in context_text and ("per gamba" in context_text or "una gamba" in context_text):
-            cat, code = "HYPEREXTENSION", "SINGLE_LEG_BACK_EXTENSION"
-
-        # 9. Hollow Hold / Hollow Rock / Barchetta -> CRUNCH:HOLLOW_ROCK
-        if any(w in context_text for w in ("hollow", "barchetta")):
-            cat, code = "CRUNCH", "HOLLOW_ROCK"
-
-        # 1. Match esatto (categoria, codice)
-        if (cat, code) in by_cat_code:
-            matched = by_cat_code[(cat, code)]
-            item.category = matched["codice_categoria"]
-            item.exercise_name = matched["codice_esercizio"]
-            item.exercise_display_it = f"{matched['nome_italiano']} ({matched['nome_inglese']})" if matched["nome_italiano"].lower() != matched["nome_inglese"].lower() else matched["nome_italiano"]
-            continue
-
-        # 2. Match esatto per codice esercizio
-        if code in by_code:
-            matched = by_code[code]
-            item.category = matched["codice_categoria"]
-            item.exercise_name = matched["codice_esercizio"]
-            item.exercise_display_it = f"{matched['nome_italiano']} ({matched['nome_inglese']})" if matched["nome_italiano"].lower() != matched["nome_inglese"].lower() else matched["nome_inglese"]
-            continue
-
-        # 3. Controllo nella mappa canonica italiana (cercando su disp + notes)
-        canonical_matched = None
-        for aliases, c_cat, c_code in CANONICAL_IT_ALIASES:
-            if any(alias in context_text for alias in aliases):
-                if (c_cat, c_code) in by_cat_code:
-                    canonical_matched = by_cat_code[(c_cat, c_code)]
-                    break
-        if canonical_matched:
-            item.category = canonical_matched["codice_categoria"]
-            item.exercise_name = canonical_matched["codice_esercizio"]
-            item.exercise_display_it = f"{canonical_matched['nome_italiano']} ({canonical_matched['nome_inglese']})"
-            continue
-
-        # 4. Ricerca intelligente multi-token (inglese + codice + italiano) con penalità per varianti non richieste
-        code_words = set(re.findall(r"[a-z]{3,}", code.lower().replace("_", " ")))
-        best_ex = None
-        best_score = -999.0
-
-        for e in all_ex:
-            if "WHEELCHAIR" in e["codice_esercizio"]:
-                continue
-            cand_code_str = e["codice_esercizio"].lower().replace("_", " ")
-            cand_en_str = e["nome_inglese"].lower()
-            cand_it_str = e["nome_italiano"].lower()
-            cand_code_words = set(re.findall(r"[a-z]{3,}", cand_code_str))
-
-            token_overlap = len(code_words & cand_code_words) / max(1, len(code_words | cand_code_words)) if code_words else 0.0
-            seq_code = difflib.SequenceMatcher(None, code.lower().replace("_", " "), cand_code_str).ratio() if code else 0.0
-            seq_it = difflib.SequenceMatcher(None, disp.lower(), cand_it_str).ratio() if disp else 0.0
-            seq_en = difflib.SequenceMatcher(None, disp.lower(), cand_en_str).ratio() if disp else 0.0
-
-            score = max(token_overlap * 1.15, seq_code, seq_en, seq_it * 0.9)
-
-            if "single_leg" in e["codice_esercizio"].lower() and "single" not in code.lower() and not any(w in context_text for w in ("singol", "una gamba", "bulgar", "per gamba", "ciascuna gamba")):
-                score -= 0.35
-            if "jump" in e["codice_esercizio"].lower() and "jump" not in code.lower() and not any(w in context_text for w in ("jump", "salt", "balz")):
-                score -= 0.35
-
-            if score > best_score:
-                best_score = score
-                best_ex = e
-
-        if best_ex and best_score >= 0.40:
-            item.category = best_ex["codice_categoria"]
-            item.exercise_name = best_ex["codice_esercizio"]
-            item.exercise_display_it = f"{best_ex['nome_italiano']} ({best_ex['nome_inglese']})"
+        if item.item_type == "exercise_sets":
+            c, co, d = _snap_single_exercise(item.category, item.exercise_name, item.exercise_display_it, item.notes, by_cat_code, by_code, all_ex)
+            item.category, item.exercise_name, item.exercise_display_it = c, co, d
+        elif item.item_type == "circuit":
+            for st in item.circuit_stations:
+                c, co, d = _snap_single_exercise(st.category, st.exercise_name, st.exercise_display_it, st.notes, by_cat_code, by_code, all_ex)
+                st.category, st.exercise_name, st.exercise_display_it = c, co, d
 
 
 SYSTEM_PROMPT_BASE = """Sei l'Assistente Personale Garmin per gli allenamenti di Francesco.
 Il tuo compito è trasformare foto di schede d'allenamento o testi scritti da Francesco in un allenamento strutturato per Garmin Connect, rispettando SEMPRE queste REGOLE OBBLIGATORIE:
 
 1. **SCHEDE CON PIÙ GIORNI / PIÙ ALLENAMENTI (`needs_workout_selection`)**:
-   - Se la foto o il testo inviato contiene PIÙ allenamenti distinti (es. "Lunedì", "Martedì", "Giorno A", "Giorno B", "Settimana 1 / Settimana 2"), NON estrarli tutti insieme.
+   - Se la foto o il testo inviato contiene PIÙ allenamenti distinti (es. "Lunedì", "Martedì", "Giorno A", "Giorno B", "Settimana 1 / Settimana 2"), NON estrarli tutti insieme in un unico blocco.
    - Imposta `status = "needs_workout_selection"`, elenca i titoli trovati in `detected_workout_titles` e chiedi in `assistant_message` quale singolo allenamento/giorno Francesco vuole estrarre per primo.
    - Se invece Francesco ha già specificato quale giorno vuole (o la foto/testo contiene un solo allenamento), procedi ad estrarre quell'unico allenamento.
 
-2. **REGOLE FISSE DI MAPPATURA GARMIN**:
-   - **SERIE, RIPETIZIONI E RECUPERI**: Per ogni esercizio (`item_type = "exercise_sets"`), compila SEMPRE `sets` (es. 4 per 4x6), `reps` (es. 6 per 4x5-6, prendendo il limite superiore del range) o `duration_seconds` (se a tempo, es. 45 per 45 sec), e `rest_seconds` (es. 180 per 3:00 min, 120 per 2:00 min, 90 per 1:30 min, 60 per 1:00 min).
+2. **CIRCUITI, SUPERSET E TABATA (`item_type = "circuit"`)**:
+   - Quando nella scheda trovi un blocco di esercizi eseguiti in sequenza a stazioni con più giri (es. *"Circuito Addominali Pesanti 3 giri"*, *"Superset 4 serie di Es 1 + Es 2 con rec 90s"* o *"Tabata 8 round"*), DEVI usare `item_type = "circuit"`.
+   - Imposta:
+     * `circuit_rounds`: il numero totale di giri/serie del circuito (es. 3 per "3 giri").
+     * `circuit_rest_between_rounds`: il tempo di recupero in secondi al termine di ogni giro (es. 120 per 2 min).
+     * `circuit_stations`: la lista ordinata di ciascun esercizio/stazione del giro. Per ogni stazione compila `category`, `exercise_name`, `exercise_display_it`, `reps` o `duration_seconds`, `rest_seconds` (pausa tra stazioni all'interno del giro, es. 0s se no stop, 15-20s se specificato) e `notes`.
+   - Esempio reale "Circuito Addominali Pesanti 3 giri (Hanging leg raise 10 rip, V-ups 15 rip, Hollow hold 45s, Mountain climber incrociato 40s, rec 2 min tra i giri)":
+     -> `item_type`: "circuit"
+     -> `circuit_rounds`: 3
+     -> `circuit_rest_between_rounds`: 120
+     -> `circuit_stations`:
+        1. Hanging Leg Raise (`LEG_RAISE:HANGING_LEG_RAISE`), reps: 10, rest_seconds: 20
+        2. V-Ups (`SIT_UP:V_UP`), reps: 15, rest_seconds: 20
+        3. Hollow Hold (`CRUNCH:HOLLOW_ROCK`), duration_seconds: 45, rest_seconds: 20
+        4. Mountain Climber Incrociato (`PLANK:CROSS_BODY_MOUNTAIN_CLIMBER`), duration_seconds: 40, rest_seconds: 0
+
+3. **REGOLE FISSE DI MAPPATURA GARMIN**:
+   - **SERIE, RIPETIZIONI E RECUPERI**: Per ogni esercizio classico (`item_type = "exercise_sets"`), compila SEMPRE `sets` (es. 4 per 4x6), `reps` (es. 6 per 4x5-6) o `duration_seconds` (se a tempo, es. 45 per 45s), e `rest_seconds` (es. 180 per 3:00 min, 120 per 2:00 min, 90 per 1:30 min, 60 per 1:00 min).
    - **ZONA 2 -> ZONA 3 GARMIN**: Ogni volta che nella scheda o nel testo c'è scritto "Zona 2" o "Z2" (frequenza cardiaca), nel campo `hr_zone` DEVI impostare `3` (Zona 3 del Garmin) e indicare nella nota che corrisponde alla Zona 3 Garmin!
    - **TAPIS ROULANT / INDOOR -> CARDIO NO-GPS**: Se l'allenamento (o la corsa) si svolge su tapis roulant, tapis roulant curvo o indoor in palestra, `sport_type` DEVE essere `"cardio_training"` (così il Garmin non usa il GPS). Usa `"running"` solo per la corsa all'aperto e `"strength_training"` per le schede di forza/palestra/pesi/corpo libero.
-   - **NOTE TECNICHE COMPLETE**: Nel campo `notes` di ogni singolo esercizio/step includi SEMPRE il nome originale dell'esercizio nella scheda + serie × ripetizioni (es. "Squat bilanciere 4x5-6 - Discesa controllata, risalita esplosiva") così Francesco legge il nome esatto della sua scheda sullo schermo dell'orologio anche quando la traduzione italiana di Garmin Connect ha un nome strano!
-   - **PESI IN KG**: Se nella scheda è indicato un carico in kg (es. "con 15 kg", "manubri da 3 kg"), imposta `weight_kg` col valore numerico (es. `15.0`, `3.0`).
+   - **NOTE TECNICHE COMPLETE**: Nel campo `notes` di ogni singolo esercizio o stazione includi SEMPRE il nome originale dell'esercizio + serie × ripetizioni + consigli tecnici, così Francesco legge il nome esatto sullo schermo dell'orologio.
+   - **PESI IN KG**: Se nella scheda è indicato un carico in kg (es. "con 15 kg", "manubri da 3 kg"), imposta `weight_kg` col valore numerico.
 
-3. **TEMPO DI RECUPERO MANCANTE (`needs_missing_info`)**:
+4. **TEMPO DI RECUPERO MANCANTE (`needs_missing_info`)**:
    - Non inventare MAI un tempo di recupero di default se nella scheda non è scritto!
    - Se in uno o più esercizi (`exercise_sets` o `repeat_intervals`) manca il tempo di recupero, compila comunque per intero l'oggetto `workout` impostando `rest_seconds = -1` per quegli esercizi, elenca i nomi degli esercizi senza recupero in `missing_rest_exercises` e imposta `status = "needs_missing_info"`.
-   - Nel campo `assistant_message`, chiedi gentilmente a Francesco quanto recupero vuole impostare per quegli esercizi.
-   - Se invece tutti i recuperi sono presenti (o l'utente te li ha appena comunicati), imposta `status = "ready_for_preview"`.
+   - Nel campo `assistant_message`, chiedi a Francesco quanto recupero vuole impostare per quegli esercizi.
+   - Se invece tutti i recuperi sono presenti, imposta `status = "ready_for_preview"`.
 
-4. **SCELTA ACCURATA DEGLI ESERCIZI GARMIN (ATTENZIONE ALLE TRADUZIONI GARMIN!)**:
-   - Nel database italiano di Garmin alcune traduzioni ufficiali sono fuorvianti: basati SEMPRE sul **CODICE INGLESE (`CODICE_ESERCIZIO`)** e sul **Nome Inglese** tra parentesi!
+5. **SCELTA ACCURATA DEGLI ESERCIZI GARMIN (ATTENZIONE ALLE TRADUZIONI GARMIN!)**:
+   - Basati SEMPRE sul **CODICE INGLESE (`CODICE_ESERCIZIO`)** e sul **Nome Inglese** tra parentesi!
    - Regole d'oro per gli esercizi più comuni:
-     * **Squat con bilanciere / Back Squat** -> usa `SQUAT` | `BARBELL_BACK_SQUAT` (NON usare mai `BARBELL_JUMP_SQUAT` a meno che non sia davvero uno squat con salto!).
+     * **Squat con bilanciere / Back Squat** -> usa `SQUAT` | `BARBELL_BACK_SQUAT`.
      * **Front Squat con bilanciere** -> usa `SQUAT` | `BARBELL_FRONT_SQUAT`.
      * **Pressa / Pressa 45° / Leg Press** -> usa `SQUAT` | `LEG_PRESS`.
-     * **Stacchi Rumeni / Stacco Rumeno / RDL (con bilanciere)** -> usa `DEADLIFT` | `ROMANIAN_DEADLIFT` (che in Garmin ha come traduzione italiana "Stacco da terra (bilanciere)", ma il codice ufficiale è `ROMANIAN_DEADLIFT`!). NON usare varianti `SINGLE_LEG_...` a meno che la scheda non dica esplicitamente "a una gamba / monolaterale".
+     * **Stacchi Rumeni / RDL (con bilanciere)** -> usa `DEADLIFT` | `ROMANIAN_DEADLIFT`. NON usare varianti `SINGLE_LEG_...` se bilaterale.
      * **Stacchi Rumeni con manubri** -> usa `DEADLIFT` | `DUMBBELL_STRAIGHT_LEG_DEADLIFT`.
      * **Stacco da terra classico con bilanciere** -> usa `DEADLIFT` | `BARBELL_DEADLIFT`.
      * **Leg Curl (macchina femorali)** -> usa `LEG_CURL` | `LEG_CURL` (oppure `WEIGHTED_LEG_CURL`).
      * **Leg Extension (macchina quadricipiti)** -> usa `CRUNCH` | `LEG_EXTENSIONS`.
-     * **Calf Raise / Polpacci in piedi** -> usa `CALF_RAISE` | `STANDING_CALF_RAISE` (o `STANDING_BARBELL_CALF_RAISE` se con bilanciere, `SEATED_CALF_RAISE` se seduto).
+     * **Calf Raise / Polpacci in piedi** -> usa `CALF_RAISE` | `STANDING_CALF_RAISE`.
      * **Plank zavorrato / con disco** -> usa `PLANK` | `WEIGHTED_PLANK` (usa `PLANK` | `PLANK` se a corpo libero).
      * **Panca piana bilanciere** -> usa `BENCH_PRESS` | `BARBELL_BENCH_PRESS`.
      * **Panca inclinata manubri** -> usa `BENCH_PRESS` | `INCLINE_DUMBBELL_BENCH_PRESS`.
@@ -366,12 +392,53 @@ Il tuo compito è trasformare foto di schede d'allenamento o testi scritti da Fr
      * **Pulley basso** -> usa `ROW` | `SEATED_CABLE_ROW`.
      * **Rematore bilanciere** -> usa `ROW` | `BENT_OVER_ROW_WITH_BARBELL`.
      * **Military Press / Lento avanti** -> usa `SHOULDER_PRESS` | `MILITARY_PRESS`.
-     * **Squat Bulgaro / Affondi Bulgari** -> usa `LUNGE` | `DUMBBELL_BULGARIAN_SPLIT_SQUAT` (o `BARBELL_BULGARIAN_SPLIT_SQUAT`).
+     * **Squat Bulgaro / Affondi Bulgari** -> usa `LUNGE` | `DUMBBELL_BULGARIAN_SPLIT_SQUAT`.
      * **Hip Thrust** -> usa `HIP_RAISE` | `BARBELL_HIP_THRUST_WITH_BENCH`.
+     * **Hanging Leg Raise** -> usa `LEG_RAISE` | `HANGING_LEG_RAISE`.
+     * **V-Up** -> usa `SIT_UP` | `V_UP`.
+     * **Hollow Hold / Hollow Rock** -> usa `CRUNCH` | `HOLLOW_ROCK`.
+     * **Mountain Climber (incrociato)** -> usa `PLANK` | `CROSS_BODY_MOUNTAIN_CLIMBER`.
    - Catalogo codici ufficiali Garmin disponibili per questa scheda:
 
 {subset_catalog}
+
+6. **COMPLETEZZA ASSOLUTA DI TUTTI GLI ESERCIZI (`items`)**:
+   - L'array `items` di `workout` DEVE contenere TUTTI gli esercizi e blocchi della scheda, dal primo all'ultimo, nell'ordine esatto in cui compaiono nel testo/foto.
+   - NON fermarti mai a un solo esercizio o a un esempio parziale! Se nella scheda ci sono 4 esercizi (ad esempio 3 esercizi di forza classici + 1 circuito da 4 stazioni), in `workout.items` DEVONO esserci 4 elementi distinti (3 con `item_type="exercise_sets"` e 1 con `item_type="circuit"` contenente le sue 4 stazioni).
+   - Per ogni esercizio compila fedelmente: `sets`, `reps` o `duration_seconds`, `weight_kg` (se presente), `rest_seconds` e una ricca nota descrittiva in `notes`.
 """
+
+
+def _get_enhanced_analysis_schema() -> dict:
+    """Arricchisce lo schema JSON per forzare Gemini ad estrarre tutti gli esercizi e le stazioni dei circuiti."""
+    schema = AIAnalysisResult.model_json_schema()
+
+    def enhance(d):
+        if isinstance(d, dict):
+            if "properties" in d:
+                props = d["properties"]
+                if "circuit_stations" in props:
+                    props["circuit_stations"]["description"] = (
+                        "OBBLIGATORIO per item_type=='circuit': elenco ordinato di tutte le stazioni/esercizi del circuito. "
+                        "NON lasciare mai vuoto! Inserisci ogni singolo esercizio con category, exercise_name, reps o duration_seconds, rest_seconds e notes."
+                    )
+                if "items" in props:
+                    props["items"]["description"] = (
+                        "CRUCIALE: Array con TUTTI gli esercizi e circuiti della scheda, uno per ogni riga/fase numerata "
+                        "(es. se ci sono 4 numeri/esercizi, devono esserci esattamente 4 elementi distinti in questo array). Non omettere mai nessun esercizio!"
+                    )
+                if "sets" in props and "reps" in props and "rest_seconds" in props:
+                    d["required"] = list(set(d.get("required", []) + ["item_type", "sets", "reps", "duration_seconds", "rest_seconds", "notes"]))
+                if "circuit_rounds" in props and "circuit_stations" in props:
+                    d["required"] = list(set(d.get("required", []) + ["circuit_rounds", "circuit_rest_between_rounds", "circuit_stations"]))
+            for v in d.values():
+                enhance(v)
+        elif isinstance(d, list):
+            for v in d:
+                enhance(v)
+
+    enhance(schema)
+    return schema
 
 
 class GarminAIParser:
@@ -385,7 +452,7 @@ class GarminAIParser:
             )
         self.client = genai.Client(
             api_key=key,
-            http_options=types.HttpOptions(httpx_client=httpx.Client(timeout=20.0)),
+            http_options=types.HttpOptions(httpx_client=httpx.Client(timeout=50.0)),
         )
 
     def _extract_text_from_images(
@@ -486,10 +553,14 @@ class GarminAIParser:
             )
 
         if user_text:
-            prompt_parts.append(f"MESSAGGIO DELL'UTENTE:\n{user_text}")
+            prompt_parts.append(
+                f"MESSAGGIO / TESTO DELLA SCHEDA:\n{user_text}\n\n"
+                "COMPITO: Estrai TUTTI gli esercizi e circuiti presenti nella scheda in ordine cronologico. "
+                "Ciascun esercizio o circuito deve corrispondere a un elemento distinto dell'array workout.items."
+            )
         elif not prompt_parts:
             prompt_parts.append(
-                "Estrai la scheda di allenamento seguendo tutte le regole."
+                "Estrai la scheda di allenamento includendo TUTTI gli esercizi e circuiti in workout.items."
             )
 
         combined_query = f"{user_text or ''} {conversation_context or ''} {ocr_text}"
@@ -511,17 +582,21 @@ class GarminAIParser:
         })
 
         last_err = None
+        analysis_schema = _get_enhanced_analysis_schema()
         for model_name in (PRIMARY_MODEL, FALLBACK_MODEL):
             try:
                 interaction = self.client.interactions.create(
                     model=model_name,
                     system_instruction=sys_instruction,
                     input=contents,
-                    generation_config={"thinking_level": "low"},
+                    generation_config={
+                        "thinking_level": "low",
+                        "max_output_tokens": 4096,
+                    },
                     response_format={
                         "type": "text",
                         "mime_type": "application/json",
-                        "schema": AIAnalysisResult.model_json_schema(),
+                        "schema": analysis_schema,
                     },
                     store=False,
                 )

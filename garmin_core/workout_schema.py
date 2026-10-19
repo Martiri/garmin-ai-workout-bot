@@ -38,13 +38,54 @@ def get_compact_catalog_text() -> str:
     return "\n".join(lines)
 
 
+class CircuitStation(BaseModel):
+    """Singola stazione / esercizio all'interno di un circuito."""
+    category: str = Field(
+        default="CORE",
+        description="Codice categoria Garmin ufficiale (es. 'PLANK', 'CRUNCH', 'SQUAT', 'PUSH_UP')."
+    )
+    exercise_name: str = Field(
+        default="",
+        description="Codice esercizio Garmin ufficiale (es. 'HANGING_LEG_RAISE', 'V_UP', 'HOLLOW_ROCK', 'CROSS_BODY_MOUNTAIN_CLIMBER')."
+    )
+    exercise_display_it: str = Field(
+        default="",
+        description="Nome italiano leggibile dell'esercizio Garmin."
+    )
+    reps: int = Field(
+        default=0,
+        description="Ripetizioni della stazione (es. 10 per 10 rip). Metti 0 se a tempo/secondi."
+    )
+    duration_seconds: int = Field(
+        default=0,
+        description="Durata in secondi della stazione (es. 45 per 45s hollow hold). Metti 0 se a ripetizioni."
+    )
+    use_lap_button: bool = Field(
+        default=False,
+        description="True se termina al tasto Lap, altrimenti False."
+    )
+    weight_kg: float = Field(
+        default=0.0,
+        description="Peso in kg se applicabile, altrimenti 0.0."
+    )
+    rest_seconds: int = Field(
+        default=0,
+        description="Pausa/recupero in secondi subito dopo questa stazione prima della successiva (es. 0, 15, 20 o 30s). Metti 0 se senza sosta."
+    )
+    notes: str = Field(
+        default="",
+        description="Nota tecnica specifica per questa stazione."
+    )
+
+
 class WorkoutItem(BaseModel):
-    """Singolo blocco/esercizio o ripetuta di un allenamento."""
-    item_type: Literal["warmup", "exercise_sets", "interval", "repeat_intervals", "recovery", "cooldown"] = Field(
+    """Singolo blocco/esercizio, circuito o ripetuta di un allenamento."""
+    item_type: Literal["warmup", "exercise_sets", "circuit", "interval", "repeat_intervals", "recovery", "cooldown"] = Field(
         description=(
             "Tipo di blocco: "
             "'warmup' (riscaldamento singolo), "
-            "'exercise_sets' (esercizio di forza/palestra con serie x ripetizioni/secondi + recupero), "
+            "'exercise_sets' (esercizio di forza/palestra classico con serie x ripetizioni/secondi + recupero), "
+            "'circuit' (circuito a stazioni, superset, triset, o circuito addominali ripetuto per N giri/round), "
             "'interval' (singola fase di corsa/cardio a tempo o distanza), "
             "'repeat_intervals' (ripetute di corsa/cardio, es. 4x1000m con recupero o 10x 1' forte / 1' piano), "
             "'recovery' (pausa singola a tempo o tasto Lap), "
@@ -52,51 +93,79 @@ class WorkoutItem(BaseModel):
         )
     )
     category: str = Field(
-        description="Codice categoria Garmin ufficiale (es. 'SQUAT', 'PLANK', 'CURL', 'LEG_CURL', 'WARM_UP'). Stringa vuota '' per pura corsa."
+        default="",
+        description="Codice categoria Garmin ufficiale (es. 'SQUAT', 'PLANK', 'CURL', 'LEG_CURL', 'WARM_UP'). Stringa vuota '' per pura corsa o per circuito generale."
     )
     exercise_name: str = Field(
-        description="Codice esercizio Garmin ufficiale (es. 'BARBELL_BACK_SQUAT', 'SIDE_PLANK_LIFT', 'LEG_CURL'). Stringa vuota '' per pura corsa."
+        default="",
+        description="Codice esercizio Garmin ufficiale (es. 'BARBELL_BACK_SQUAT', 'SIDE_PLANK_LIFT', 'LEG_CURL'). Stringa vuota '' per pura corsa o per circuito generale."
     )
     exercise_display_it: str = Field(
-        description="Nome italiano leggibile dell'esercizio Garmin (es. 'Squat con bilanciere sulla schiena'). Stringa vuota '' per pura corsa."
+        default="",
+        description="Nome italiano leggibile dell'esercizio Garmin. Stringa vuota '' per pura corsa."
     )
     sets: int = Field(
-        description="Numero di serie per 'exercise_sets' (es. 4 per 4x6) o numero di ripetute per 'repeat_intervals' (es. 4 per 4x1000m). Usa 1 per step singoli."
+        default=1,
+        description="Numero di serie per 'exercise_sets' (es. 4 per 4x6) o numero di ripetute per 'repeat_intervals' (es. 4 per 4x1000m). Per 'circuit' usa circuit_rounds."
     )
     reps: int = Field(
+        default=0,
         description="Numero di ripetizioni per serie (es. 6 per 4x6, 12 per 3x12). Metti 0 se l'esercizio è a tempo/secondi o distanza."
     )
     duration_seconds: int = Field(
+        default=0,
         description="Durata in secondi della fase o della singola serie isometrica/a tempo (es. 45 per 45s plank, 2700 per 45 min corsa). Metti 0 se è a ripetizioni o distanza."
     )
     distance_meters: float = Field(
+        default=0.0,
         description="Distanza in metri della fase o della ripetuta (es. 1000.0 per 1 km, 2000.0 per 2 km). Metti 0.0 se non è a distanza."
     )
     use_lap_button: bool = Field(
+        default=False,
         description="True SOLO se la fase termina alla pressione del tasto Lap sull'orologio invece che a ripetizioni/tempo/distanza, altrimenti False."
     )
     weight_kg: float = Field(
+        default=0.0,
         description="Peso in kg se specificato nella scheda (es. 15.0 per 15 kg, 3.0 per manubri da 3 kg). Metti 0.0 se corpo libero o non specificato."
     )
     rest_seconds: int = Field(
+        default=0,
         description="Tempo di recupero in secondi tra le serie o tra le ripetute (es. 60 per 1 min / 60 sec, 120 per 2 min, 180 per 3 min). Metti -1 SOLO se nella scheda non è indicato alcun recupero!"
     )
     rest_use_lap_button: bool = Field(
+        default=False,
         description="True se il recupero tra le serie/ripetute termina col tasto Lap, altrimenti False."
     )
     rest_description: str = Field(
+        default="",
         description="Nota per la fase di recupero nelle ripetute di corsa/cardio (es. 'Camminata / Corsa leggerissima'). Stringa vuota '' se non serve."
     )
+    circuit_rounds: int = Field(
+        default=1,
+        description="Numero di giri/round del circuito (es. 3 per 'Circuito 3 giri')."
+    )
+    circuit_rest_between_rounds: int = Field(
+        default=90,
+        description="Tempo di recupero in secondi al termine di ogni giro del circuito (es. 120 per 2 min)."
+    )
+    circuit_stations: List[CircuitStation] = Field(
+        default_factory=list,
+        description="Elenco ordinato delle stazioni/esercizi che compongono ciascun giro del circuito."
+    )
     hr_zone: int = Field(
+        default=0,
         description="Zona di frequenza cardiaca Garmin (1-5). Metti 0 se non c'è target cardio. ATTENZIONE: quando la scheda dice 'Zona 2', qui DEVI mettere 3 (Zona 3 Garmin)!"
     )
     pace_min_per_km_fast: str = Field(
+        default="",
         description="Limite più veloce del passo obiettivo in formato 'MM:SS' al km (es. '5:45' se il range è 5:45-5:50/km). Stringa vuota '' se non previsto."
     )
     pace_min_per_km_slow: str = Field(
+        default="",
         description="Limite più lento del passo obiettivo in formato 'MM:SS' al km (es. '5:50' se il range è 5:45-5:50/km). Stringa vuota '' se non previsto."
     )
     notes: str = Field(
+        default="",
         description="Nota tecnica completa che apparirà sull'orologio Garmin (include SEMPRE testo originale della scheda, serie x rip, indicazioni 'per lato' e consigli d'esecuzione)."
     )
 
@@ -245,6 +314,26 @@ def format_workout_preview(workout: WorkoutProposal) -> str:
             lines.append(f"\n*{idx}. 🏃 Fase Attiva* — `{dur_str}`{target_str}")
             if item.notes:
                 lines.append(f"   📝 _{item.notes}_")
+
+        elif item.item_type == "circuit":
+            rounds = item.circuit_rounds or 1
+            rec_round = _fmt_seconds(item.circuit_rest_between_rounds)
+            circ_title = item.notes or f"Circuito ({rounds} Giri)"
+            lines.append(f"\n*{idx}. 🔄 {circ_title}* — `{rounds} Giri`")
+            for s_idx, st in enumerate(item.circuit_stations, start=1):
+                st_name = st.exercise_display_it or st.exercise_name or f"Stazione {s_idx}"
+                st_code = f"`{st.category}:{st.exercise_name}`" if st.category and st.exercise_name else ""
+                if st.duration_seconds and st.duration_seconds > 0:
+                    st_work = _fmt_seconds(st.duration_seconds)
+                elif st.reps and st.reps > 0:
+                    st_work = f"{st.reps} rip."
+                else:
+                    st_work = "Tasto Lap"
+                st_rest = f" | rec {st.rest_seconds}s" if st.rest_seconds and st.rest_seconds > 0 else ""
+                lines.append(f"   • *{st_name}* ({st_work}{st_rest}) {st_code}")
+                if st.notes:
+                    lines.append(f"     _{st.notes}_")
+            lines.append(f"   ⏱ *Recupero a fine giro:* `{rec_round}`")
 
         elif item.item_type == "repeat_intervals":
             reps_count = item.sets or 1
