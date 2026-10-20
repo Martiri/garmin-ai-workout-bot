@@ -14,6 +14,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from typing import Any, Optional
@@ -383,6 +384,7 @@ def proceed_next_queued_workout(chat_id: int, message_id: int) -> None:
         result = parser.analyze_input(
             user_text=f"Estrai SOLO l'allenamento '{next_title}' dalla scheda precedente.",
             conversation_context=raw_text if raw_text else None,
+            force_single_workout=True,
         )
         process_analysis_result(chat_id, new_msg_id, result)
     except Exception as e:
@@ -414,7 +416,13 @@ def handle_update(update: dict[str, Any]) -> None:
         if data == "action:cancel":
             save_cloud_proposal(None)
             save_cloud_session(None, None, [], 0, [])
-            safe_edit_text(chat_id, message_id, "🗑️ Operazione annullata. Mandami pure una nuova scheda quando vuoi!")
+            try:
+                buf_file = Path(f"/tmp/album_{chat_id}.json")
+                if buf_file.exists():
+                    buf_file.unlink()
+            except Exception:
+                pass
+            safe_edit_text(chat_id, message_id, "🗑️ Operazione annullata e cestino foto svuotato. Mandami pure una nuova scheda quando vuoi!")
             return
 
         if data == "queue:skip":
@@ -424,36 +432,52 @@ def handle_update(update: dict[str, Any]) -> None:
 
         if data.startswith("album:"):
             choice = data.split(":", 1)[1]
-            meta = load_cloud_session()
-            photos_b64 = meta.get("album_photos_b64", [])
+            buf_file = Path(f"/tmp/album_{chat_id}.json")
+            file_ids: list[str] = []
+            album_caption = ""
+            if buf_file.exists():
+                try:
+                    d_alb = json.loads(buf_file.read_text(encoding="utf-8"))
+                    file_ids = list(d_alb.get("file_ids", []))
+                    album_caption = d_alb.get("caption", "")
+                    buf_file.unlink()
+                except Exception:
+                    pass
+
+            for fid in extract_file_ids_from_message(msg):
+                if fid not in file_ids:
+                    file_ids.append(fid)
+
             images_list: list[bytes] = []
-            if photos_b64:
-                import base64
+            if file_ids:
+                safe_edit_text(chat_id, message_id, f"⚡ Scarico in parallelo {len(file_ids)} foto e avvio l'analisi rapida con Gemini Flash...")
+                with ThreadPoolExecutor(max_workers=10) as pool:
+                    downloaded = list(pool.map(download_photo_by_id, file_ids))
+                images_list = [b for b in downloaded if b]
+            else:
+                meta = load_cloud_session()
+                photos_b64 = meta.get("album_photos_b64", [])
                 for b in photos_b64:
                     try:
                         images_list.append(base64.b64decode(b))
                     except Exception:
                         pass
 
-            # Se la memoria locale è vuota, recuperiamo i file_id direttamente dal messaggio Telegram!
             if not images_list:
-                file_ids = extract_file_ids_from_message(msg)
-                for fid in file_ids:
-                    img_bytes = download_photo_by_id(fid)
-                    if img_bytes:
-                        images_list.append(img_bytes)
-
-            if not images_list and not meta.get("last_raw_text"):
                 safe_edit_text(chat_id, message_id, "⚠️ Foto scadute o non trovate. Rimandale pure in chat!")
                 return
 
+            # Azzeriamo eventuale vecchia sessione per non contaminare le nuove foto con vecchi allenamenti
+            save_cloud_proposal(None)
+            save_cloud_session(None, None, [], 0, [])
+
             if choice == "single":
-                safe_edit_text(chat_id, message_id, "🤖 Unisco le foto ed estraggo un unico allenamento completo...")
                 try:
                     parser = GarminAIParser()
                     result = parser.analyze_input(
-                        images_list=images_list if images_list else None,
-                        conversation_context=meta.get("last_raw_text"),
+                        user_text=album_caption if album_caption else None,
+                        images_list=images_list,
+                        force_single_workout=True,
                     )
                     process_analysis_result(chat_id, message_id, result)
                 except Exception as e:
@@ -462,32 +486,38 @@ def handle_update(update: dict[str, Any]) -> None:
                 return
 
             elif choice == "multi":
-                safe_edit_text(chat_id, message_id, "🔍 Analizzo le foto e individuo i singoli allenamenti distinti...")
                 try:
                     parser = GarminAIParser()
                     ocr_result = parser.analyze_input(
-                        user_text="Individua TUTTI i giorni/allenamenti distinti presenti in questa scheda e rispondi con status='needs_workout_selection'.",
-                        images_list=images_list if images_list else None,
-                        conversation_context=meta.get("last_raw_text"),
+                        user_text=(
+                            "Individua TUTTI i giorni/allenamenti distinti presenti in queste foto, "
+                            "elenca i loro titoli in detected_workout_titles, trascrivi fedelmente tutto il testo completo "
+                            "di tutti gli allenamenti in extracted_ocr_text, e compila già nel campo workout il PRIMO allenamento completo della lista."
+                        ),
+                        images_list=images_list,
                     )
                     titles = ocr_result.detected_workout_titles
                     if not titles:
-                        # Fallback se non ha rilevato giorni espliciti
-                        titles = ["Giorno 1", "Giorno 2"]
+                        titles = ["Allenamento 1", "Allenamento 2"]
 
-                    # Imposta la coda sequenziale
+                    full_ocr = ocr_result.extracted_ocr_text or album_caption
                     save_cloud_session(
-                        raw_text=ocr_result.extracted_ocr_text or meta.get("last_raw_text"),
+                        raw_text=full_ocr,
                         workout_queue=titles,
                         queue_index=0,
                         album_photos_b64=[],
                     )
-                    safe_edit_text(chat_id, message_id, f"📑 Trovati {len(titles)} allenamenti! Iniziamo dal primo: *{titles[0]}*...")
-                    first_res = parser.analyze_input(
-                        user_text=f"Estrai SOLO l'allenamento '{titles[0]}' dalla scheda precedente.",
-                        conversation_context=ocr_result.extracted_ocr_text or meta.get("last_raw_text"),
-                    )
-                    process_analysis_result(chat_id, message_id, first_res)
+                    if ocr_result.workout and ocr_result.workout.items:
+                        ocr_result.status = "ready_for_preview"
+                        process_analysis_result(chat_id, message_id, ocr_result)
+                    else:
+                        safe_edit_text(chat_id, message_id, f"📑 Trovati {len(titles)} allenamenti! Preparo il primo: *{titles[0]}*...")
+                        first_res = parser.analyze_input(
+                            user_text=f"Estrai SOLO l'allenamento '{titles[0]}' dalla scheda seguente.",
+                            conversation_context=full_ocr,
+                            force_single_workout=True,
+                        )
+                        process_analysis_result(chat_id, message_id, first_res)
                 except Exception as e:
                     logger.exception("Errore flusso multi album")
                     safe_edit_text(chat_id, message_id, f"❌ Errore: `{e}`")
@@ -554,6 +584,7 @@ def handle_update(update: dict[str, Any]) -> None:
                 result = parser.analyze_input(
                     user_text=f"Estrai SOLO l'allenamento '{chosen_title}' dalla scheda precedente.",
                     conversation_context=raw_text if raw_text else None,
+                    force_single_workout=True,
                 )
                 process_analysis_result(chat_id, message_id, result)
             except Exception as e:
@@ -634,7 +665,13 @@ def handle_update(update: dict[str, Any]) -> None:
         cmd = text.lower().split()[0] if text else ""
         if cmd in ("/start", "/help") or cmd.startswith(("/start@", "/help@")):
             save_cloud_proposal(None)
-            save_cloud_session(None, None)
+            save_cloud_session(None, None, [], 0, [])
+            try:
+                buf_file = Path(f"/tmp/album_{chat_id}.json")
+                if buf_file.exists():
+                    buf_file.unlink()
+            except Exception:
+                pass
             mgr = GarminWorkoutManager()
             try:
                 garmin_name = mgr.get_user_name()
@@ -646,21 +683,27 @@ def handle_update(update: dict[str, Any]) -> None:
                 "👋 *Ciao Francesco! Sono il tuo Garmin AI Workout Assistant (Serverless Cloud 24/7).*\n\n"
                 f"{status_msg}\n\n"
                 "📸 *Come usarmi:*\n"
-                "1. Inviami la **foto di una scheda** o scrivimi il **testo dell'allenamento**.\n"
-                "2. Se ci sono più giorni nella scheda, ti chiederò quale vuoi estrarre.\n"
+                "1. Inviami **una o più foto** della scheda (anche in più invii!) o scrivimi il **testo dell'allenamento**.\n"
+                "2. Tocca **🏋️ Allenamento Unico** o **📑 Più Allenamenti Separati**.\n"
                 "3. Ti mostrerò l'**anteprima completa**.\n"
                 "4. Potrai confermare con **✅ Carica su Garmin** oppure scrivermi in chat qualsiasi modifica.\n\n"
                 "🛠 *Comandi utili:*\n"
                 "• `/lista` o `/list` — Vedi ed elimina gli allenamenti salvati su Garmin\n"
-                "• `/annulla` — Azzera l'allenamento in memoria"
+                "• `/annulla` — Azzera l'allenamento o le foto in memoria"
             )
             safe_reply_text(chat_id, welcome)
             return
 
         if cmd == "/annulla" or cmd.startswith("/annulla@"):
             save_cloud_proposal(None)
-            save_cloud_session(None, None)
-            safe_reply_text(chat_id, "🗑️ Sessione azzerata. Mandami pure una nuova foto o testo quando vuoi!")
+            save_cloud_session(None, None, [], 0, [])
+            try:
+                buf_file = Path(f"/tmp/album_{chat_id}.json")
+                if buf_file.exists():
+                    buf_file.unlink()
+            except Exception:
+                pass
+            safe_reply_text(chat_id, "🗑️ Sessione e foto in attesa azzerate. Mandami pure una nuova foto o testo quando vuoi!")
             return
 
         if cmd in ("/lista", "/list") or cmd.startswith(("/lista@", "/list@")):
@@ -688,80 +731,67 @@ def handle_update(update: dict[str, Any]) -> None:
             safe_edit_text(chat_id, w_msg_id, text_body, reply_markup=keyboard)
             return
 
-        # Foto o Testo Allenamento
+        # Cestino Universale Foto: raccoglie qualsiasi numero di foto (singole, verticali, orizzontali o in più invii)
+        # senza avviare Gemini finché l'utente non preme "Allenamento Unico" o "Più Allenamenti Separati".
         if "photo" in msg:
-            best_photo = msg["photo"][-1]
+            photos_arr = msg["photo"]
+            best_photo = photos_arr[-2] if len(photos_arr) >= 2 and max(photos_arr[-2].get("width", 0), photos_arr[-2].get("height", 0)) >= 700 else photos_arr[-1]
             f_id = best_photo.get("file_id")
-            media_group_id = msg.get("media_group_id")
 
-            # --- CASO 1: Foto appartenente a un ALBUM / Invio Multiplo ---
-            if media_group_id:
-                buf_file = Path(f"/tmp/album_{chat_id}.json")
-                album_data: dict[str, Any] = {
-                    "media_group_id": media_group_id,
-                    "file_ids": [],
-                    "caption": text,
-                    "prompt_msg_id": 0,
-                    "last_ts": time.time(),
-                }
-                if buf_file.exists():
-                    try:
-                        old_d = json.loads(buf_file.read_text(encoding="utf-8"))
-                        if old_d.get("media_group_id") == media_group_id:
-                            album_data = old_d
-                            album_data["last_ts"] = time.time()
-                            if text and not album_data.get("caption"):
-                                album_data["caption"] = text
-                    except Exception:
-                        pass
-
-                if f_id and f_id not in album_data["file_ids"]:
-                    album_data["file_ids"].append(f_id)
-
-                file_ids = album_data["file_ids"]
-                count = len(file_ids)
-                joined_ids = ",".join(file_ids)
-                invisible_tag = f"[\u200b](https://garmin.bot/?ids={joined_ids})"
-
-                count_str = f"Ricevute {count} foto" if count > 1 else "Ricevute le foto"
-                prompt_text = (
-                    f"📸 *{count_str} della scheda!*\n\n"
-                    "Come preferisci elaborarle?"
-                    f"{invisible_tag}"
-                )
-                keyboard = build_album_choice_keyboard()
-
-                prompt_msg_id = album_data.get("prompt_msg_id")
-                edited = False
-                if prompt_msg_id:
-                    res_edit = safe_edit_text(chat_id, prompt_msg_id, prompt_text, reply_markup=keyboard)
-                    if res_edit.get("ok"):
-                        edited = True
-
-                if not edited:
-                    res = safe_reply_text(chat_id, prompt_text, reply_markup=keyboard)
-                    new_id = res.get("result", {}).get("message_id")
-                    if new_id:
-                        album_data["prompt_msg_id"] = new_id
-
+            buf_file = Path(f"/tmp/album_{chat_id}.json")
+            album_data: dict[str, Any] = {
+                "file_ids": [],
+                "caption": text,
+                "prompt_msg_id": 0,
+                "last_ts": time.time(),
+            }
+            if buf_file.exists():
                 try:
-                    buf_file.write_text(json.dumps(album_data), encoding="utf-8")
+                    old_d = json.loads(buf_file.read_text(encoding="utf-8"))
+                    # Mantiene il cestino aperto per 15 minuti in modo da unire più invii consecutivi
+                    if time.time() - old_d.get("last_ts", 0) < 900:
+                        album_data = old_d
+                        album_data["last_ts"] = time.time()
+                        if text and not album_data.get("caption"):
+                            album_data["caption"] = text
                 except Exception:
                     pass
 
-                save_cloud_session(raw_text=album_data.get("caption", ""))
-                return
+            if f_id and f_id not in album_data["file_ids"]:
+                album_data["file_ids"].append(f_id)
 
-            # --- CASO 2: Foto singola isolata (nessun media_group_id) ---
-            downloaded_bytes: Optional[bytes] = None
-            if f_id:
-                downloaded_bytes = download_photo_by_id(f_id)
+            file_ids = album_data["file_ids"]
+            count = len(file_ids)
+            # Backup URL invisibile (ultimi 18 ID per rispettare il limite di 2048 caratteri di Telegram)
+            joined_ids = ",".join(file_ids[-18:])
+            invisible_tag = f"[\u200b](https://garmin.bot/?ids={joined_ids})"
 
-            images_bytes = [downloaded_bytes] if downloaded_bytes else []
-        else:
-            images_bytes = []
+            count_str = f"1 foto ricevuta" if count == 1 else f"{count} foto ricevute"
+            prompt_text = (
+                f"📸 *{count_str} nel cestino!*\n"
+                "_(Puoi inviarne altre oppure cliccare qui sotto per avviare l'analisi)_\n\n"
+                "Come preferisci elaborarle?"
+                f"{invisible_tag}"
+            )
+            keyboard = build_album_choice_keyboard()
 
-        current_workout = load_cloud_proposal() if not images_bytes else None
+            prompt_msg_id = album_data.get("prompt_msg_id")
+            if not prompt_msg_id:
+                res = safe_reply_text(chat_id, prompt_text, reply_markup=keyboard)
+                new_id = res.get("result", {}).get("message_id")
+                if new_id:
+                    album_data["prompt_msg_id"] = new_id
+            else:
+                # Aggiorna il contatore sul messaggio già inviato (senza inviare nuovi messaggi se Telegram applica rate-limit)
+                safe_edit_text(chat_id, prompt_msg_id, prompt_text, reply_markup=keyboard)
+
+            try:
+                buf_file.write_text(json.dumps(album_data), encoding="utf-8")
+            except Exception:
+                pass
+            return
+
+        current_workout = load_cloud_proposal()
         meta = load_cloud_session()
 
         # Se l'utente sta modificando un allenamento esistente, cancelliamo la vecchia anteprima dalla chat!
@@ -779,7 +809,7 @@ def handle_update(update: dict[str, Any]) -> None:
 
             result = parser.analyze_input(
                 user_text=text if text else None,
-                images_list=images_bytes if images_bytes else None,
+                images_list=None,
                 current_workout=current_workout,
                 conversation_context=conv_context,
             )

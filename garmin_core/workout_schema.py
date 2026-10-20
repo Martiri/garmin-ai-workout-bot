@@ -222,8 +222,8 @@ class AIAnalysisResult(BaseModel):
 
 
 def _fmt_seconds(sec: Optional[int]) -> str:
-    if not sec:
-        return "0s"
+    if not sec or sec < 0:
+        return "1:00 min (default)" if (sec is not None and sec < 0) else "0s"
     if sec % 60 == 0:
         return f"{sec // 60}:00 min" if sec >= 60 else f"{sec}s"
     if sec > 60:

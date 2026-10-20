@@ -419,6 +419,7 @@ async def proceed_next_queued_workout(
             parser.analyze_input,
             user_text=f"Estrai SOLO l'allenamento '{next_title}' dalla scheda precedente.",
             conversation_context=raw_text if raw_text else None,
+            force_single_workout=True,
         )
         await send_analysis_response(wait_msg, result, context)
     except Exception as e:
@@ -427,8 +428,8 @@ async def proceed_next_queued_workout(
 
 
 async def _process_buffered_photos(chat_id: int, context: ContextTypes.DEFAULT_TYPE, trigger_message: Any) -> None:
-    """Attende 2.0 secondi per raccogliere tutti gli screenshot di un invio multiplo."""
-    await asyncio.sleep(2.0)
+    """Attende 1.5 secondi per raccogliere gli screenshot e mostra sempre il Cestino Foto."""
+    await asyncio.sleep(1.5)
     photos: list[bytes] = context.user_data.pop("photo_buffer", [])
     caption: str = context.user_data.pop("photo_caption_buffer", "")
     context.user_data.pop("photo_timer_task", None)
@@ -436,35 +437,21 @@ async def _process_buffered_photos(chat_id: int, context: ContextTypes.DEFAULT_T
     if not photos:
         return
 
-    context.user_data["last_images_list"] = photos
-    context.user_data["last_raw_text"] = caption
-    context.user_data.pop("current_workout", None)
-    save_last_proposal(None)
-    save_session_meta(raw_text=caption, detected_titles=[])
+    existing_photos: list[bytes] = context.user_data.get("last_images_list", [])
+    existing_photos.extend(photos)
+    context.user_data["last_images_list"] = existing_photos
+    if caption or not context.user_data.get("last_raw_text"):
+        context.user_data["last_raw_text"] = caption
 
-    # Se ci sono 2 o più foto, chiediamo se è un allenamento unico o più allenamenti separati!
-    if len(photos) >= 2:
-        await trigger_message.reply_text(
-            f"📸 *Ricevute {len(photos)} foto della scheda!*\n\n"
-            "Come preferisci elaborarle?",
-            reply_markup=build_album_choice_keyboard(),
-            parse_mode=ParseMode.MARKDOWN,
-        )
-        return
-
-    wait_msg = await trigger_message.reply_text("🤖 Analizzo la foto con Gemini e preparo l'allenamento Garmin...")
-
-    try:
-        parser = GarminAIParser()
-        result = await asyncio.to_thread(
-            parser.analyze_input,
-            user_text=caption if caption else None,
-            images_list=photos,
-        )
-        await send_analysis_response(wait_msg, result, context)
-    except Exception as e:
-        logger.exception("Errore durante l'analisi AI delle foto")
-        await safe_edit_text(wait_msg, f"❌ Errore durante l'analisi: `{e}`")
+    count = len(existing_photos)
+    count_str = "1 foto ricevuta" if count == 1 else f"{count} foto ricevute"
+    await trigger_message.reply_text(
+        f"📸 *{count_str} nel cestino!*\n"
+        "_(Puoi inviarne altre oppure cliccare qui sotto per avviare l'analisi)_\n\n"
+        "Come preferisci elaborarle?",
+        reply_markup=build_album_choice_keyboard(),
+        parse_mode=ParseMode.MARKDOWN,
+    )
 
 
 async def handle_photo_or_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -569,12 +556,16 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     if data.startswith("album:"):
         choice = data.split(":", 1)[1]
-        photos: list[bytes] = context.user_data.get("last_images_list", [])
+        photos: list[bytes] = context.user_data.pop("last_images_list", [])
         caption: str = context.user_data.get("last_raw_text", "")
 
         if not photos and not caption:
             await query.edit_message_text("⚠️ Foto scadute o non trovate. Rimandale pure in chat!")
             return
+
+        context.user_data.pop("current_workout", None)
+        save_last_proposal(None)
+        save_session_meta(raw_text="", detected_titles=[], workout_queue=[], queue_index=0)
 
         if choice == "single":
             await safe_edit_text(query.message, "🤖 Unisco le foto ed estraggo un unico allenamento completo...")
@@ -582,8 +573,11 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 parser = GarminAIParser()
                 result = await asyncio.to_thread(
                     parser.analyze_input,
-                    user_text=caption if caption else None,
+                    user_text=caption if caption else "Unisci tutte queste foto in UN UNICO allenamento completo.",
                     images_list=photos if photos else None,
+                    current_workout=None,
+                    conversation_context=None,
+                    force_single_workout=True,
                 )
                 await send_analysis_response(query.message, result, context)
             except Exception as e:
@@ -597,10 +591,13 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                 parser = GarminAIParser()
                 ocr_result = await asyncio.to_thread(
                     parser.analyze_input,
-                    user_text="Individua TUTTI i giorni/allenamenti distinti presenti in questa scheda e rispondi con status='needs_workout_selection'.",
+                    user_text="Queste foto contengono più allenamenti distinti. Elenca tutti i titoli in detected_workout_titles e compila SUBITO il primo allenamento in workout.",
                     images_list=photos if photos else None,
+                    current_workout=None,
+                    conversation_context=caption if caption else None,
+                    force_single_workout=False,
                 )
-                titles = ocr_result.detected_workout_titles or ["Giorno 1", "Giorno 2"]
+                titles = ocr_result.detected_workout_titles or ["Allenamento 1", "Allenamento 2"]
                 context.user_data["workout_queue"] = titles
                 context.user_data["queue_index"] = 0
                 context.user_data["last_raw_text"] = ocr_result.extracted_ocr_text or caption
@@ -609,13 +606,18 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
                     workout_queue=titles,
                     queue_index=0,
                 )
-                await safe_edit_text(query.message, f"📑 Trovati {len(titles)} allenamenti! Iniziamo dal primo: *{titles[0]}*...")
-                first_res = await asyncio.to_thread(
-                    parser.analyze_input,
-                    user_text=f"Estrai SOLO l'allenamento '{titles[0]}' dalla scheda precedente.",
-                    conversation_context=ocr_result.extracted_ocr_text or caption,
-                )
-                await send_analysis_response(query.message, first_res, context)
+                if ocr_result.workout and ocr_result.workout.items:
+                    ocr_result.status = "ready_for_preview"
+                    await send_analysis_response(query.message, ocr_result, context)
+                else:
+                    await safe_edit_text(query.message, f"📑 Trovati {len(titles)} allenamenti! Iniziamo dal primo: *{titles[0]}*...")
+                    first_res = await asyncio.to_thread(
+                        parser.analyze_input,
+                        user_text=f"Estrai SOLO l'allenamento '{titles[0]}' dalla scheda precedente.",
+                        conversation_context=ocr_result.extracted_ocr_text or caption,
+                        force_single_workout=True,
+                    )
+                    await send_analysis_response(query.message, first_res, context)
             except Exception as e:
                 logger.exception("Errore flusso multi album")
                 await safe_edit_text(query.message, f"❌ Errore: `{e}`")

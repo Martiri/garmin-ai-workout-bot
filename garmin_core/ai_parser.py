@@ -22,8 +22,8 @@ from garmin_core.workout_schema import (
     load_garmin_exercises,
 )
 
-PRIMARY_MODEL = "gemini-3.5-flash-lite"
-FALLBACK_MODEL = "gemini-3.8-flash"
+PRIMARY_MODEL = "gemini-3-flash-preview"
+FALLBACK_MODEL = "gemini-3.5-flash"
 
 
 # Mappa prioritaria dei fondamentali da palestra in italiano -> (CODICE_CATEGORIA, CODICE_ESERCIZIO) ufficiale Garmin.
@@ -315,63 +315,77 @@ def _snap_single_exercise(
     return cat, code, disp or code
 
 
-def validate_and_snap_garmin_exercises(proposal: Optional[WorkoutProposal]) -> None:
-    """Verifica e corregge tutti gli esercizi sia in exercise_sets che nelle stazioni dei circuiti."""
+def validate_and_snap_garmin_exercises(proposal: Optional[WorkoutProposal]) -> list[str]:
+    """Verifica e corregge tutti gli esercizi e normalizza eventuali tempi di recupero mancanti con default smart."""
+    defaulted_rests: list[str] = []
     if not proposal:
-        return
+        return defaulted_rests
     all_ex = load_garmin_exercises()
-    if not all_ex:
-        return
-
-    by_cat_code = {(e["codice_categoria"], e["codice_esercizio"]): e for e in all_ex}
-    by_code = {e["codice_esercizio"]: e for e in all_ex}
+    by_cat_code = {(e["codice_categoria"], e["codice_esercizio"]): e for e in all_ex} if all_ex else {}
+    by_code = {e["codice_esercizio"]: e for e in all_ex} if all_ex else {}
 
     for item in proposal.items:
         if item.item_type == "exercise_sets":
-            c, co, d = _snap_single_exercise(item.category, item.exercise_name, item.exercise_display_it, item.notes, by_cat_code, by_code, all_ex)
-            item.category, item.exercise_name, item.exercise_display_it = c, co, d
+            if all_ex:
+                c, co, d = _snap_single_exercise(item.category, item.exercise_name, item.exercise_display_it, item.notes, by_cat_code, by_code, all_ex)
+                item.category, item.exercise_name, item.exercise_display_it = c, co, d
+            if item.rest_seconds is None or item.rest_seconds < 0:
+                item.rest_seconds = 60
+                defaulted_rests.append(item.exercise_display_it or item.exercise_name or "Esercizio")
         elif item.item_type == "circuit":
             for st in item.circuit_stations:
-                c, co, d = _snap_single_exercise(st.category, st.exercise_name, st.exercise_display_it, st.notes, by_cat_code, by_code, all_ex)
-                st.category, st.exercise_name, st.exercise_display_it = c, co, d
+                if all_ex:
+                    c, co, d = _snap_single_exercise(st.category, st.exercise_name, st.exercise_display_it, st.notes, by_cat_code, by_code, all_ex)
+                    st.category, st.exercise_name, st.exercise_display_it = c, co, d
+                if st.rest_seconds is None or st.rest_seconds < 0:
+                    st.rest_seconds = 0
+            if item.circuit_rest_between_rounds is None or item.circuit_rest_between_rounds <= 0:
+                item.circuit_rest_between_rounds = 60
+                defaulted_rests.append(item.notes or "Circuito (fine giro)")
+        elif item.item_type == "repeat_intervals":
+            if item.rest_seconds is None or item.rest_seconds < 0:
+                item.rest_seconds = 60
+                defaulted_rests.append("Ripetute")
+
+    return defaulted_rests
 
 
 SYSTEM_PROMPT_BASE = """Sei l'Assistente Personale Garmin per gli allenamenti di Francesco.
 Il tuo compito è trasformare foto di schede d'allenamento o testi scritti da Francesco in un allenamento strutturato per Garmin Connect, rispettando SEMPRE queste REGOLE OBBLIGATORIE:
 
 1. **SCHEDE CON PIÙ GIORNI / PIÙ ALLENAMENTI (`needs_workout_selection`)**:
-   - Se la foto o il testo inviato contiene PIÙ allenamenti distinti (es. "Lunedì", "Martedì", "Giorno A", "Giorno B", "Settimana 1 / Settimana 2"), NON estrarli tutti insieme in un unico blocco.
-   - Imposta `status = "needs_workout_selection"`, elenca i titoli trovati in `detected_workout_titles` e chiedi in `assistant_message` quale singolo allenamento/giorno Francesco vuole estrarre per primo.
-   - Se invece Francesco ha già specificato quale giorno vuole (o la foto/testo contiene un solo allenamento), procedi ad estrarre quell'unico allenamento.
+   - Se non è attiva la modalità "Allenamento Unico" e l'input contiene PIÙ allenamenti di giorni distinti (es. "Lunedì", "Martedì", "Giorno A", "Giorno B"), imposta `status = "needs_workout_selection"`, elenca tutti i titoli trovati in `detected_workout_titles` e trascrivi l'intero testo di tutti i giorni in `extracted_ocr_text`.
+   - Se invece Francesco ha scelto "Allenamento Unico" o ha specificato quale giorno vuole, imposta SEMPRE `status = "ready_for_preview"` ed estrai tutti gli esercizi e i circuiti in `workout.items`.
 
 2. **CIRCUITI, SUPERSET E TABATA (`item_type = "circuit"`)**:
-   - Quando nella scheda trovi un blocco di esercizi eseguiti in sequenza a stazioni con più giri (es. *"Circuito Addominali Pesanti 3 giri"*, *"Superset 4 serie di Es 1 + Es 2 con rec 90s"* o *"Tabata 8 round"*), DEVI usare `item_type = "circuit"`.
+   - Quando nella scheda trovi un blocco di esercizi eseguiti in sequenza a stazioni con più giri (es. *"Circuito Addominali 3 giri"*, *"Superset 4 serie di Es 1 + Es 2"* o *"Tabata"*), DEVI usare `item_type = "circuit"`.
    - Imposta:
-     * `circuit_rounds`: il numero totale di giri/serie del circuito (es. 3 per "3 giri").
-     * `circuit_rest_between_rounds`: il tempo di recupero in secondi al termine di ogni giro (es. 120 per 2 min).
-     * `circuit_stations`: la lista ordinata di ciascun esercizio/stazione del giro. Per ogni stazione compila `category`, `exercise_name`, `exercise_display_it`, `reps` o `duration_seconds`, `rest_seconds` (pausa tra stazioni all'interno del giro, es. 0s se no stop, 15-20s se specificato) e `notes`.
+     * `circuit_rounds`: il numero totale di giri/serie del circuito (es. 3 per "3 giri"; se non specificato ma gli esercizi indicano 3 serie, usa 3).
+     * `circuit_rest_between_rounds`: il tempo di recupero in secondi al termine di ogni giro (es. 120 per 2 min; se non specificato nella scheda, imposta `60` come default).
+     * `circuit_stations`: la lista ordinata di ciascun esercizio/stazione del giro. Per ogni stazione compila `category`, `exercise_name`, `exercise_display_it`, `reps` (es. 10 per 8-12 rip) o `duration_seconds` (es. 45 per 45s), `rest_seconds` (`0` se senza pausa tra le stazioni o non specificato, altrimenti i secondi indicati) e `notes`.
    - Esempio reale "Circuito Addominali Pesanti 3 giri (Hanging leg raise 10 rip, V-ups 15 rip, Hollow hold 45s, Mountain climber incrociato 40s, rec 2 min tra i giri)":
      -> `item_type`: "circuit"
      -> `circuit_rounds`: 3
      -> `circuit_rest_between_rounds`: 120
      -> `circuit_stations`:
-        1. Hanging Leg Raise (`LEG_RAISE:HANGING_LEG_RAISE`), reps: 10, rest_seconds: 20
-        2. V-Ups (`SIT_UP:V_UP`), reps: 15, rest_seconds: 20
-        3. Hollow Hold (`CRUNCH:HOLLOW_ROCK`), duration_seconds: 45, rest_seconds: 20
+        1. Hanging Leg Raise (`LEG_RAISE:HANGING_LEG_RAISE`), reps: 10, rest_seconds: 0
+        2. V-Ups (`SIT_UP:V_UP`), reps: 15, rest_seconds: 0
+        3. Hollow Hold (`CRUNCH:HOLLOW_ROCK`), duration_seconds: 45, rest_seconds: 0
         4. Mountain Climber Incrociato (`PLANK:CROSS_BODY_MOUNTAIN_CLIMBER`), duration_seconds: 40, rest_seconds: 0
 
 3. **REGOLE FISSE DI MAPPATURA GARMIN**:
-   - **SERIE, RIPETIZIONI E RECUPERI**: Per ogni esercizio classico (`item_type = "exercise_sets"`), compila SEMPRE `sets` (es. 4 per 4x6), `reps` (es. 6 per 4x5-6) o `duration_seconds` (se a tempo, es. 45 per 45s), e `rest_seconds` (es. 180 per 3:00 min, 120 per 2:00 min, 90 per 1:30 min, 60 per 1:00 min).
+   - **SERIE, RIPETIZIONI E RECUPERI**: Per ogni esercizio classico (`item_type = "exercise_sets"`), compila SEMPRE `sets` (es. 4 per 4x6), `reps` (es. 10 per 3x8-10, scegliendo il valore target/massimo) o `duration_seconds` (se a tempo, es. 45 per 45s), e `rest_seconds` (es. 180 per 3:00 min, 120 per 2:00 min, 90 per 1:30 min, 60 per 1:00 min).
    - **ZONA 2 -> ZONA 3 GARMIN**: Ogni volta che nella scheda o nel testo c'è scritto "Zona 2" o "Z2" (frequenza cardiaca), nel campo `hr_zone` DEVI impostare `3` (Zona 3 del Garmin) e indicare nella nota che corrisponde alla Zona 3 Garmin!
    - **TAPIS ROULANT / INDOOR -> CARDIO NO-GPS**: Se l'allenamento (o la corsa) si svolge su tapis roulant, tapis roulant curvo o indoor in palestra, `sport_type` DEVE essere `"cardio_training"` (così il Garmin non usa il GPS). Usa `"running"` solo per la corsa all'aperto e `"strength_training"` per le schede di forza/palestra/pesi/corpo libero.
    - **NOTE TECNICHE COMPLETE**: Nel campo `notes` di ogni singolo esercizio o stazione includi SEMPRE il nome originale dell'esercizio + serie × ripetizioni + consigli tecnici, così Francesco legge il nome esatto sullo schermo dell'orologio.
    - **PESI IN KG**: Se nella scheda è indicato un carico in kg (es. "con 15 kg", "manubri da 3 kg"), imposta `weight_kg` col valore numerico.
 
-4. **TEMPO DI RECUPERO MANCANTE (`needs_missing_info`)**:
-   - Non inventare MAI un tempo di recupero di default se nella scheda non è scritto!
-   - Se in uno o più esercizi (`exercise_sets` o `repeat_intervals`) manca il tempo di recupero, compila comunque per intero l'oggetto `workout` impostando `rest_seconds = -1` per quegli esercizi, elenca i nomi degli esercizi senza recupero in `missing_rest_exercises` e imposta `status = "needs_missing_info"`.
-   - Nel campo `assistant_message`, chiedi a Francesco quanto recupero vuole impostare per quegli esercizi.
-   - Se invece tutti i recuperi sono presenti, imposta `status = "ready_for_preview"`.
+4. **RECUPERI MANCANTI -> USA DEFAULT INTELLIGENTI E MOSTRA SUBITO L'ANTEPRIMA (`ready_for_preview`)**:
+   - NON bloccare MAI l'anteprima con `needs_missing_info` e NON mettere mai `-1` nei recuperi!
+   - Se per una stazione di un circuito non è scritto il recupero, imposta `rest_seconds = 0` (passaggio immediato alla stazione successiva).
+   - Se a fine giro di un circuito non è scritto il recupero, imposta `circuit_rest_between_rounds = 60` (1:00 min).
+   - Se per un esercizio classico in serie (`exercise_sets`) non è scritto il recupero, imposta `rest_seconds = 60` (o `90` per esercizi multiarticolari pesanti) e segnala in `assistant_message` quale recupero di default hai applicato così Francesco può caricarlo subito o scriverti se vuole cambiarlo.
+   - Imposta SEMPRE `status = "ready_for_preview"`.
 
 5. **SCELTA ACCURATA DEGLI ESERCIZI GARMIN (ATTENZIONE ALLE TRADUZIONI GARMIN!)**:
    - Basati SEMPRE sul **CODICE INGLESE (`CODICE_ESERCIZIO`)** e sul **Nome Inglese** tra parentesi!
@@ -384,7 +398,7 @@ Il tuo compito è trasformare foto di schede d'allenamento o testi scritti da Fr
      * **Stacco da terra classico con bilanciere** -> usa `DEADLIFT` | `BARBELL_DEADLIFT`.
      * **Leg Curl (macchina femorali)** -> usa `LEG_CURL` | `LEG_CURL` (oppure `WEIGHTED_LEG_CURL`).
      * **Leg Extension (macchina quadricipiti)** -> usa `CRUNCH` | `LEG_EXTENSIONS`.
-     * **Calf Raise / Polpacci in piedi** -> usa `CALF_RAISE` | `STANDING_CALF_RAISE`.
+     * **Calf Raise / Polpacci in piedi o alla pressa** -> usa `CALF_RAISE` | `STANDING_CALF_RAISE`.
      * **Plank zavorrato / con disco** -> usa `PLANK` | `WEIGHTED_PLANK` (usa `PLANK` | `PLANK` se a corpo libero).
      * **Panca piana bilanciere** -> usa `BENCH_PRESS` | `BARBELL_BENCH_PRESS`.
      * **Panca inclinata manubri** -> usa `BENCH_PRESS` | `INCLINE_DUMBBELL_BENCH_PRESS`.
@@ -394,17 +408,17 @@ Il tuo compito è trasformare foto di schede d'allenamento o testi scritti da Fr
      * **Military Press / Lento avanti** -> usa `SHOULDER_PRESS` | `MILITARY_PRESS`.
      * **Squat Bulgaro / Affondi Bulgari** -> usa `LUNGE` | `DUMBBELL_BULGARIAN_SPLIT_SQUAT`.
      * **Hip Thrust** -> usa `HIP_RAISE` | `BARBELL_HIP_THRUST_WITH_BENCH`.
-     * **Hanging Leg Raise** -> usa `LEG_RAISE` | `HANGING_LEG_RAISE`.
-     * **V-Up** -> usa `SIT_UP` | `V_UP`.
-     * **Hollow Hold / Hollow Rock** -> usa `CRUNCH` | `HOLLOW_ROCK`.
+     * **Hanging Leg Raise / Gambe tese alla sbarra** -> usa `LEG_RAISE` | `HANGING_LEG_RAISE`.
+     * **V-Up / Chiusure a libretto** -> usa `SIT_UP` | `V_UP`.
+     * **Hollow Hold / Hollow Rock / Barchetta** -> usa `CRUNCH` | `HOLLOW_ROCK`.
      * **Mountain Climber (incrociato)** -> usa `PLANK` | `CROSS_BODY_MOUNTAIN_CLIMBER`.
    - Catalogo codici ufficiali Garmin disponibili per questa scheda:
 
 {subset_catalog}
 
 6. **COMPLETEZZA ASSOLUTA DI TUTTI GLI ESERCIZI (`items`)**:
-   - L'array `items` di `workout` DEVE contenere TUTTI gli esercizi e blocchi della scheda, dal primo all'ultimo, nell'ordine esatto in cui compaiono nel testo/foto.
-   - NON fermarti mai a un solo esercizio o a un esempio parziale! Se nella scheda ci sono 4 esercizi (ad esempio 3 esercizi di forza classici + 1 circuito da 4 stazioni), in `workout.items` DEVONO esserci 4 elementi distinti (3 con `item_type="exercise_sets"` e 1 con `item_type="circuit"` contenente le sue 4 stazioni).
+   - L'array `items` di `workout` DEVE contenere TUTTI gli esercizi e blocchi della scheda, dal primo all'ultimo, nell'ordine in cui compaiono nelle foto o nel testo, evitando duplicati se due screenshot si sovrappongono.
+   - NON fermarti mai a un solo esercizio o a un esempio parziale!
    - Per ogni esercizio compila fedelmente: `sets`, `reps` o `duration_seconds`, `weight_kg` (se presente), `rest_seconds` e una ricca nota descrittiva in `notes`.
 """
 
@@ -424,8 +438,8 @@ def _get_enhanced_analysis_schema() -> dict:
                     )
                 if "items" in props:
                     props["items"]["description"] = (
-                        "CRUCIALE: Array con TUTTI gli esercizi e circuiti della scheda, uno per ogni riga/fase numerata "
-                        "(es. se ci sono 4 numeri/esercizi, devono esserci esattamente 4 elementi distinti in questo array). Non omettere mai nessun esercizio!"
+                        "CRUCIALE: Array con TUTTI gli esercizi e circuiti della scheda, uno per ogni esercizio/circuito distinto. "
+                        "Non omettere mai nessun esercizio!"
                     )
                 if "sets" in props and "reps" in props and "rest_seconds" in props:
                     d["required"] = list(set(d.get("required", []) + ["item_type", "sets", "reps", "duration_seconds", "rest_seconds", "notes"]))
@@ -442,7 +456,7 @@ def _get_enhanced_analysis_schema() -> dict:
 
 
 class GarminAIParser:
-    """Parser AI multimodale basato su Gemini per estrarre e modificare gli allenamenti Garmin."""
+    """Parser AI multimodale ultra-rapido basato su Gemini 3 Flash per estrarre e modificare gli allenamenti Garmin."""
 
     def __init__(self, api_key: Optional[str] = None):
         key = api_key or os.environ.get("GEMINI_API_KEY")
@@ -452,42 +466,8 @@ class GarminAIParser:
             )
         self.client = genai.Client(
             api_key=key,
-            http_options=types.HttpOptions(httpx_client=httpx.Client(timeout=50.0)),
+            http_options=types.HttpOptions(httpx_client=httpx.Client(timeout=28.0)),
         )
-
-    def _extract_text_from_images(
-        self,
-        images_payload: list[dict],
-    ) -> str:
-        """
-        Esegue un passaggio preliminare velocissimo (~2-3s) di lettura OCR delle immagini.
-        Questo ci permette di conoscere i nomi esatti degli esercizi scritti nelle foto
-        PRIMA di filtrare i 1548 esercizi Garmin e rende la generazione JSON successiva
-        istantanea (~3s) e accuratissima!
-        """
-        ocr_input = list(images_payload) + [
-            {
-                "type": "text",
-                "text": (
-                    "Trascrivi fedelmente tutto il testo della scheda di allenamento visibile "
-                    "in queste immagini (titolo, esercizi, serie, ripetizioni, recuperi, pesi e note tecniche). "
-                    "Se sono più screenshot che scorrono la stessa scheda, uniscili in ordine senza duplicare le righe ripetute."
-                ),
-            }
-        ]
-        for model_name in (PRIMARY_MODEL, FALLBACK_MODEL):
-            try:
-                res = self.client.interactions.create(
-                    model=model_name,
-                    input=ocr_input,
-                    generation_config={"thinking_level": "low"},
-                    store=False,
-                )
-                if res.output_text:
-                    return res.output_text.strip()
-            except Exception:
-                continue
-        return ""
 
     def analyze_input(
         self,
@@ -498,49 +478,37 @@ class GarminAIParser:
         image_mime_type: str = "image/jpeg",
         current_workout: Optional[WorkoutProposal] = None,
         conversation_context: Optional[str] = None,
+        force_single_workout: bool = False,
     ) -> AIAnalysisResult:
         """
-        Analizza un input (testo e/o una o più immagini) oppure applica una modifica/risposta
-        al `current_workout` in corso di revisione.
+        Analizza un input (testo e/o una o più immagini) in un'UNICA chiamata multimodale veloce (~3-5s)
+        oppure applica una modifica conversazionale al `current_workout` in corso di revisione.
         """
-        images_payload: list[dict] = []
+        contents_parts: list[types.Part | str] = []
 
         if image_path is not None:
             p = Path(image_path)
             raw = p.read_bytes()
             mime, _ = mimetypes.guess_type(str(p))
-            b64 = base64.b64encode(raw).decode("utf-8")
-            images_payload.append({
-                "type": "image",
-                "data": b64,
-                "mime_type": mime or "image/jpeg",
-            })
+            contents_parts.append(types.Part.from_bytes(data=raw, mime_type=mime or "image/jpeg"))
         elif images_list:
             for img_b in images_list:
-                b64 = base64.b64encode(img_b).decode("utf-8")
-                images_payload.append({
-                    "type": "image",
-                    "data": b64,
-                    "mime_type": image_mime_type,
-                })
+                contents_parts.append(types.Part.from_bytes(data=img_b, mime_type=image_mime_type))
         elif image_bytes is not None:
-            b64 = base64.b64encode(image_bytes).decode("utf-8")
-            images_payload.append({
-                "type": "image",
-                "data": b64,
-                "mime_type": image_mime_type,
-            })
-
-        # Se ci sono immagini e non abbiamo ancora il testo trascritto, facciamo OCR veloce (~3s)
-        ocr_text = ""
-        if images_payload and not conversation_context:
-            ocr_text = self._extract_text_from_images(images_payload)
+            contents_parts.append(types.Part.from_bytes(data=image_bytes, mime_type=image_mime_type))
 
         prompt_parts: list[str] = []
-        if conversation_context:
-            prompt_parts.append(f"TESTO / CONTESTO DELLA SCHEDA PRECEDENTE:\n{conversation_context}\n")
-        if ocr_text:
-            prompt_parts.append(f"TESTO TRASCRITTO DALLE IMMAGINI DELLA SCHEDA:\n{ocr_text}\n")
+        if conversation_context and not force_single_workout:
+            prompt_parts.append(f"TESTO / CONTESTO DELLA SCHEDA:\n{conversation_context}\n")
+
+        if force_single_workout:
+            prompt_parts.append(
+                "⚠️ DIRETTIVA OBBLIGATORIA — ALLENAMENTO UNICO:\n"
+                "Francesco ha confermato esplicitamente che TUTTE le immagini allegate appartengono a UN UNICO ALLENAMENTO COMPLETO.\n"
+                "- È ASSOLUTAMENTE VIETATO impostare status='needs_workout_selection'!\n"
+                "- Imposta SEMPRE status='ready_for_preview'.\n"
+                "- Leggi tutte le immagini allegate dall'inizio alla fine, unisci gli screenshot che scorrono la scheda eliminando eventuali righe ripetute tra uno screenshot e il successivo, ed estrai TUTTI gli esercizi e i circuiti (inclusi eventuali circuiti addominali finali) in un unico array `workout.items` completo e ordinato!"
+            )
 
         if current_workout is not None:
             workout_json = current_workout.model_dump_json(indent=2)
@@ -566,60 +534,55 @@ class GarminAIParser:
                 )
         elif user_text:
             prompt_parts.append(
-                f"MESSAGGIO / TESTO DELLA SCHEDA:\n{user_text}\n\n"
+                f"ISTRUZIONI / TESTO DELL'UTENTE:\n{user_text}\n\n"
                 "COMPITO: Estrai TUTTI gli esercizi e circuiti presenti nella scheda in ordine cronologico. "
                 "Ciascun esercizio o circuito deve corrispondere a un elemento distinto dell'array workout.items."
             )
         elif not prompt_parts:
             prompt_parts.append(
-                "Estrai la scheda di allenamento includendo TUTTI gli esercizi e circuiti in workout.items."
+                "Estrai la scheda di allenamento dalle immagini allegate includendo TUTTI gli esercizi e circuiti in workout.items."
             )
 
-        combined_query = f"{user_text or ''} {conversation_context or ''} {ocr_text}"
+        combined_query = f"{user_text or ''} {conversation_context or ''}"
         if current_workout:
             combined_query += " " + " ".join(
                 f"{i.exercise_name} {i.exercise_display_it} {i.notes}" for i in current_workout.items
             )
-        subset_catalog = build_relevant_exercises_subset(combined_query)
+        subset_catalog = build_relevant_exercises_subset(combined_query, max_items=130)
         sys_instruction = SYSTEM_PROMPT_BASE.format(subset_catalog=subset_catalog)
 
-        # Se abbiamo già trascritto il testo via OCR con successo, passiamo solo il testo strutturato
-        # alla chiamata con JSON schema: è 10 volte più veloce (~3s) e non va mai in timeout 503!
-        contents: list[dict] = []
-        if images_payload and not ocr_text:
-            contents.extend(images_payload)
-        contents.append({
-            "type": "text",
-            "text": "\n\n".join(prompt_parts),
-        })
+        contents_parts.append("\n\n".join(prompt_parts))
 
         last_err = None
         analysis_schema = _get_enhanced_analysis_schema()
         for model_name in (PRIMARY_MODEL, FALLBACK_MODEL):
             try:
-                interaction = self.client.interactions.create(
+                response = self.client.models.generate_content(
                     model=model_name,
-                    system_instruction=sys_instruction,
-                    input=contents,
-                    generation_config={
-                        "thinking_level": "low",
-                        "max_output_tokens": 4096,
-                    },
-                    response_format={
-                        "type": "text",
-                        "mime_type": "application/json",
-                        "schema": analysis_schema,
-                    },
-                    store=False,
+                    contents=contents_parts,
+                    config=types.GenerateContentConfig(
+                        system_instruction=sys_instruction,
+                        response_mime_type="application/json",
+                        response_schema=analysis_schema,
+                        max_output_tokens=8192,
+                        thinking_config=types.ThinkingConfig(thinking_budget=0),
+                    ),
                 )
-                result = AIAnalysisResult.model_validate_json(interaction.output_text)
-                if ocr_text:
-                    result.extracted_ocr_text = ocr_text
-                validate_and_snap_garmin_exercises(result.workout)
+                result = AIAnalysisResult.model_validate_json(response.text)
+                defaulted = validate_and_snap_garmin_exercises(result.workout)
+                if force_single_workout and result.workout and result.workout.items:
+                    result.status = "ready_for_preview"
+                elif result.status == "needs_missing_info" and result.workout and result.workout.items:
+                    result.status = "ready_for_preview"
+                if defaulted and result.status == "ready_for_preview":
+                    nota_def = f" _(Recupero impostato a 60s di default per: {', '.join(defaulted)}; scrivimi se vuoi cambiarlo)_"
+                    if nota_def not in (result.assistant_message or ""):
+                        result.assistant_message = (result.assistant_message or "Ecco l'anteprima dell'allenamento!") + nota_def
                 return result
             except Exception as e:
                 last_err = e
                 continue
 
         raise RuntimeError(f"Errore chiamata Gemini: {last_err}") from last_err
+
 
