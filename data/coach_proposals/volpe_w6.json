@@ -1,7 +1,7 @@
 {
-  "workout_name": "Mercoledì - Corsa & Traino (W6)",
+  "workout_name": "Corsa e traino Volpe (W6)",
   "sport_type": "strength_training",
-  "description": "Team Volpe - Piano 9 Settimane | W6 - Carico Traino 30% PC (4×15m Slitta) (CARICO). Attivazione 10-15m + 4×15m Traino Slitta al 30% PC (+22.5 kg dischi aggiunti), Rec completo 3'30\" + Defat 5m. Durata: 35–45 min.",
+  "description": "Team Volpe - Piano 9 Settimane | W6 - Carico Traino 30% PC (4×15m Slitta) (CARICO). Attivazione 10-15m + 4×15m Traino Slitta al 30% PC (+22.5 kg dischi aggiunti), Rec completo 3'30\" + Tasto Lap + Defat 5m. Durata: 35–45 min.",
   "items": [
     {
       "item_type": "warmup",
@@ -37,8 +37,8 @@
       "use_lap_button": true,
       "weight_kg": 0.0,
       "rest_seconds": 60,
-      "rest_use_lap_button": false,
-      "rest_description": "Recupero ampio tra gli allunghi di attivazione (60s) prima di attaccare la slitta.",
+      "rest_use_lap_button": true,
+      "rest_description": "Recupero ampio tra gli allunghi di attivazione (60s). Al termine del timer, premi LAP quando sei pronto.",
       "circuit_rounds": 0,
       "circuit_rest_between_rounds": 0,
       "circuit_stations": [],
@@ -59,8 +59,8 @@
       "use_lap_button": false,
       "weight_kg": 22.5,
       "rest_seconds": 210,
-      "rest_use_lap_button": false,
-      "rest_description": "Recupero completo 3'–4' completi (3m 30s) tra i traini. Se tecnica o tempi peggiorano, non aumentare o interrompere.",
+      "rest_use_lap_button": true,
+      "rest_description": "Recupero completo 3'–4' completi (3m 30s) tra i traini. Al termine del timer, posizionati sulla slitta e premi LAP quando sei pronto a partire.",
       "circuit_rounds": 0,
       "circuit_rest_between_rounds": 0,
       "circuit_stations": [],

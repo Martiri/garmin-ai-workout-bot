@@ -1,7 +1,7 @@
 {
-  "workout_name": "Mercoledì - Corsa & Traino (W1)",
+  "workout_name": "Corsa e traino Volpe (W1)",
   "sport_type": "running",
-  "description": "Team Volpe - Piano 9 Settimane | W1 - Scarico (4×400m Aerobico) (SCARICO). Obiettivo: Base aerobica facile e ripresa del ciclo. Lavoro: 4×400m (1.600 m), Rec: 90'' cammino/jog. Durata stimata: 30–40 min.",
+  "description": "Team Volpe - Piano 9 Settimane | W1 - Scarico (4×400m Aerobico) (SCARICO). Obiettivo: Base aerobica facile e ripresa del ciclo. Lavoro: 4×400m (1.600 m), Rec: 90'' cammino/jog + Tasto Lap. Durata stimata: 30–40 min.",
   "items": [
     {
       "item_type": "warmup",
@@ -37,8 +37,8 @@
       "use_lap_button": false,
       "weight_kg": 0.0,
       "rest_seconds": 90,
-      "rest_use_lap_button": false,
-      "rest_description": "Recupero attivo (90'' cammino/jog): cammino o jogging molto blando. Mantenere respirazione rilassata.",
+      "rest_use_lap_button": true,
+      "rest_description": "Recupero attivo (90'' cammino/jog): cammino o jogging molto blando. Al termine del timer, premi LAP quando sei pronto a partire.",
       "circuit_rounds": 0,
       "circuit_rest_between_rounds": 0,
       "circuit_stations": [],

@@ -627,7 +627,7 @@ VOLPE_WEEK_CONFIG: dict[int, dict[str, Any]] = {
 
 def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
     """
-    Costruisce il WorkoutProposal per il piano di 9 settimane 'Mercoledì - Corsa & Traino (W1..W9)'
+    Costruisce il WorkoutProposal per il piano di 9 settimane 'Corsa e traino Volpe (W1..W9)'
     (Team Volpe — Novembre/Dicembre 2026):
     - Nelle settimane aerobiche (W1, W2, W3, W4, W5, W7, W9): modalità `running` (Corsa GPS)
       con Riscaldamento aerobico (10 min) + Ripetute (4×400m, 3×600m o 5×400m) + Defaticamento (5 min).
@@ -635,10 +635,13 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
       con Attivazione specifica (mobilità dinamica + A-skip + 3 accelerazioni progressive 10-15m) +
       4 serie di `SLED:FORWARD_DRAG` (Traino con slitta in avanti, 15m, carico 22.5 kg / 26.5 kg, rec 3m 30s) +
       Defaticamento (5 min).
+    - In tutti i recuperi: dopo il countdown del recupero effettivo, è inserito uno step di attesa
+      con pressione del tasto LAP (`rest_use_lap_button=True`) così la ripetuta/serie successiva
+      parte solo quando sei pronto.
     """
     w_num = max(1, min(9, int(week)))
     w_info = VOLPE_WEEK_CONFIG[w_num]
-    workout_name = f"Mercoledì - Corsa & Traino (W{w_num})"
+    workout_name = f"Corsa e traino Volpe (W{w_num})"
 
     if w_info["kind"] == "aerobic":
         items: list[WorkoutItem] = [
@@ -654,14 +657,16 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
                 ),
             ),
             # 2. Blocco principale di ripetute aerobiche (4x400m, 3x600m o 5x400m)
+            # Recupero: countdown effettivo + attesa pressione tasto LAP
             _make_empty_item(
                 item_type="repeat_intervals",
                 sets=w_info["reps"],
                 distance_meters=w_info["distance_m"],
                 rest_seconds=w_info["rest_sec"],
+                rest_use_lap_button=True,
                 rest_description=(
                     f"Recupero attivo ({w_info['rest_label']}): cammino o jogging molto blando. "
-                    "Mantenere respirazione rilassata."
+                    "Al termine del timer, premi LAP quando sei pronto a partire."
                 ),
                 hr_zone=w_info.get("hr_zone", 3),
                 notes=(
@@ -685,7 +690,7 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
         description = (
             f"Team Volpe - Piano 9 Settimane | {w_info['label']} ({w_info['phase']}). "
             f"Obiettivo: {w_info['obiettivo']}. Lavoro: {w_info['reps']}×{w_info['distance_m']}m ({w_info['total_vol']}), "
-            f"Rec: {w_info['rest_label']}. Durata stimata: {w_info['duration_est']}."
+            f"Rec: {w_info['rest_label']} + Tasto Lap. Durata stimata: {w_info['duration_est']}."
         )
         return WorkoutProposal(
             workout_name=workout_name,
@@ -715,7 +720,8 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
             sets=3,
             use_lap_button=True,
             rest_seconds=60,
-            rest_description="Recupero ampio tra gli allunghi di attivazione (60s) prima di attaccare la slitta.",
+            rest_use_lap_button=True,
+            rest_description="Recupero ampio tra gli allunghi di attivazione (60s). Al termine del timer, premi LAP quando sei pronto.",
             category="RUN",
             exercise_name="SPRINT",
             notes=(
@@ -729,9 +735,10 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
             sets=w_info["reps"],
             reps=15,
             rest_seconds=w_info["rest_sec"],
+            rest_use_lap_button=True,
             rest_description=(
                 f"Recupero completo {w_info['rest_label']} tra i traini. "
-                "Se tecnica o tempi peggiorano, non aumentare o interrompere."
+                "Al termine del timer, posizionati sulla slitta e premi LAP quando sei pronto a partire."
             ),
             category="SLED",
             exercise_name="FORWARD_DRAG",
@@ -760,7 +767,7 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
     description_sled = (
         f"Team Volpe - Piano 9 Settimane | {w_info['label']} ({w_info['phase']}). "
         f"Attivazione 10-15m + 4×15m Traino Slitta al {w_info['pct_bw']}% PC (+{w_info['weight_kg']} kg dischi aggiunti), "
-        f"Rec completo 3'30\" + Defat 5m. Durata: {w_info['duration_est']}."
+        f"Rec completo 3'30\" + Tasto Lap + Defat 5m. Durata: {w_info['duration_est']}."
     )
     return WorkoutProposal(
         workout_name=workout_name,
@@ -774,11 +781,11 @@ def detect_coach_seduta_from_name(workout_name: str) -> Optional[tuple[str, int]
     """
     Rileva se il nome di un allenamento appartiene al programma del preparatore:
     - 'A', 'B', 'C' per le sedute di palestra (W1..W8)
-    - 'VOLPE' per il piano di 9 settimane Corsa Aerobica & Traino (W1..W9)
+    - 'VOLPE' per il piano di 9 settimane Corsa e traino Volpe (W1..W9)
     Restituisce (seduta_code, current_week).
     """
     name_up = (workout_name or "").upper()
-    if any(k in name_up for k in ("CORSA & TRAINO", "CORSA E TRAINO", "TEAM VOLPE", "PIANO 9 SETTIMANE")):
+    if any(k in name_up for k in ("CORSA & TRAINO", "CORSA E TRAINO", "TRAINO VOLPE", "TEAM VOLPE", "PIANO 9 SETTIMANE")):
         m_v = re.search(r"\bW([1-9])\b", name_up)
         return "VOLPE", (int(m_v.group(1)) if m_v else 1)
 
@@ -858,6 +865,10 @@ def garmin_json_to_proposal(detail: dict[str, Any]) -> WorkoutProposal:
                 end_val = float(ws.get("endConditionValue") or 0)
                 r_end_key = ((rs.get("endCondition") or {}).get("conditionTypeKey") or "").lower()
                 r_end_val = float(rs.get("endConditionValue") or 0)
+                has_lap_rest = any(
+                    ((r_sub.get("endCondition") or {}).get("conditionTypeKey") or "").lower() == "lap.button"
+                    for r_sub in rest_subs
+                )
                 w_val = float(ws.get("weightValue") or 0.0)
 
                 if sport_key in ("running", "cardio_training") and not ws.get("category"):
@@ -867,8 +878,8 @@ def garmin_json_to_proposal(detail: dict[str, Any]) -> WorkoutProposal:
                             sets=iterations,
                             duration_seconds=int(end_val) if end_key == "time" else 0,
                             distance_meters=int(end_val) if end_key == "distance" else 0,
-                            rest_seconds=int(r_end_val) if r_end_key == "time" else 60,
-                            rest_use_lap_button=(r_end_key == "lap.button"),
+                            rest_seconds=int(r_end_val) if r_end_key == "time" else (0 if has_lap_rest else 60),
+                            rest_use_lap_button=has_lap_rest,
                             rest_description=rs.get("description") or "",
                             notes=ws.get("description") or st.get("description") or "",
                         )
@@ -881,8 +892,8 @@ def garmin_json_to_proposal(detail: dict[str, Any]) -> WorkoutProposal:
                             reps=int(end_val) if end_key == "reps" else 0,
                             duration_seconds=int(end_val) if end_key == "time" else 0,
                             use_lap_button=(end_key == "lap.button"),
-                            rest_seconds=int(r_end_val) if r_end_key == "time" else 60,
-                            rest_use_lap_button=(r_end_key == "lap.button"),
+                            rest_seconds=int(r_end_val) if r_end_key == "time" else (0 if has_lap_rest else 60),
+                            rest_use_lap_button=has_lap_rest,
                             rest_description=rs.get("description") or "",
                             category=ws.get("category") or "CORE",
                             exercise_name=ws.get("exerciseName") or "",

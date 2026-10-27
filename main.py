@@ -211,14 +211,14 @@ def build_coach_week_keyboard(seduta: str) -> dict[str, Any]:
 
 
 def build_coach_program_main_keyboard() -> dict[str, Any]:
-    """Menu rapido per cambiare settimana al programma Palestra (W1-W8) o Corsa & Traino Team Volpe (W1-W9)."""
+    """Menu rapido per cambiare settimana al programma Palestra (W1-W8) o Corsa e traino Volpe (W1-W9)."""
     return {
         "inline_keyboard": [
             [
                 {"text": "🏋️ Palestra: Tutte e 3 (Lun A + Mer B + Ven C) [W1–W8]", "callback_data": "coach_menu:ALL"},
             ],
             [
-                {"text": "🏃🛷 Mercoledì - Corsa & Traino (Team Volpe) [W1–W9]", "callback_data": "coach_menu:VOLPE"},
+                {"text": "🏃🛷 Corsa e traino Volpe [W1–W9]", "callback_data": "coach_menu:VOLPE"},
             ],
             [
                 {"text": "📋 Apri Lista Garmin", "callback_data": "list:open"},
@@ -589,13 +589,13 @@ def handle_update(update: dict[str, Any]) -> None:
                 safe_edit_text(
                     chat_id,
                     message_id,
-                    "🏃🛷 *Mercoledì - Corsa & Traino (Team Volpe | 9 Settimane W1–W9):*\n\n"
-                    "Tocca la settimana da impostare:\n"
-                    "• **W1, W3, W5, W7, W9 (Scarico)**: `4×400m` @RPE 3–4 (rec 90\")\n"
-                    "• **W2 (Carico)**: `3×600m` in progressione @RPE 4→6 (rec 2'00\")\n"
-                    "• **W4 (Carico Volume)**: `5×400m` @RPE 4–6 (rec 1'45\")\n"
-                    "• **W6 (Carico Traino 30% PC)**: `4×15m Slitta (+22.5 kg)` — rec 3'30\"\n"
-                    "• **W8 (Carico Traino 35% PC)**: `4×15m Slitta (+26.5 kg)` — rec 3'30\"",
+                    "🏃🛷 *Corsa e traino Volpe (9 Settimane W1–W9):*\n\n"
+                    "Tocca la settimana da impostare _(ogni recupero include il timer effettivo + attesa tasto LAP)_:\n"
+                    "• **W1, W3, W5, W7, W9 (Scarico)**: `4×400m` @RPE 3–4 (rec 90\" + Lap)\n"
+                    "• **W2 (Carico)**: `3×600m` in progressione @RPE 4→6 (rec 2'00\" + Lap)\n"
+                    "• **W4 (Carico Volume)**: `5×400m` @RPE 4–6 (rec 1'45\" + Lap)\n"
+                    "• **W6 (Carico Traino 30% PC)**: `4×15m Slitta (+22.5 kg)` — rec 3'30\" + Lap\n"
+                    "• **W8 (Carico Traino 35% PC)**: `4×15m Slitta (+26.5 kg)` — rec 3'30\" + Lap",
                     reply_markup=build_coach_week_keyboard("VOLPE"),
                 )
                 return
@@ -695,8 +695,8 @@ def handle_update(update: dict[str, Any]) -> None:
                 coach_sed = coach_det[0] if coach_det else None
                 if coach_sed == "VOLPE":
                     hint = (
-                        "Stai modificando *Mercoledì - Corsa & Traino (Team Volpe)*! "
-                        "Tocca direttamente una settimana (**W1–W9**) qui sotto per passare subito a `4×400m`, `3×600m`, `5×400m` o `Traino 30%/35% BW`, "
+                        "Stai modificando *Corsa e traino Volpe*! "
+                        "Tocca direttamente una settimana (**W1–W9**) qui sotto per passare subito a `4×400m`, `3×600m`, `5×400m` o `Traino 30%/35% PC`, "
                         "oppure scrivimi in chat cosa vuoi cambiare, poi premi **💾 Salva e Aggiorna su Garmin**."
                     )
                 elif coach_sed:
@@ -1053,7 +1053,7 @@ def handle_update(update: dict[str, Any]) -> None:
                 "📅 *Cambio Settimana Rapido*\n\n"
                 "Scegli quale programma aggiornare alla nuova settimana:\n"
                 "• **🏋️ Palestra (Lun A + Mer B + Ven C)**: Settimane `W1–W8`\n"
-                "• **🏃🛷 Mercoledì - Corsa & Traino (Team Volpe)**: Settimane `W1–W9`\n\n"
+                "• **🏃🛷 Corsa e traino Volpe**: Settimane `W1–W9`\n\n"
                 "_(Oppure usa `/lista` ➔ `✏️ Modifica` su un singolo allenamento)_:",
                 reply_markup=build_coach_program_main_keyboard(),
             )

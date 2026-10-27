@@ -283,7 +283,9 @@ def format_workout_preview(workout: WorkoutProposal) -> str:
                 work_str = f"{sets} serie (Tasto Lap)"
 
             weight_str = f" | ⚖️ *{item.weight_kg:g} kg*" if item.weight_kg and item.weight_kg > 0 else ""
-            if item.rest_use_lap_button:
+            if item.rest_use_lap_button and item.rest_seconds and item.rest_seconds > 0:
+                rest_str = f"⏱ Rec: `{_fmt_seconds(item.rest_seconds)} + 🔘 Tasto Lap`"
+            elif item.rest_use_lap_button:
                 rest_str = "⏱ Rec: `Tasto Lap`"
             elif item.rest_seconds is not None and item.rest_seconds >= 0:
                 rest_str = f"⏱ Rec: `{_fmt_seconds(item.rest_seconds)}`"
@@ -351,7 +353,9 @@ def format_workout_preview(workout: WorkoutProposal) -> str:
                 target_parts.append(f"⚡ Passo {item.pace_min_per_km_fast}-{item.pace_min_per_km_slow}/km")
             target_str = f" ({', '.join(target_parts)})" if target_parts else ""
 
-            if item.rest_use_lap_button:
+            if item.rest_use_lap_button and item.rest_seconds and item.rest_seconds > 0:
+                rest_str = f"{_fmt_seconds(item.rest_seconds)} + 🔘 Tasto Lap (attesa avvio)"
+            elif item.rest_use_lap_button:
                 rest_str = "Tasto Lap"
             elif item.rest_seconds is not None and item.rest_seconds >= 0:
                 rest_str = _fmt_seconds(item.rest_seconds)

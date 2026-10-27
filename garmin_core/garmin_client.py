@@ -138,24 +138,60 @@ def build_garmin_workout_payload(proposal: WorkoutProposal) -> dict[str, Any]:
                 work_step["weightUnit"] = {"unitId": 8, "unitKey": "kilogram", "factor": 1000.0}
 
             # Step di recupero tra le serie
-            rest_step: dict[str, Any] = {
-                "type": "ExecutableStepDTO",
-                "stepOrder": group_order + 2,
-                "childStepId": group_order,
-                "stepType": STEP_TYPES["rest"],
-                "targetType": NO_TARGET,
-            }
-            if item.rest_use_lap_button:
-                rest_step["endCondition"] = CONDITION_TYPES["lap.button"]
-                estimated_secs += sets_count * 60
-            else:
-                rest_sec = float(item.rest_seconds if item.rest_seconds is not None and item.rest_seconds >= 0 else 60)
-                rest_step["endCondition"] = CONDITION_TYPES["time"]
-                rest_step["endConditionValue"] = rest_sec
+            sub_steps: list[dict[str, Any]] = [work_step]
+            next_sub_order = group_order + 2
+
+            if item.rest_use_lap_button and item.rest_seconds and item.rest_seconds > 0:
+                # 1° step: recupero effettivo a tempo
+                rest_sec = float(item.rest_seconds)
+                rest_step_timed: dict[str, Any] = {
+                    "type": "ExecutableStepDTO",
+                    "stepOrder": next_sub_order,
+                    "childStepId": group_order,
+                    "stepType": STEP_TYPES["rest"],
+                    "targetType": NO_TARGET,
+                    "endCondition": CONDITION_TYPES["time"],
+                    "endConditionValue": rest_sec,
+                    "description": item.rest_description or f"Recupero effettivo ({int(rest_sec)}s).",
+                }
+                sub_steps.append(rest_step_timed)
+                next_sub_order += 1
                 estimated_secs += sets_count * int(rest_sec)
 
-            if item.rest_description:
-                rest_step["description"] = item.rest_description
+                # 2° step: attesa posizionamento con pressione Tasto Lap prima di partire con la serie successiva
+                rest_step_lap: dict[str, Any] = {
+                    "type": "ExecutableStepDTO",
+                    "stepOrder": next_sub_order,
+                    "childStepId": group_order,
+                    "stepType": STEP_TYPES["rest"],
+                    "targetType": NO_TARGET,
+                    "endCondition": CONDITION_TYPES["lap.button"],
+                    "description": "Recupero terminato! Posizionati e premi il tasto LAP quando sei pronto a partire.",
+                }
+                sub_steps.append(rest_step_lap)
+                next_sub_order += 1
+                estimated_secs += sets_count * 15
+            else:
+                rest_step: dict[str, Any] = {
+                    "type": "ExecutableStepDTO",
+                    "stepOrder": next_sub_order,
+                    "childStepId": group_order,
+                    "stepType": STEP_TYPES["rest"],
+                    "targetType": NO_TARGET,
+                }
+                if item.rest_use_lap_button:
+                    rest_step["endCondition"] = CONDITION_TYPES["lap.button"]
+                    estimated_secs += sets_count * 60
+                else:
+                    rest_sec = float(item.rest_seconds if item.rest_seconds is not None and item.rest_seconds >= 0 else 60)
+                    rest_step["endCondition"] = CONDITION_TYPES["time"]
+                    rest_step["endConditionValue"] = rest_sec
+                    estimated_secs += sets_count * int(rest_sec)
+
+                if item.rest_description:
+                    rest_step["description"] = item.rest_description
+                sub_steps.append(rest_step)
+                next_sub_order += 1
 
             repeat_group: dict[str, Any] = {
                 "type": "RepeatGroupDTO",
@@ -164,10 +200,10 @@ def build_garmin_workout_payload(proposal: WorkoutProposal) -> dict[str, Any]:
                 "numberOfIterations": sets_count,
                 "smartRepeat": False,
                 "description": item.notes or "",
-                "workoutSteps": [work_step, rest_step],
+                "workoutSteps": sub_steps,
             }
             steps.append(repeat_group)
-            step_order += 3
+            step_order = next_sub_order
 
         elif item.item_type == "circuit":
             rounds = int(item.circuit_rounds if item.circuit_rounds and item.circuit_rounds > 0 else 3)
@@ -274,22 +310,58 @@ def build_garmin_workout_payload(proposal: WorkoutProposal) -> dict[str, Any]:
 
             _apply_targets(work_step, item)
 
-            rec_step: dict[str, Any] = {
-                "type": "ExecutableStepDTO",
-                "stepOrder": group_order + 2,
-                "childStepId": group_order,
-                "stepType": STEP_TYPES["recovery"],
-                "targetType": NO_TARGET,
-                "description": item.rest_description or "Recupero",
-            }
-            if item.rest_use_lap_button:
-                rec_step["endCondition"] = CONDITION_TYPES["lap.button"]
-                estimated_secs += reps_count * 60
-            else:
-                rest_sec = float(item.rest_seconds if item.rest_seconds is not None and item.rest_seconds >= 0 else 60)
-                rec_step["endCondition"] = CONDITION_TYPES["time"]
-                rec_step["endConditionValue"] = rest_sec
+            sub_steps_rep: list[dict[str, Any]] = [work_step]
+            next_rep_order = group_order + 2
+
+            if item.rest_use_lap_button and item.rest_seconds and item.rest_seconds > 0:
+                # 1° step: recupero effettivo a tempo (con countdown sull'orologio)
+                rest_sec = float(item.rest_seconds)
+                rec_step_timed: dict[str, Any] = {
+                    "type": "ExecutableStepDTO",
+                    "stepOrder": next_rep_order,
+                    "childStepId": group_order,
+                    "stepType": STEP_TYPES["recovery"],
+                    "targetType": NO_TARGET,
+                    "endCondition": CONDITION_TYPES["time"],
+                    "endConditionValue": rest_sec,
+                    "description": item.rest_description or "Recupero effettivo a tempo",
+                }
+                sub_steps_rep.append(rec_step_timed)
+                next_rep_order += 1
                 estimated_secs += reps_count * int(rest_sec)
+
+                # 2° step: attesa pressione tasto Lap per far partire la ripetuta quando si è pronti
+                rec_step_lap: dict[str, Any] = {
+                    "type": "ExecutableStepDTO",
+                    "stepOrder": next_rep_order,
+                    "childStepId": group_order,
+                    "stepType": STEP_TYPES["recovery"],
+                    "targetType": NO_TARGET,
+                    "endCondition": CONDITION_TYPES["lap.button"],
+                    "description": "Recupero terminato! Posizionati e premi il tasto LAP quando sei pronto per la ripetuta successiva.",
+                }
+                sub_steps_rep.append(rec_step_lap)
+                next_rep_order += 1
+                estimated_secs += reps_count * 15
+            else:
+                rec_step: dict[str, Any] = {
+                    "type": "ExecutableStepDTO",
+                    "stepOrder": next_rep_order,
+                    "childStepId": group_order,
+                    "stepType": STEP_TYPES["recovery"],
+                    "targetType": NO_TARGET,
+                    "description": item.rest_description or "Recupero",
+                }
+                if item.rest_use_lap_button:
+                    rec_step["endCondition"] = CONDITION_TYPES["lap.button"]
+                    estimated_secs += reps_count * 60
+                else:
+                    rest_sec = float(item.rest_seconds if item.rest_seconds is not None and item.rest_seconds >= 0 else 60)
+                    rec_step["endCondition"] = CONDITION_TYPES["time"]
+                    rec_step["endConditionValue"] = rest_sec
+                    estimated_secs += reps_count * int(rest_sec)
+                sub_steps_rep.append(rec_step)
+                next_rep_order += 1
 
             repeat_group = {
                 "type": "RepeatGroupDTO",
@@ -297,10 +369,10 @@ def build_garmin_workout_payload(proposal: WorkoutProposal) -> dict[str, Any]:
                 "stepType": STEP_TYPES["repeat"],
                 "numberOfIterations": reps_count,
                 "smartRepeat": False,
-                "workoutSteps": [work_step, rec_step],
+                "workoutSteps": sub_steps_rep,
             }
             steps.append(repeat_group)
-            step_order += 3
+            step_order = next_rep_order
 
     return {
         "workoutName": proposal.workout_name,

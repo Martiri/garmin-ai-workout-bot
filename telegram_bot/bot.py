@@ -182,7 +182,7 @@ def build_coach_program_main_keyboard_ptb() -> InlineKeyboardMarkup:
             InlineKeyboardButton("🚀 Palestra: Aggiorna TUTTE E 3 (Lun A + Mer B + Ven C)", callback_data="coach_menu:ALL"),
         ],
         [
-            InlineKeyboardButton("🏃🛷 Mercoledì - Corsa & Traino (Team Volpe W1–W9)", callback_data="coach_menu:VOLPE"),
+            InlineKeyboardButton("🏃🛷 Corsa e traino Volpe (W1–W9)", callback_data="coach_menu:VOLPE"),
         ],
         [
             InlineKeyboardButton("🏋️ Lunedì - Seduta A", callback_data="coach_menu:A"),
@@ -703,12 +703,12 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         if sed == "VOLPE":
             await safe_edit_text(
                 query.message,
-                "🏃🛷 *Mercoledì - Corsa & Traino (Team Volpe | 9 Settimane W1–W9):*\n\n"
-                "• **W1, W3, W5, W7, W9 (Scarico)**: `4×400m` @RPE 3–4 (rec 90\")\n"
-                "• **W2 (Carico)**: `3×600m` in progressione @RPE 4→6 (rec 2'00\")\n"
-                "• **W4 (Carico Volume)**: `5×400m` @RPE 4–6 (rec 1'45\")\n"
-                "• **W6 (Carico Traino 30% PC)**: `4×15m Slitta (+22.5 kg)` — rec 3'30\"\n"
-                "• **W8 (Carico Traino 35% PC)**: `4×15m Slitta (+26.5 kg)` — rec 3'30\"",
+                "🏃🛷 *Corsa e traino Volpe (9 Settimane W1–W9):*\n\n"
+                "• **W1, W3, W5, W7, W9 (Scarico)**: `4×400m` @RPE 3–4 (rec 90\" + Lap)\n"
+                "• **W2 (Carico)**: `3×600m` in progressione @RPE 4→6 (rec 2'00\" + Lap)\n"
+                "• **W4 (Carico Volume)**: `5×400m` @RPE 4–6 (rec 1'45\" + Lap)\n"
+                "• **W6 (Carico Traino 30% PC)**: `4×15m Slitta (+22.5 kg)` — rec 3'30\" + Lap\n"
+                "• **W8 (Carico Traino 35% PC)**: `4×15m Slitta (+26.5 kg)` — rec 3'30\" + Lap",
                 reply_markup=build_coach_week_keyboard_ptb("VOLPE"),
             )
             return
