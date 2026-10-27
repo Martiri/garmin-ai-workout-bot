@@ -61,10 +61,14 @@ CANONICAL_IT_ALIASES: list[tuple[tuple[str, ...], str, str]] = [
     (("hip thrust", "hip thrust bilanciere", "spinta bacino su panca"), "HIP_RAISE", "BARBELL_HIP_THRUST_WITH_BENCH"),
     (("ponti lunghi su due panche", "ponte su panca a una gamba", "single leg hip raise with foot on bench"), "HIP_RAISE", "SINGLE_LEG_HIP_RAISE_WITH_FOOT_ON_BENCH"),
     (("ponte glutei", "glute bridge", "ponti glutei", "ponte per glutei", "sollevamento del bacino"), "HIP_RAISE", "HIP_RAISE"),
-    # Polpacci
+    # Polpacci e Mobilità / Anca
     (("calf raise seduto", "polpacci seduto", "seated calf raise", "calf machine seduto"), "CALF_RAISE", "SEATED_CALF_RAISE"),
     (("calf raise", "polpacci in piedi", "standing calf raise", "polpacci", "sollevamento polpacci"), "CALF_RAISE", "STANDING_CALF_RAISE"),
+    (("abduzione anca", "abduzioni anca", "abductor machine", "abduzione bacino", "standing hip abduction"), "HIP_STABILITY", "STANDING_HIP_ABDUCTION"),
+    (("adduzione anca", "adduzioni anca", "adductor machine", "adduzione bacino", "standing adduction"), "HIP_STABILITY", "STANDING_ADDUCTION"),
     # Petto
+    (("chest press presa neutra 45", "chest press 45", "chest press inclinata presa neutra", "spinte su panca inclinata presa neutra"), "BENCH_PRESS", "NEUTRAL_GRIP_DUMBBELL_INCLINE_BENCH_PRESS"),
+    (("chest press presa neutra", "chest press guidata", "chest press", "spinte presa neutra su panca"), "BENCH_PRESS", "NEUTRAL_GRIP_DUMBBELL_BENCH_PRESS"),
     (("panca piana", "panca piana bilanciere", "distensioni su panca piana", "bench press", "barbell bench press"), "BENCH_PRESS", "BARBELL_BENCH_PRESS"),
     (("panca inclinata bilanciere", "distensioni panca inclinata bilanciere", "incline bench press"), "BENCH_PRESS", "INCLINE_BARBELL_BENCH_PRESS"),
     (("panca inclinata manubri", "spinte manubri panca inclinata", "distensioni manubri inclinata"), "BENCH_PRESS", "INCLINE_DUMBBELL_BENCH_PRESS"),
@@ -76,6 +80,7 @@ CANONICAL_IT_ALIASES: list[tuple[tuple[str, ...], str, str]] = [
     (("lat machine", "lat pulldown", "tirate al lat machine"), "PULL_UP", "LAT_PULLDOWN"),
     (("trazioni presa supina", "chin up", "chin-up"), "PULL_UP", "CHIN_UP"),
     (("trazioni", "trazioni alla sbarra", "pull up", "pull-up"), "PULL_UP", "PULL_UP"),
+    (("t-bar row", "t bar row", "rematore con petto supportato", "rematore t-bar", "remata con barra a t"), "ROW", "T_BAR_ROW"),
     (("rematore bilanciere", "rematore con bilanciere", "barbell row", "bent over row"), "ROW", "BENT_OVER_ROW_WITH_BARBELL"),
     (("rematore manubrio", "rematore con manubrio", "rematore manubri", "dumbbell row"), "ROW", "ONE_ARM_BENT_OVER_ROW"),
     (("pulley", "pulley basso", "rematore al cavo", "seated cable row"), "ROW", "SEATED_CABLE_ROW"),
@@ -99,6 +104,7 @@ CANONICAL_IT_ALIASES: list[tuple[tuple[str, ...], str, str]] = [
     (("french press", "skull crusher", "estensioni tricipiti bilanciere ez"), "TRICEPS_EXTENSION", "LYING_EZ_BAR_TRICEPS_EXTENSION"),
     (("dip", "dip alle parallele", "dips"), "TRICEPS_EXTENSION", "BODY_WEIGHT_DIP"),
     # Core e Addominali
+    (("dead bug", "deadbug", "brace supino", "heel slide", "scivolamento tallone"), "HIP_STABILITY", "DEAD_BUG"),
     (("plank rovesciato", "plank inverso", "reverse plank", "lying reverse plank"), "PLANK", "LYING_REVERSE_PLANK"),
     (("plank laterale", "spinte con anca"), "PLANK", "SIDE_PLANK_LIFT"),
     (("isometriche laterali appoggiato a panca", "side plank con piedi su panca", "side plank with feet on bench"), "PLANK", "SIDE_PLANK_WITH_FEET_ON_BENCH"),
@@ -171,9 +177,9 @@ def build_relevant_exercises_subset(query_text: str, max_items: int = 100) -> st
                 score += 6.0
 
         # Penalizziamo varianti molto esotiche se non menzionate esplicitamente
-        for exotic in ("swiss_ball", "bosu", "sliding", "towel", "sled", "tire", "ruck", "battle_rope", "sandbag"):
-            if exotic in code.lower() and exotic.replace("_", " ") not in (query_text or "").lower():
-                score -= 8.0
+        for exotic in ("swiss_ball", "bosu", "sliding", "towel", "sled", "tire", "ruck", "battle_rope", "sandbag", "suspension"):
+            if (exotic in code.lower() or exotic in cat.lower()) and exotic.replace("_", " ") not in (query_text or "").lower():
+                score -= 10.0
 
         if score > 0:
             scored.append((score, ex))
@@ -203,7 +209,10 @@ def _snap_single_exercise(
     code = (code or "").strip().upper()
     disp = (disp or "").strip()
     notes = (notes or "").strip()
-    context_text = f"{disp} {notes} {code}".lower()
+    # ATTENZIONE: usiamo solo disp + notes (senza `code`) per verificare cosa c'è davvero scritto nella scheda!
+    context_text = f"{disp} {notes}".lower().strip()
+    if not context_text:
+        context_text = code.lower().replace("_", " ")
 
     # --- Regole anti-allucinazione sui falsi amici del catalogo Garmin ---
     # 1. BARBELL_JUMP_SQUAT: in Garmin è tradotto "Squat con Bilanciere", ma è uno squat pliometrico con bilanciere!
@@ -236,30 +245,48 @@ def _snap_single_exercise(
     if "rotazion" in context_text and "cav" in context_text and "ginocchi" in context_text:
         cat, code = "CHOP", "KNEELING_ROTATIONAL_CHOP"
 
-    # 7. Spingi giù con una gamba + elastico a spalliera -> BANDED_EXERCISES:HIP_EXTENSION
+    # 7. Spingi giù con una gamba + elastico a spalliera / Leg Extension -> CRUNCH:LEG_EXTENSIONS
     if "elastic" in context_text and ("estension" in context_text and "gamb" in context_text):
         cat, code = "BANDED_EXERCISES", "LEG_EXTENSION"
     elif "elastic" in context_text and ("spalliera" in context_text or "spingi giù" in context_text):
         cat, code = "BANDED_EXERCISES", "HIP_EXTENSION"
+    elif any(w in context_text for w in ("leg extension", "estensione gambe", "estensioni delle gambe", "estensione quadricipiti")):
+        cat, code = "CRUNCH", "LEG_EXTENSIONS"
 
-    # 8. Panca romana per gamba -> HYPEREXTENSION:SINGLE_LEG_BACK_EXTENSION
+    # 8. Chest Press (senza Swiss Ball / TRX / Sled) -> BENCH_PRESS:NEUTRAL_GRIP_DUMBBELL_BENCH_PRESS (o INCLINE se 45°/inclinata)
+    if ("chest press" in context_text or code == "CHEST_PRESS" or "SWISS_BALL" in code) and not any(
+        w in context_text for w in ("swiss ball", "palla svizzera", "fitball", "trx", "sospension", "sled", "slitta", "cavo", "cable")
+    ):
+        if "chest press" in context_text or code in ("CHEST_PRESS", "SWISS_BALL_DUMBBELL_CHEST_PRESS", "ALTERNATING_DUMBBELL_CHEST_PRESS_ON_SWISS_BALL"):
+            if any(w in context_text for w in ("45°", "45 gradi", "inclinat", "incline")):
+                cat, code = "BENCH_PRESS", "NEUTRAL_GRIP_DUMBBELL_INCLINE_BENCH_PRESS"
+            else:
+                cat, code = "BENCH_PRESS", "NEUTRAL_GRIP_DUMBBELL_BENCH_PRESS"
+
+    # 9. Panca romana per gamba -> HYPEREXTENSION:SINGLE_LEG_BACK_EXTENSION
     if "panca romana" in context_text and ("per gamba" in context_text or "una gamba" in context_text):
         cat, code = "HYPEREXTENSION", "SINGLE_LEG_BACK_EXTENSION"
 
-    # 9. Hollow Hold / Hollow Rock / Barchetta -> CRUNCH:HOLLOW_ROCK
+    # 10. Hollow Hold / Hollow Rock / Barchetta -> CRUNCH:HOLLOW_ROCK
     if any(w in context_text for w in ("hollow", "barchetta")):
         cat, code = "CRUNCH", "HOLLOW_ROCK"
 
-    # 10. Hanging Leg Raise / Addome sbarra -> LEG_RAISE:HANGING_LEG_RAISE
+    # 11. Hanging Leg Raise / Addome sbarra -> LEG_RAISE:HANGING_LEG_RAISE
     if any(w in context_text for w in ("hanging leg", "appeso alla sbarra", "gambe alla sbarra", "leg raise")):
         cat, code = "LEG_RAISE", "HANGING_LEG_RAISE"
 
-    # 11. Mountain Climber / Mountain Climber Incrociato -> PLANK:CROSS_BODY_MOUNTAIN_CLIMBER
+    # 12. Mountain Climber / Mountain Climber Incrociato -> PLANK:CROSS_BODY_MOUNTAIN_CLIMBER
     if "mountain climber" in context_text:
         if any(w in context_text for w in ("incrociat", "cross", "opposto")):
             cat, code = "PLANK", "CROSS_BODY_MOUNTAIN_CLIMBER"
         else:
             cat, code = "PLANK", "MOUNTAIN_CLIMBER"
+
+    # 13. Evitiamo che codici omonimi cadano in SUSPENSION, BANDED_EXERCISES, SANDBAG o SLED se non richiesti nel testo
+    if cat in ("SUSPENSION", "SANDBAG", "SLED", "BATTLE_ROPE") and not any(
+        w in context_text for w in ("trx", "sospension", "anelli", "sandbag", "sacca", "sled", "slitta", "rope", "fune")
+    ):
+        cat = ""
 
     # 1. Match esatto (categoria, codice)
     if (cat, code) in by_cat_code:
@@ -267,7 +294,7 @@ def _snap_single_exercise(
         disp_out = f"{matched['nome_italiano']} ({matched['nome_inglese']})" if matched["nome_italiano"].lower() != matched["nome_inglese"].lower() else matched["nome_italiano"]
         return matched["codice_categoria"], matched["codice_esercizio"], disp_out
 
-    # 2. Match esatto per codice esercizio
+    # 2. Match esatto per codice esercizio (preferendo sempre la categoria standard rispetto a SUSPENSION/SANDBAG/SLED)
     if code in by_code:
         matched = by_code[code]
         disp_out = f"{matched['nome_italiano']} ({matched['nome_inglese']})" if matched["nome_italiano"].lower() != matched["nome_inglese"].lower() else matched["nome_inglese"]
@@ -304,6 +331,10 @@ def _snap_single_exercise(
             score -= 0.35
         if "jump" in e["codice_esercizio"].lower() and "jump" not in code.lower() and not any(w in context_text for w in ("jump", "salt", "balz")):
             score -= 0.35
+        if e["codice_categoria"] in ("SUSPENSION", "SANDBAG", "SLED", "BANDED_EXERCISES") and not any(w in context_text for w in ("trx", "sospension", "sandbag", "sled", "elastic", "band")):
+            score -= 0.35
+        if "swiss_ball" in e["codice_esercizio"].lower() and not any(w in context_text for w in ("swiss", "palla", "fitball")):
+            score -= 0.35
 
         if score > best_score:
             best_score = score
@@ -322,7 +353,15 @@ def validate_and_snap_garmin_exercises(proposal: Optional[WorkoutProposal]) -> l
         return defaulted_rests
     all_ex = load_garmin_exercises()
     by_cat_code = {(e["codice_categoria"], e["codice_esercizio"]): e for e in all_ex} if all_ex else {}
-    by_code = {e["codice_esercizio"]: e for e in all_ex} if all_ex else {}
+    # Costruiamo by_code dando priorità alle categorie standard (evitando che codici omonimi come SQUAT, ROW, PUSH_UP, CURL, PLANK
+    # vengano sovrascritti da SUSPENSION, BANDED_EXERCISES, SANDBAG o SLED).
+    exotic_cats = {"SUSPENSION", "BANDED_EXERCISES", "SANDBAG", "SLED", "BATTLE_ROPE"}
+    by_code: dict[str, dict] = {}
+    if all_ex:
+        for e in all_ex:
+            c_code = e["codice_esercizio"]
+            if c_code not in by_code or by_code[c_code]["codice_categoria"] in exotic_cats:
+                by_code[c_code] = e
 
     for item in proposal.items:
         if item.item_type == "exercise_sets":

@@ -128,8 +128,8 @@ SEDUTA_META: dict[str, dict[str, Any]] = {
                 "exec": "Sedile regolato; escursione tollerata. Se il supporto del piede o la posizione provocano sintomi, sospendere.",
                 "rest": 75,
                 "rest_label": "60–90 s",
-                "category": "SQUAT",
-                "exercise_name": "LEG_PRESS",
+                "category": "CRUNCH",
+                "exercise_name": "LEG_EXTENSIONS",
             },
             {
                 "num": 2,
@@ -194,8 +194,8 @@ SEDUTA_META: dict[str, dict[str, Any]] = {
                 "exec": "Alternativa controllata al lavoro di squat, da usare solo se indolore.",
                 "rest": 75,
                 "rest_label": "60–90 s",
-                "category": "SQUAT",
-                "exercise_name": "LEG_PRESS",
+                "category": "CRUNCH",
+                "exercise_name": "LEG_EXTENSIONS",
             },
             {
                 "num": 2,
@@ -225,7 +225,7 @@ SEDUTA_META: dict[str, dict[str, Any]] = {
                 "rest": 75,
                 "rest_label": "60–90 s",
                 "category": "BENCH_PRESS",
-                "exercise_name": "SWISS_BALL_DUMBBELL_CHEST_PRESS",
+                "exercise_name": "NEUTRAL_GRIP_DUMBBELL_BENCH_PRESS",
             },
             {
                 "num": 5,
@@ -260,8 +260,8 @@ SEDUTA_META: dict[str, dict[str, Any]] = {
                 "exec": "Tenere bacino aderente allo schienale; controllo dell'intera escursione.",
                 "rest": 75,
                 "rest_label": "60–90 s",
-                "category": "SQUAT",
-                "exercise_name": "LEG_PRESS",
+                "category": "CRUNCH",
+                "exercise_name": "LEG_EXTENSIONS",
             },
             {
                 "num": 2,
