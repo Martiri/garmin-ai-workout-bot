@@ -38,8 +38,10 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from garmin_core.ai_parser import GarminAIParser
 from garmin_core.coach_plan import (
+    VOLPE_WEEK_CONFIG,
     WEEK_CONFIG,
     build_coach_workout,
+    build_volpe_running_workout,
     detect_coach_seduta_from_name,
     garmin_json_to_proposal,
 )
@@ -109,6 +111,22 @@ def build_preview_keyboard(
         buttons.append([
             InlineKeyboardButton(f"📅 Cambia Settimana W1–W8 (Seduta {coach_seduta})", callback_data=f"coach_menu:{coach_seduta}"),
         ])
+    elif coach_seduta == "VOLPE":
+        buttons.append([
+            InlineKeyboardButton("🏃 W1 (4x400)", callback_data="coach_w:VOLPE:1"),
+            InlineKeyboardButton("🏃 W2 (3x600)", callback_data="coach_w:VOLPE:2"),
+            InlineKeyboardButton("🏃 W3 (4x400)", callback_data="coach_w:VOLPE:3"),
+        ])
+        buttons.append([
+            InlineKeyboardButton("🏃 W4 (5x400)", callback_data="coach_w:VOLPE:4"),
+            InlineKeyboardButton("🏃 W5 (4x400)", callback_data="coach_w:VOLPE:5"),
+            InlineKeyboardButton("🛷 W6 (Traino 30%)", callback_data="coach_w:VOLPE:6"),
+        ])
+        buttons.append([
+            InlineKeyboardButton("🏃 W7 (4x400)", callback_data="coach_w:VOLPE:7"),
+            InlineKeyboardButton("🛷 W8 (Traino 35%)", callback_data="coach_w:VOLPE:8"),
+            InlineKeyboardButton("🏃 W9 (4x400)", callback_data="coach_w:VOLPE:9"),
+        ])
     buttons.append([
         InlineKeyboardButton("➕ +1 Serie a tutti", callback_data="qmod:sets_plus"),
         InlineKeyboardButton("➖ -1 Serie a tutti", callback_data="qmod:sets_minus"),
@@ -131,13 +149,26 @@ def build_preview_keyboard(
 def build_coach_week_keyboard_ptb(seduta: str) -> InlineKeyboardMarkup:
     s = seduta.upper()
     rows: list[list[InlineKeyboardButton]] = []
-    for w in range(1, 9, 2):
-        w1_info = WEEK_CONFIG[w]
-        w2_info = WEEK_CONFIG[w + 1]
+    if s == "VOLPE":
+        for w in range(1, 9, 2):
+            w1_info = VOLPE_WEEK_CONFIG[w]
+            w2_info = VOLPE_WEEK_CONFIG[w + 1]
+            rows.append([
+                InlineKeyboardButton(f"📅 {w1_info['short']}", callback_data=f"coach_w:VOLPE:{w}"),
+                InlineKeyboardButton(f"📅 {w2_info['short']}", callback_data=f"coach_w:VOLPE:{w+1}"),
+            ])
+        w9_info = VOLPE_WEEK_CONFIG[9]
         rows.append([
-            InlineKeyboardButton(f"📅 {w1_info['short']}", callback_data=f"coach_w:{s}:{w}"),
-            InlineKeyboardButton(f"📅 {w2_info['short']}", callback_data=f"coach_w:{s}:{w+1}"),
+            InlineKeyboardButton(f"📅 {w9_info['short']}", callback_data="coach_w:VOLPE:9"),
         ])
+    else:
+        for w in range(1, 9, 2):
+            w1_info = WEEK_CONFIG[w]
+            w2_info = WEEK_CONFIG[w + 1]
+            rows.append([
+                InlineKeyboardButton(f"📅 {w1_info['short']}", callback_data=f"coach_w:{s}:{w}"),
+                InlineKeyboardButton(f"📅 {w2_info['short']}", callback_data=f"coach_w:{s}:{w+1}"),
+            ])
     rows.append([
         InlineKeyboardButton("📋 Torna alla Lista Garmin", callback_data="list:open"),
         InlineKeyboardButton("❌ Chiudi", callback_data="list:close"),
@@ -148,7 +179,10 @@ def build_coach_week_keyboard_ptb(seduta: str) -> InlineKeyboardMarkup:
 def build_coach_program_main_keyboard_ptb() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup([
         [
-            InlineKeyboardButton("🚀 Aggiorna TUTTE E 3 (Lun A + Mer B + Ven C)", callback_data="coach_menu:ALL"),
+            InlineKeyboardButton("🚀 Palestra: Aggiorna TUTTE E 3 (Lun A + Mer B + Ven C)", callback_data="coach_menu:ALL"),
+        ],
+        [
+            InlineKeyboardButton("🏃🛷 Mercoledì - Corsa & Traino (Team Volpe W1–W9)", callback_data="coach_menu:VOLPE"),
         ],
         [
             InlineKeyboardButton("🏋️ Lunedì - Seduta A", callback_data="coach_menu:A"),
@@ -666,6 +700,19 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
 
     if data.startswith("coach_menu:"):
         sed = data.split(":", 1)[1].upper()
+        if sed == "VOLPE":
+            await safe_edit_text(
+                query.message,
+                "🏃🛷 *Mercoledì - Corsa & Traino (Team Volpe | 9 Settimane W1–W9):*\n\n"
+                "• **W1, W3, W5, W7, W9 (Scarico)**: `4×400m` @RPE 3–4 (rec 90\")\n"
+                "• **W2 (Carico)**: `3×600m` in progressione @RPE 4→6 (rec 2'00\")\n"
+                "• **W4 (Carico Volume)**: `5×400m` @RPE 4–6 (rec 1'45\")\n"
+                "• **W6 (Carico Traino 30% PC)**: `4×15m Slitta (+22.5 kg)` — rec 3'30\"\n"
+                "• **W8 (Carico Traino 35% PC)**: `4×15m Slitta (+26.5 kg)` — rec 3'30\"",
+                reply_markup=build_coach_week_keyboard_ptb("VOLPE"),
+            )
+            return
+
         target_label = (
             "TUTTE E 3 LE SEDUTE (Lunedì A + Mercoledì B + Venerdì C)"
             if sed == "ALL"
@@ -685,6 +732,25 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         parts = data.split(":")
         sed = parts[1].upper()
         w_num = int(parts[2])
+
+        if sed == "VOLPE":
+            v_info = VOLPE_WEEK_CONFIG.get(w_num, VOLPE_WEEK_CONFIG[1])
+            prop = build_volpe_running_workout(w_num)
+            context.user_data["current_workout"] = prop
+            save_last_proposal(prop)
+            ai_res = AIAnalysisResult(
+                status="ready_for_preview",
+                detected_workout_titles=[],
+                extracted_ocr_text="",
+                assistant_message=(
+                    f"✅ Ho preparato *{prop.workout_name}* ({v_info['label']}: `{v_info['dose_str']}`). "
+                    "Premi **🔄 Sostituisci vecchio** per aggiornare direttamente la seduta su Garmin Connect!"
+                ),
+                workout=prop,
+            )
+            await send_analysis_response(query.message, ai_res, context)
+            return
+
         w_info = WEEK_CONFIG.get(w_num, WEEK_CONFIG[1])
 
         if sed == "ALL":

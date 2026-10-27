@@ -26,8 +26,10 @@ if str(BASE_DIR) not in sys.path:
 
 from garmin_core.ai_parser import GarminAIParser
 from garmin_core.coach_plan import (
+    VOLPE_WEEK_CONFIG,
     WEEK_CONFIG,
     build_coach_workout,
+    build_volpe_running_workout,
     detect_coach_seduta_from_name,
     garmin_json_to_proposal,
 )
@@ -118,7 +120,7 @@ def build_preview_keyboard(
     is_editing_existing: bool = False,
 ) -> dict[str, Any]:
     buttons: list[list[dict[str, Any]]] = []
-    if is_editing_existing or coach_seduta in ("A", "B", "C"):
+    if is_editing_existing or coach_seduta in ("A", "B", "C", "VOLPE"):
         buttons.append([
             {"text": "💾 Salva e Aggiorna su Garmin", "callback_data": "action:upload_replace"},
         ])
@@ -142,6 +144,22 @@ def build_preview_keyboard(
             {"text": "📅 W7 (Carico)", "callback_data": f"coach_w:{coach_seduta}:7"},
             {"text": "📅 W8 (Scarico)", "callback_data": f"coach_w:{coach_seduta}:8"},
         ])
+    elif coach_seduta == "VOLPE":
+        buttons.append([
+            {"text": "🏃 W1 (4x400)", "callback_data": "coach_w:VOLPE:1"},
+            {"text": "🏃 W2 (3x600)", "callback_data": "coach_w:VOLPE:2"},
+            {"text": "🏃 W3 (4x400)", "callback_data": "coach_w:VOLPE:3"},
+        ])
+        buttons.append([
+            {"text": "🏃 W4 (5x400)", "callback_data": "coach_w:VOLPE:4"},
+            {"text": "🏃 W5 (4x400)", "callback_data": "coach_w:VOLPE:5"},
+            {"text": "🛷 W6 (Traino 30%)", "callback_data": "coach_w:VOLPE:6"},
+        ])
+        buttons.append([
+            {"text": "🏃 W7 (4x400)", "callback_data": "coach_w:VOLPE:7"},
+            {"text": "🛷 W8 (Traino 35%)", "callback_data": "coach_w:VOLPE:8"},
+            {"text": "🏃 W9 (4x400)", "callback_data": "coach_w:VOLPE:9"},
+        ])
     buttons.append([
         {"text": "➕ +1 Serie a tutti", "callback_data": "qmod:sets_plus"},
         {"text": "➖ -1 Serie a tutti", "callback_data": "qmod:sets_minus"},
@@ -162,16 +180,29 @@ def build_preview_keyboard(
 
 
 def build_coach_week_keyboard(seduta: str) -> dict[str, Any]:
-    """Tastiera interattiva per scegliere la settimana W1..W8 di una Seduta (A, B, C o ALL)."""
+    """Tastiera interattiva per scegliere la settimana W1..W8 (A, B, C, ALL) oppure W1..W9 (VOLPE)."""
     s = seduta.upper()
     rows: list[list[dict[str, Any]]] = []
-    for w in range(1, 9, 2):
-        w1_info = WEEK_CONFIG[w]
-        w2_info = WEEK_CONFIG[w + 1]
+    if s == "VOLPE":
+        for w in range(1, 9, 2):
+            w1_info = VOLPE_WEEK_CONFIG[w]
+            w2_info = VOLPE_WEEK_CONFIG[w + 1]
+            rows.append([
+                {"text": f"📅 {w1_info['short']}", "callback_data": f"coach_w:VOLPE:{w}"},
+                {"text": f"📅 {w2_info['short']}", "callback_data": f"coach_w:VOLPE:{w+1}"},
+            ])
+        w9_info = VOLPE_WEEK_CONFIG[9]
         rows.append([
-            {"text": f"📅 {w1_info['short']}", "callback_data": f"coach_w:{s}:{w}"},
-            {"text": f"📅 {w2_info['short']}", "callback_data": f"coach_w:{s}:{w+1}"},
+            {"text": f"📅 {w9_info['short']}", "callback_data": "coach_w:VOLPE:9"},
         ])
+    else:
+        for w in range(1, 9, 2):
+            w1_info = WEEK_CONFIG[w]
+            w2_info = WEEK_CONFIG[w + 1]
+            rows.append([
+                {"text": f"📅 {w1_info['short']}", "callback_data": f"coach_w:{s}:{w}"},
+                {"text": f"📅 {w2_info['short']}", "callback_data": f"coach_w:{s}:{w+1}"},
+            ])
     rows.append([
         {"text": "📋 Torna alla Lista Garmin", "callback_data": "list:open"},
         {"text": "❌ Chiudi", "callback_data": "list:close"},
@@ -180,8 +211,21 @@ def build_coach_week_keyboard(seduta: str) -> dict[str, Any]:
 
 
 def build_coach_program_main_keyboard() -> dict[str, Any]:
-    """Menu rapido per cambiare settimana W1-W8 a tutte e 3 le sedute esistenti."""
-    return build_coach_week_keyboard("ALL")
+    """Menu rapido per cambiare settimana al programma Palestra (W1-W8) o Corsa & Traino Team Volpe (W1-W9)."""
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "🏋️ Palestra: Tutte e 3 (Lun A + Mer B + Ven C) [W1–W8]", "callback_data": "coach_menu:ALL"},
+            ],
+            [
+                {"text": "🏃🛷 Mercoledì - Corsa & Traino (Team Volpe) [W1–W9]", "callback_data": "coach_menu:VOLPE"},
+            ],
+            [
+                {"text": "📋 Apri Lista Garmin", "callback_data": "list:open"},
+                {"text": "❌ Chiudi", "callback_data": "list:close"},
+            ],
+        ]
+    }
 
 
 def build_album_choice_keyboard() -> dict[str, Any]:
@@ -529,10 +573,35 @@ def handle_update(update: dict[str, Any]) -> None:
                 safe_edit_text(chat_id, message_id, f"❌ Errore recupero lista Garmin: `{e}`")
             return
 
-        if data == "coach_prog:main" or data.startswith("coach_menu:"):
-            sed = "ALL" if data == "coach_prog:main" else data.split(":", 1)[1].upper()
+        if data == "coach_prog:main":
+            safe_edit_text(
+                chat_id,
+                message_id,
+                "📅 *Cambio Settimana Rapido*\n\n"
+                "Quale programma vuoi aggiornare alla nuova settimana?",
+                reply_markup=build_coach_program_main_keyboard(),
+            )
+            return
+
+        if data.startswith("coach_menu:"):
+            sed = data.split(":", 1)[1].upper()
+            if sed == "VOLPE":
+                safe_edit_text(
+                    chat_id,
+                    message_id,
+                    "🏃🛷 *Mercoledì - Corsa & Traino (Team Volpe | 9 Settimane W1–W9):*\n\n"
+                    "Tocca la settimana da impostare:\n"
+                    "• **W1, W3, W5, W7, W9 (Scarico)**: `4×400m` @RPE 3–4 (rec 90\")\n"
+                    "• **W2 (Carico)**: `3×600m` in progressione @RPE 4→6 (rec 2'00\")\n"
+                    "• **W4 (Carico Volume)**: `5×400m` @RPE 4–6 (rec 1'45\")\n"
+                    "• **W6 (Carico Traino 30% PC)**: `4×15m Slitta (+22.5 kg)` — rec 3'30\"\n"
+                    "• **W8 (Carico Traino 35% PC)**: `4×15m Slitta (+26.5 kg)` — rec 3'30\"",
+                    reply_markup=build_coach_week_keyboard("VOLPE"),
+                )
+                return
+
             target_label = (
-                "le tue 3 sedute salvate (Lunedì A, Mercoledì B, Venerdì C)"
+                "le tue 3 sedute Palestra (Lunedì A, Mercoledì B, Venerdì C)"
                 if sed == "ALL"
                 else f"la Seduta {sed}"
             )
@@ -552,6 +621,24 @@ def handle_update(update: dict[str, Any]) -> None:
             parts = data.split(":")
             sed = parts[1].upper()
             w_num = int(parts[2])
+
+            if sed == "VOLPE":
+                v_info = VOLPE_WEEK_CONFIG.get(w_num, VOLPE_WEEK_CONFIG[1])
+                prop = build_volpe_running_workout(w_num)
+                save_cloud_proposal(prop)
+                ai_res = AIAnalysisResult(
+                    status="ready_for_preview",
+                    detected_workout_titles=[],
+                    extracted_ocr_text="",
+                    assistant_message=(
+                        f"✅ Ho impostato *{prop.workout_name}* ({v_info['label']}: `{v_info['dose_str']}`). "
+                        "Premi **💾 Salva e Aggiorna su Garmin** per sostituire la settimana precedente sull'orologio!"
+                    ),
+                    workout=prop,
+                )
+                process_analysis_result(chat_id, message_id, ai_res, is_editing_existing=True)
+                return
+
             w_info = WEEK_CONFIG.get(w_num, WEEK_CONFIG[1])
 
             if sed == "ALL":
@@ -606,12 +693,22 @@ def handle_update(update: dict[str, Any]) -> None:
                 save_cloud_session(preview_message_id=message_id)
                 coach_det = detect_coach_seduta_from_name(proposal.workout_name)
                 coach_sed = coach_det[0] if coach_det else None
-                hint = (
-                    f"Stai modificando la *Seduta {coach_sed}*! Tocca direttamente una settimana (**W1–W8**) qui sotto per cambiarne serie/ripetizioni/note, "
-                    "oppure usa `+1/-1 Serie`, `Recupero` o scrivimi in chat cosa vuoi cambiare, poi premi **💾 Salva e Aggiorna su Garmin**."
-                    if coach_sed
-                    else "Stai modificando questo allenamento già salvato su Garmin! Usa i tasti rapidi (`+1/-1 Serie`, `Recupero 60s/90s`) o scrivimi in chat cosa cambiare, poi premi **💾 Salva e Aggiorna su Garmin**."
-                )
+                if coach_sed == "VOLPE":
+                    hint = (
+                        "Stai modificando *Mercoledì - Corsa & Traino (Team Volpe)*! "
+                        "Tocca direttamente una settimana (**W1–W9**) qui sotto per passare subito a `4×400m`, `3×600m`, `5×400m` o `Traino 30%/35% BW`, "
+                        "oppure scrivimi in chat cosa vuoi cambiare, poi premi **💾 Salva e Aggiorna su Garmin**."
+                    )
+                elif coach_sed:
+                    hint = (
+                        f"Stai modificando la *Seduta {coach_sed}*! Tocca direttamente una settimana (**W1–W8**) qui sotto per cambiarne serie/ripetizioni/note, "
+                        "oppure usa `+1/-1 Serie`, `Recupero` o scrivimi in chat cosa vuoi cambiare, poi premi **💾 Salva e Aggiorna su Garmin**."
+                    )
+                else:
+                    hint = (
+                        "Stai modificando questo allenamento già salvato su Garmin! Usa i tasti rapidi (`+1/-1 Serie`, `Recupero 60s/90s`) "
+                        "o scrivimi in chat cosa cambiare, poi premi **💾 Salva e Aggiorna su Garmin**."
+                    )
                 ai_res = AIAnalysisResult(
                     status="ready_for_preview",
                     detected_workout_titles=[],
@@ -953,10 +1050,12 @@ def handle_update(update: dict[str, Any]) -> None:
         if cmd in ("/programma", "/settimana", "/scheda") or cmd.startswith(("/programma@", "/settimana@", "/scheda@")):
             safe_reply_text(
                 chat_id,
-                "📅 *Cambio Settimana Rapido (Lunedì A, Mercoledì B, Venerdì C)*\n\n"
-                "Tocca la settimana a cui vuoi passare e aggiornerò direttamente le 3 sedute già salvate sul tuo Garmin Connect "
-                "_(oppure usa `/lista` ➔ `✏️ Modifica` se vuoi modificarne una sola)_:",
-                reply_markup=build_coach_week_keyboard("ALL"),
+                "📅 *Cambio Settimana Rapido*\n\n"
+                "Scegli quale programma aggiornare alla nuova settimana:\n"
+                "• **🏋️ Palestra (Lun A + Mer B + Ven C)**: Settimane `W1–W8`\n"
+                "• **🏃🛷 Mercoledì - Corsa & Traino (Team Volpe)**: Settimane `W1–W9`\n\n"
+                "_(Oppure usa `/lista` ➔ `✏️ Modifica` su un singolo allenamento)_:",
+                reply_markup=build_coach_program_main_keyboard(),
             )
             return
 

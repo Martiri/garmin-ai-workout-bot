@@ -464,13 +464,324 @@ def build_coach_workout(seduta: str, week: int = 1) -> WorkoutProposal:
     )
 
 
+# Configurazione del Piano 9 Settimane: TEAM VOLPE | CORSA AEROBICA E TRAINO (Novembre-Dicembre 2026)
+# Peso corporeo di riferimento dell'atleta: 75.5 kg -> 30% PC = 22.5 kg (22.65 kg), 35% PC = 26.5 kg (26.42 kg)
+VOLPE_WEEK_CONFIG: dict[int, dict[str, Any]] = {
+    1: {
+        "label": "W1 - Scarico (4×400m Aerobico)",
+        "short": "W1 Scarico (4×400m)",
+        "dose_str": "4×400m rec 90s",
+        "phase": "SCARICO",
+        "kind": "aerobic",
+        "obiettivo": "Base aerobica facile e ripresa del ciclo",
+        "reps": 4,
+        "distance_m": 400,
+        "total_vol": "1.600 m",
+        "rest_sec": 90,
+        "rest_label": "90'' cammino/jog",
+        "intensity": "RPE 3–4; ritmo conversazionale e uniforme (Zona 3 Garmin)",
+        "hr_zone": 3,
+        "criteri": "Nessuna progressione finale; mantenere respirazione e tecnica rilassate. Non aggiungere volume anche se sembra facile.",
+        "duration_est": "30–40 min",
+    },
+    2: {
+        "label": "W2 - Carico (3×600m Progressione)",
+        "short": "W2 Carico (3×600m)",
+        "dose_str": "3×600m rec 2m",
+        "phase": "CARICO",
+        "kind": "aerobic",
+        "obiettivo": "Prima progressione aerobica",
+        "reps": 3,
+        "distance_m": 600,
+        "total_vol": "1.800 m",
+        "rest_sec": 120,
+        "rest_label": "2' cammino/jog",
+        "intensity": "RPE 4 → 5 → 5–6; progressione controllata tra le serie, non massimale",
+        "hr_zone": 3,
+        "criteri": "Ultimo tratto più brillante ma senza arrivare a soglia o trasformare la seduta in un test. Ritmo sostenibile e ripetibile.",
+        "duration_est": "35–45 min",
+    },
+    3: {
+        "label": "W3 - Scarico (4×400m Recupero)",
+        "short": "W3 Scarico (4×400m)",
+        "dose_str": "4×400m rec 90s",
+        "phase": "SCARICO",
+        "kind": "aerobic",
+        "obiettivo": "Recupero attivo e consolidamento",
+        "reps": 4,
+        "distance_m": 400,
+        "total_vol": "1.600 m",
+        "rest_sec": 90,
+        "rest_label": "90'' cammino/jog",
+        "intensity": "RPE 3–4; ritmo conversazionale (Zona 3 Garmin)",
+        "hr_zone": 3,
+        "criteri": "Ritmo uniforme, nessuna chiusura veloce. Mantenere la routine e ridurre la fatica.",
+        "duration_est": "30–40 min",
+    },
+    4: {
+        "label": "W4 - Carico (5×400m Volume Aerobico)",
+        "short": "W4 Carico (5×400m)",
+        "dose_str": "5×400m rec 1m45s",
+        "phase": "CARICO",
+        "kind": "aerobic",
+        "obiettivo": "Progressione del volume aerobico",
+        "reps": 5,
+        "distance_m": 400,
+        "total_vol": "2.000 m",
+        "rest_sec": 105,
+        "rest_label": "90''–2' cammino/jog (1m 45s)",
+        "intensity": "RPE 4–6 in progressione tra le ripetizioni",
+        "hr_zone": 3,
+        "criteri": "Le ultime ripetizioni possono essere leggermente più rapide mantenendo tecnica invariata; niente sprint finale o lavoro alla soglia.",
+        "duration_est": "35–45 min",
+    },
+    5: {
+        "label": "W5 - Scarico/Ponte (4×400m)",
+        "short": "W5 Scarico (4×400m)",
+        "dose_str": "4×400m rec 90s",
+        "phase": "SCARICO",
+        "kind": "aerobic",
+        "obiettivo": "Mantenimento della base aerobica (settimana ponte)",
+        "reps": 4,
+        "distance_m": 400,
+        "total_vol": "1.600 m",
+        "rest_sec": 90,
+        "rest_label": "90'' cammino/jog",
+        "intensity": "RPE 3–4; facile e uniforme (Zona 3 Garmin)",
+        "hr_zone": 3,
+        "criteri": "Settimana di scarico/ponte prima del blocco traino: nessuna progressione finale.",
+        "duration_est": "30–40 min",
+    },
+    6: {
+        "label": "W6 - Carico Traino 30% PC (4×15m Slitta)",
+        "short": "W6 Traino 30% (4×15m)",
+        "dose_str": "4×15m Slitta 22.5 kg (30% PC)",
+        "phase": "CARICO",
+        "kind": "sled",
+        "obiettivo": "Traino resistito: prima esposizione (spinta orizzontale e qualità tecnica)",
+        "reps": 4,
+        "distance_m": 15,
+        "total_vol": "60 m resistiti (4 × 15 m)",
+        "pct_bw": 30,
+        "weight_kg": 22.5,
+        "rest_sec": 210,
+        "rest_label": "3'–4' completi (3m 30s)",
+        "intensity": "30% del peso corporeo (~22,5 kg su 75,5 kg) come carico aggiunto (dischi), esclusa la massa della slitta vuota",
+        "criteri": "Usare sempre stessa slitta, superficie, modalità di partenza e distanza (15 m). Interrompere se la tecnica o i tempi peggiorano.",
+        "duration_est": "35–45 min",
+    },
+    7: {
+        "label": "W7 - Scarico (4×400m Mantenimento)",
+        "short": "W7 Scarico (4×400m)",
+        "dose_str": "4×400m rec 90s",
+        "phase": "SCARICO",
+        "kind": "aerobic",
+        "obiettivo": "Mantenimento della base aerobica tra le sedute di traino",
+        "reps": 4,
+        "distance_m": 400,
+        "total_vol": "1.600 m",
+        "rest_sec": 90,
+        "rest_label": "90'' cammino/jog",
+        "intensity": "RPE 3–4; facile e uniforme (Zona 3 Garmin)",
+        "hr_zone": 3,
+        "criteri": "Nessuna aggiunta di sprint o ripetute; priorità assoluta al recupero.",
+        "duration_est": "30–40 min",
+    },
+    8: {
+        "label": "W8 - Carico Traino 35% PC (4×15m Slitta)",
+        "short": "W8 Traino 35% (4×15m)",
+        "dose_str": "4×15m Slitta 26.5 kg (35% PC)",
+        "phase": "CARICO",
+        "kind": "sled",
+        "obiettivo": "Traino resistito: progressione del carico",
+        "reps": 4,
+        "distance_m": 15,
+        "total_vol": "60 m resistiti (4 × 15 m)",
+        "pct_bw": 35,
+        "weight_kg": 26.5,
+        "rest_sec": 210,
+        "rest_label": "3'–4' completi (3m 30s)",
+        "intensity": "35% del peso corporeo (~26,5 kg su 75,5 kg) come carico aggiunto (dischi, esclusa slitta); SOLO se il 30% in W6 è stato ben tollerato",
+        "criteri": "Volume invariato (4×15m): aumenta solo il carico. Se la qualità tecnica o i tempi calano, ripetere il carico precedente (30% PC = 22,5 kg).",
+        "duration_est": "35–45 min",
+    },
+    9: {
+        "label": "W9 - Scarico Finale (4×400m)",
+        "short": "W9 Scarico (4×400m)",
+        "dose_str": "4×400m rec 90s",
+        "phase": "SCARICO",
+        "kind": "aerobic",
+        "obiettivo": "Mantenimento aerobico e recupero finale del blocco",
+        "reps": 4,
+        "distance_m": 400,
+        "total_vol": "1.600 m",
+        "rest_sec": 90,
+        "rest_label": "90'' cammino/jog",
+        "intensity": "RPE 3–4; ritmo facile e regolare (Zona 3 Garmin)",
+        "hr_zone": 3,
+        "criteri": "Non recuperare la seduta con doppie sedute ravvicinate; data spostabile nella stessa settimana.",
+        "duration_est": "30–40 min",
+    },
+}
+
+
+def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
+    """
+    Costruisce il WorkoutProposal per il piano di 9 settimane 'Mercoledì - Corsa & Traino (W1..W9)'
+    (Team Volpe — Novembre/Dicembre 2026):
+    - Nelle settimane aerobiche (W1, W2, W3, W4, W5, W7, W9): modalità `running` (Corsa GPS)
+      con Riscaldamento aerobico (10 min) + Ripetute (4×400m, 3×600m o 5×400m) + Defaticamento (5 min).
+    - Nelle settimane di Traino (W6 al 30% PC e W8 al 35% PC): modalità `strength_training` (Opzione 2)
+      con Attivazione specifica (mobilità dinamica + A-skip + 3 accelerazioni progressive 10-15m) +
+      4 serie di `SLED:FORWARD_DRAG` (Traino con slitta in avanti, 15m, carico 22.5 kg / 26.5 kg, rec 3m 30s) +
+      Defaticamento (5 min).
+    """
+    w_num = max(1, min(9, int(week)))
+    w_info = VOLPE_WEEK_CONFIG[w_num]
+    workout_name = f"Mercoledì - Corsa & Traino (W{w_num})"
+
+    if w_info["kind"] == "aerobic":
+        items: list[WorkoutItem] = [
+            # 1. Riscaldamento aerobico (8-10 min) dal foglio PROTOCOLLI
+            _make_empty_item(
+                item_type="warmup",
+                duration_seconds=600,
+                notes=(
+                    "RISCALDAMENTO AEROBICO (8–10 min) | "
+                    "Contenuto: Corsa blanda + mobilità dinamica di anche/caviglie + esercizi di corsa facili (andature). "
+                    "Indicazioni: Progressione graduale; arrivare pronti senza fiato corto e non affaticare prima del lavoro principale. "
+                    "Da evitare: Stretching statico prolungato prima della corsa."
+                ),
+            ),
+            # 2. Blocco principale di ripetute aerobiche (4x400m, 3x600m o 5x400m)
+            _make_empty_item(
+                item_type="repeat_intervals",
+                sets=w_info["reps"],
+                distance_meters=w_info["distance_m"],
+                rest_seconds=w_info["rest_sec"],
+                rest_description=(
+                    f"Recupero attivo ({w_info['rest_label']}): cammino o jogging molto blando. "
+                    "Mantenere respirazione rilassata."
+                ),
+                hr_zone=w_info.get("hr_zone", 3),
+                notes=(
+                    f"LAVORO PRINCIPALE ({w_info['phase']}): {w_info['reps']} × {w_info['distance_m']} m (Totale: {w_info['total_vol']}) | "
+                    f"Obiettivo: {w_info['obiettivo']} | "
+                    f"Intensità: {w_info['intensity']} | "
+                    f"Criteri tecnici: {w_info['criteri']}"
+                ),
+            ),
+            # 3. Defaticamento (5 min) dal foglio PROTOCOLLI
+            _make_empty_item(
+                item_type="cooldown",
+                duration_seconds=300,
+                notes=(
+                    "DEFATICAMENTO (5 min) | "
+                    "Contenuto: Cammino o corsa molto blanda; breve mobilità se utile. "
+                    "Obiettivo: Rientro graduale. Non aggiungere condizionamento extra e non allungare la seduta oltre 60 min."
+                ),
+            ),
+        ]
+        description = (
+            f"Team Volpe - Piano 9 Settimane | {w_info['label']} ({w_info['phase']}). "
+            f"Obiettivo: {w_info['obiettivo']}. Lavoro: {w_info['reps']}×{w_info['distance_m']}m ({w_info['total_vol']}), "
+            f"Rec: {w_info['rest_label']}. Durata stimata: {w_info['duration_est']}."
+        )
+        return WorkoutProposal(
+            workout_name=workout_name,
+            sport_type="running",
+            description=description,
+            items=items,
+        )
+
+    # Settimane di Traino con Slitta (W6 = 30% PC -> 22.5 kg, W8 = 35% PC -> 26.5 kg) — Opzione 2 (strength_training con SLED:FORWARD_DRAG)
+    items_sled: list[WorkoutItem] = [
+        # 1. Attivazione prima del traino: Mobilità dinamica + Skip/A-skip (8 min)
+        _make_empty_item(
+            item_type="warmup",
+            duration_seconds=480,
+            category="WARM_UP",
+            exercise_name="WALKING_HIGH_KNEES",
+            notes=(
+                "ATTIVAZIONE PRIMA DEL TRAINO - FASE 1 (8 min: Mobilità dinamica + Skip/A-skip) | "
+                "Contenuto: Mobilità dinamica di anche e caviglie + skip / A-skip controllati. "
+                "Obiettivo: Postura stabile e preparazione alla spinta orizzontale. "
+                "Da evitare: Stretching statico prolungato o partire subito con il carico pesante."
+            ),
+        ),
+        # 2. Attivazione prima del traino: 3 accelerazioni progressive di 10-15 m (libere senza slitta)
+        _make_empty_item(
+            item_type="exercise_sets",
+            sets=3,
+            use_lap_button=True,
+            rest_seconds=60,
+            rest_description="Recupero ampio tra gli allunghi di attivazione (60s) prima di attaccare la slitta.",
+            category="RUN",
+            exercise_name="SPRINT",
+            notes=(
+                "ATTIVAZIONE PRIMA DEL TRAINO - FASE 2: 3 × 10–15 m Accelerazioni progressive libere (Premi LAP a fine dei 15 m) | "
+                "Indicazioni: Progressione fluida, ultima accelerazione NON massimale; recupero completo prima della slitta."
+            ),
+        ),
+        # 3. Lavoro principale: Traino pesante 4 × 15 m (SLED:FORWARD_DRAG) con peso target in kg
+        _make_empty_item(
+            item_type="exercise_sets",
+            sets=w_info["reps"],
+            reps=15,
+            rest_seconds=w_info["rest_sec"],
+            rest_description=(
+                f"Recupero completo {w_info['rest_label']} tra i traini. "
+                "Se tecnica o tempi peggiorano, non aumentare o interrompere."
+            ),
+            category="SLED",
+            exercise_name="FORWARD_DRAG",
+            weight_kg=float(w_info["weight_kg"]),
+            notes=(
+                f"TRAINO PESANTE ({w_info['phase']}): {w_info['reps']} × 15 m Traino con slitta (15 rip = 15 metri) | "
+                f"Carico Target: {w_info['pct_bw']}% Peso Corporeo = +{w_info['weight_kg']} kg di dischi aggiunti (esclusa la massa della slitta vuota, calcolato su 75,5 kg) | "
+                f"Obiettivo: {w_info['obiettivo']} | "
+                f"Criteri tecnici: {w_info['criteri']} "
+                "(Se necessario approccio conservativo: 20%→25% PC = 15→19 kg)."
+            ),
+        ),
+        # 4. Defaticamento (5 min)
+        _make_empty_item(
+            item_type="cooldown",
+            duration_seconds=300,
+            category="RUN",
+            exercise_name="WALK",
+            notes=(
+                "DEFATICAMENTO (5 min) | "
+                "Contenuto: Cammino o corsa molto blanda; breve mobilità dolce se utile. "
+                "Obiettivo: Rientro graduale senza aggiungere condizionamento extra."
+            ),
+        ),
+    ]
+    description_sled = (
+        f"Team Volpe - Piano 9 Settimane | {w_info['label']} ({w_info['phase']}). "
+        f"Attivazione 10-15m + 4×15m Traino Slitta al {w_info['pct_bw']}% PC (+{w_info['weight_kg']} kg dischi aggiunti), "
+        f"Rec completo 3'30\" + Defat 5m. Durata: {w_info['duration_est']}."
+    )
+    return WorkoutProposal(
+        workout_name=workout_name,
+        sport_type="strength_training",
+        description=description_sled,
+        items=items_sled,
+    )
+
+
 def detect_coach_seduta_from_name(workout_name: str) -> Optional[tuple[str, int]]:
     """
-    Rileva se il nome di un allenamento appartiene al programma del preparatore
-    (es. 'Lunedì - Seduta A (W1)', 'Seduta B', 'Venerdì - Seduta C (W3)')
-    e restituisce (seduta_letter, current_week).
+    Rileva se il nome di un allenamento appartiene al programma del preparatore:
+    - 'A', 'B', 'C' per le sedute di palestra (W1..W8)
+    - 'VOLPE' per il piano di 9 settimane Corsa Aerobica & Traino (W1..W9)
+    Restituisce (seduta_code, current_week).
     """
     name_up = (workout_name or "").upper()
+    if any(k in name_up for k in ("CORSA & TRAINO", "CORSA E TRAINO", "TEAM VOLPE", "PIANO 9 SETTIMANE")):
+        m_v = re.search(r"\bW([1-9])\b", name_up)
+        return "VOLPE", (int(m_v.group(1)) if m_v else 1)
+
     seduta: Optional[str] = None
     if "SEDUTA A" in name_up or "PALESTRA A" in name_up:
         seduta = "A"
