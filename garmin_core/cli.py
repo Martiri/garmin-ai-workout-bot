@@ -92,6 +92,27 @@ def cmd_delete(workout_id: str) -> None:
     print(f"🗑️ Allenamento ID {workout_id} eliminato da Garmin Connect.")
 
 
+def cmd_coach(week: int, seduta: str, upload: bool, replace: bool) -> None:
+    from garmin_core.coach_plan import build_coach_workout
+
+    sedute = ["A", "B", "C"] if seduta.upper() == "ALL" else [seduta.upper()]
+    out_dir = Path(__file__).resolve().parent.parent / "data" / "coach_proposals"
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    mgr = GarminWorkoutManager() if upload else None
+    for s in sedute:
+        p = build_coach_workout(s, week)
+        out_path = out_dir / f"seduta_{s.lower()}_w{week}.json"
+        out_path.write_text(p.model_dump_json(indent=2), encoding="utf-8")
+        print(f"\n{'='*60}\n📄 Salvato in: {out_path}\n{'='*60}")
+        print(format_workout_preview(p))
+        if mgr is not None:
+            res = mgr.upload_proposal(p, replace_existing=replace)
+            if res["deletedIds"]:
+                print(f"🔄 Sostituito allenamento precedente (ID eliminati: {res['deletedIds']})")
+            print(f"✅ Caricato su Garmin Connect: '{res['workoutName']}' (ID: {res['workoutId']})")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Garmin AI Workout CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -112,6 +133,12 @@ def main() -> None:
     p_del = sub.add_parser("delete", help="Elimina un allenamento per ID")
     p_del.add_argument("workout_id", type=str)
 
+    p_coach = sub.add_parser("coach", help="Genera (e opzionalmente carica) le sedute A/B/C della scheda preparatore per la settimana W1-W8")
+    p_coach.add_argument("--week", type=int, default=1, choices=range(1, 9), help="Settimana W1-W8 (default: 1)")
+    p_coach.add_argument("--seduta", type=str, default="ALL", choices=["A", "B", "C", "ALL", "a", "b", "c", "all"], help="Seduta A, B, C oppure ALL")
+    p_coach.add_argument("--upload", action="store_true", help="Carica direttamente su Garmin Connect")
+    p_coach.add_argument("--replace", action="store_true", default=True, help="Sostituisce la versione precedente su Garmin Connect")
+
     args = parser.parse_args()
     if args.command == "list":
         cmd_list(args.limit)
@@ -123,7 +150,10 @@ def main() -> None:
         cmd_upload(args.json_file, args.replace)
     elif args.command == "delete":
         cmd_delete(args.workout_id)
+    elif args.command == "coach":
+        cmd_coach(args.week, args.seduta, args.upload, args.replace)
 
 
 if __name__ == "__main__":
     main()
+

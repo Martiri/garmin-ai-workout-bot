@@ -25,6 +25,12 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 from garmin_core.ai_parser import GarminAIParser
+from garmin_core.coach_plan import (
+    WEEK_CONFIG,
+    build_coach_workout,
+    detect_coach_seduta_from_name,
+    garmin_json_to_proposal,
+)
 from garmin_core.garmin_client import GarminWorkoutManager
 from garmin_core.workout_schema import (
     AIAnalysisResult,
@@ -105,21 +111,79 @@ def extract_file_ids_from_message(msg: dict[str, Any]) -> list[str]:
     return []
 
 
-def build_preview_keyboard(has_queue: bool = False, queue_remaining: int = 0) -> dict[str, Any]:
+def build_preview_keyboard(
+    has_queue: bool = False,
+    queue_remaining: int = 0,
+    coach_seduta: Optional[str] = None,
+) -> dict[str, Any]:
     upload_text = f"✅ Carica su Garmin ({queue_remaining} rimanenti)" if has_queue and queue_remaining > 0 else "✅ Carica su Garmin"
     buttons = [
         [
             {"text": upload_text, "callback_data": "action:upload"},
+            {"text": "🔄 Sostituisci vecchio", "callback_data": "action:upload_replace"},
         ]
     ]
+    if coach_seduta in ("A", "B", "C"):
+        buttons.append([
+            {"text": f"📅 Cambia Settimana W1–W8 (Seduta {coach_seduta})", "callback_data": f"coach_menu:{coach_seduta}"},
+        ])
+    buttons.append([
+        {"text": "➕ +1 Serie a tutti", "callback_data": "qmod:sets_plus"},
+        {"text": "➖ -1 Serie a tutti", "callback_data": "qmod:sets_minus"},
+    ])
+    buttons.append([
+        {"text": "⏱️ Recupero 60s", "callback_data": "qmod:rest_60"},
+        {"text": "⏱️ Recupero 90s", "callback_data": "qmod:rest_90"},
+    ])
     if has_queue and queue_remaining > 0:
         buttons.append([
             {"text": "⏭️ Salta questo giorno e vai al prossimo", "callback_data": "queue:skip"},
         ])
     buttons.append([
-        {"text": "🗑️ Annulla tutto", "callback_data": "action:cancel"},
+        {"text": "📋 Torna alla Lista", "callback_data": "list:open"},
+        {"text": "🗑️ Annulla", "callback_data": "action:cancel"},
     ])
     return {"inline_keyboard": buttons}
+
+
+def build_coach_week_keyboard(seduta: str) -> dict[str, Any]:
+    """Tastiera interattiva per scegliere la settimana W1..W8 di una Seduta (A, B, C o ALL)."""
+    s = seduta.upper()
+    rows: list[list[dict[str, Any]]] = []
+    for w in range(1, 9, 2):
+        w1_info = WEEK_CONFIG[w]
+        w2_info = WEEK_CONFIG[w + 1]
+        rows.append([
+            {"text": f"📅 {w1_info['short']}", "callback_data": f"coach_w:{s}:{w}"},
+            {"text": f"📅 {w2_info['short']}", "callback_data": f"coach_w:{s}:{w+1}"},
+        ])
+    rows.append([
+        {"text": "📋 Torna alla Lista Garmin", "callback_data": "list:open"},
+        {"text": "❌ Chiudi", "callback_data": "list:close"},
+    ])
+    return {"inline_keyboard": rows}
+
+
+def build_coach_program_main_keyboard() -> dict[str, Any]:
+    """Menu principale /programma per generare o aggiornare una singola seduta o tutte e 3 insieme."""
+    return {
+        "inline_keyboard": [
+            [
+                {"text": "🚀 Aggiorna TUTTE E 3 (Lun A + Mer B + Ven C)", "callback_data": "coach_menu:ALL"},
+            ],
+            [
+                {"text": "🏋️ Lunedì - Seduta A", "callback_data": "coach_menu:A"},
+                {"text": "🏋️ Mercoledì - Seduta B", "callback_data": "coach_menu:B"},
+            ],
+            [
+                {"text": "🏋️ Venerdì - Seduta C", "callback_data": "coach_menu:C"},
+                {"text": "📋 Lista Garmin", "callback_data": "list:open"},
+            ],
+            [
+                {"text": "❌ Chiudi", "callback_data": "list:close"},
+            ],
+        ]
+    }
 
 
 def build_album_choice_keyboard() -> dict[str, Any]:
@@ -165,25 +229,31 @@ def format_workout_list_message(
 ) -> tuple[str, dict[str, Any]]:
     lines = [
         "📋 *Allenamenti salvati su Garmin Connect:*",
-        "_(Tocca 🗑️ per eliminare gli allenamenti che non ti servono più, oppure premi Chiudi al termine)_",
+        "_(Tocca ✏️ *Modifica* per cambiare settimana W1–W8 o modificare serie/recuperi senza mandare foto, oppure 🗑️ per eliminare)_",
     ]
     if deleted_note:
         lines.append(f"\n{deleted_note}\n")
     else:
         lines.append("")
 
-    buttons: list[list[dict[str, Any]]] = []
+    buttons: list[list[dict[str, Any]]] = [
+        [{"text": "📅 Scheda Preparatore (Cambia Settimana W1–W8)", "callback_data": "coach_prog:main"}]
+    ]
     for w in workouts:
         w_id = w.get("workoutId")
         name = w.get("workoutName", "Senza nome")
         sport = (w.get("sportType") or {}).get("sportTypeKey", "")
         icon = "🏋️" if sport == "strength_training" else ("🔥" if sport == "cardio_training" else "🏃")
         lines.append(f"• {icon} *{name}* (`{w_id}`)")
-        short_name = name if len(name) <= 24 else name[:21] + "..."
-        buttons.append([{"text": f"🗑️ Elimina: {short_name}", "callback_data": f"del_w:{w_id}"}])
+        short_name = name if len(name) <= 18 else name[:16] + ".."
+        buttons.append([
+            {"text": f"✏️ Modifica: {short_name}", "callback_data": f"edit_w:{w_id}"},
+            {"text": "🗑️ Elimina", "callback_data": f"del_w:{w_id}"},
+        ])
 
     buttons.append([{"text": "❌ Chiudi lista", "callback_data": "list:close"}])
     return "\n".join(lines), {"inline_keyboard": buttons}
+
 
 
 def safe_edit_text(chat_id: int, message_id: int, text: str, reply_markup: Optional[dict[str, Any]] = None) -> dict[str, Any]:
@@ -345,19 +415,26 @@ def process_analysis_result(chat_id: int, message_id: int, result: AIAnalysisRes
     if has_queue:
         queue_banner = f"📍 *Allenamento {q_idx + 1} di {len(queue)}* (`{queue[q_idx]}`)\n\n"
 
+    coach_detected = detect_coach_seduta_from_name(result.workout.workout_name)
+    coach_seduta = coach_detected[0] if coach_detected else None
+
     full_text = (
         f"{queue_banner}"
         f"{preview_text}\n\n"
         f"💬 {result.assistant_message}\n\n"
         "👉 *Va bene così o vuoi modificare qualcosa?*\n"
-        "• Premi **✅ Carica su Garmin** per inviarlo all'orologio.\n"
-        "• Oppure **scrivimi qui sotto** cosa cambiare (es. _\"cambia il nome\"_, _\"metti 90s di pausa\"_, _\"aggiungi 10 kg\"_)."
+        "• Premi **✅ Carica su Garmin** (o **🔄 Sostituisci vecchio**) per inviarlo all'orologio.\n"
+        "• Usa i **bottoni rapidi qui sotto** (es. cambio settimana `W1–W8`, `+1/-1 Serie`, `Recupero`) oppure **scrivimi qui sotto** qualsiasi modifica a parole tue!"
     )
     safe_edit_text(
         chat_id,
         message_id,
         full_text,
-        reply_markup=build_preview_keyboard(has_queue=has_queue, queue_remaining=queue_remaining),
+        reply_markup=build_preview_keyboard(
+            has_queue=has_queue,
+            queue_remaining=queue_remaining,
+            coach_seduta=coach_seduta,
+        ),
     )
     save_cloud_session(preview_message_id=message_id)
 
@@ -428,6 +505,175 @@ def handle_update(update: dict[str, Any]) -> None:
         if data == "queue:skip":
             safe_edit_text(chat_id, message_id, "⏭️ Allenamento saltato.")
             proceed_next_queued_workout(chat_id, message_id)
+            return
+
+        if data == "list:open":
+            safe_edit_text(chat_id, message_id, "🔄 Lettura degli allenamenti dal tuo account Garmin Connect...")
+            mgr = GarminWorkoutManager()
+            try:
+                workouts = mgr.list_workouts(15)
+                if not workouts:
+                    safe_edit_text(chat_id, message_id, "📭 Non ci sono allenamenti salvati sul tuo Garmin Connect.")
+                    return
+                text_body, keyboard = format_workout_list_message(workouts)
+                safe_edit_text(chat_id, message_id, text_body, reply_markup=keyboard)
+            except Exception as e:
+                safe_edit_text(chat_id, message_id, f"❌ Errore recupero lista Garmin: `{e}`")
+            return
+
+        if data == "coach_prog:main":
+            safe_edit_text(
+                chat_id,
+                message_id,
+                "📅 *Programma Preparatore Atletico (8 Settimane: W1–W8)*\n\n"
+                "Scegli se aggiornare **tutte e 3 le sedute insieme** (Lunedì A, Mercoledì B, Venerdì C) "
+                "oppure selezionare una singola seduta da configurare:",
+                reply_markup=build_coach_program_main_keyboard(),
+            )
+            return
+
+        if data.startswith("coach_menu:"):
+            sed = data.split(":", 1)[1].upper()
+            target_label = (
+                "TUTTE E 3 LE SEDUTE (Lunedì A + Mercoledì B + Venerdì C)"
+                if sed == "ALL"
+                else f"Seduta {sed}"
+            )
+            safe_edit_text(
+                chat_id,
+                message_id,
+                f"📅 *Seleziona la Settimana (W1–W8) per {target_label}:*\n\n"
+                "• **W1, W3, W5, W7**: Settimane di *Carico*\n"
+                "• **W2, W4, W8**: Settimane di *Scarico* (+mobilità dolce e core)\n"
+                "• **W6**: Settimana *Intermedia* (consolidamento)",
+                reply_markup=build_coach_week_keyboard(sed),
+            )
+            return
+
+        if data.startswith("coach_w:"):
+            parts = data.split(":")
+            sed = parts[1].upper()
+            w_num = int(parts[2])
+            w_info = WEEK_CONFIG.get(w_num, WEEK_CONFIG[1])
+
+            if sed == "ALL":
+                safe_edit_text(
+                    chat_id,
+                    message_id,
+                    f"🚀 *Aggiornamento automatico di Lunedì (A), Mercoledì (B) e Venerdì (C) alla {w_info['label']}* in corso su Garmin Connect...",
+                )
+                mgr = GarminWorkoutManager()
+                uploaded_summary: list[str] = []
+                try:
+                    for s_letter in ("A", "B", "C"):
+                        prop = build_coach_workout(s_letter, w_num)
+                        res = mgr.upload_proposal(prop, replace_existing=True)
+                        rep_str = f" _(sostituito vecchio ID)_" if res.get("deletedIds") else ""
+                        uploaded_summary.append(f"✅ *{res.get('workoutName')}* (`{res.get('workoutId')}`){rep_str}")
+                    safe_edit_text(
+                        chat_id,
+                        message_id,
+                        f"🎉 *Tutte e 3 le sedute sono state aggiornate alla Settimana W{w_num} ({w_info['type']})!*\n\n"
+                        + "\n".join(uploaded_summary)
+                        + "\n\n📱 _Sincronizza l'app Garmin Connect per trovarle pronte sull'orologio!_",
+                        reply_markup={"inline_keyboard": [[{"text": "📋 Vai alla Lista Garmin", "callback_data": "list:open"}]]},
+                    )
+                except Exception as e:
+                    logger.exception("Errore aggiornamento multiplo coach_w:ALL")
+                    safe_edit_text(chat_id, message_id, f"❌ Errore durante il caricamento su Garmin: `{e}`")
+                return
+
+            prop = build_coach_workout(sed, w_num)
+            save_cloud_proposal(prop)
+            ai_res = AIAnalysisResult(
+                status="ready_for_preview",
+                detected_workout_titles=[],
+                extracted_ocr_text="",
+                assistant_message=(
+                    f"Ho preparato *{prop.workout_name}* secondo la tabella del preparatore ({w_info['label']}: `{w_info['dose_str']}`). "
+                    "Premi **🔄 Sostituisci vecchio** per aggiornare direttamente la seduta su Garmin Connect!"
+                ),
+                workout=prop,
+            )
+            process_analysis_result(chat_id, message_id, ai_res)
+            return
+
+        if data.startswith("edit_w:"):
+            w_id = data.split(":", 1)[1]
+            safe_edit_text(chat_id, message_id, f"🔄 Carico l'allenamento `{w_id}` da Garmin Connect per modificarlo...")
+            mgr = GarminWorkoutManager()
+            try:
+                detail = mgr.get_workout_detail(w_id)
+                proposal = garmin_json_to_proposal(detail)
+                save_cloud_proposal(proposal)
+                save_cloud_session(preview_message_id=message_id)
+                coach_det = detect_coach_seduta_from_name(proposal.workout_name)
+                coach_sed = coach_det[0] if coach_det else None
+                hint = (
+                    f"È la *Seduta {coach_sed}* del preparatore! Puoi toccare **📅 Cambia Settimana W1–W8** qui sotto per passare subito a un'altra settimana, "
+                    "usare i tasti rapidi (`+1/-1 Serie`, `Recupero`) o scrivermi in chat qualsiasi modifica."
+                    if coach_sed
+                    else "Usa i bottoni rapidi qui sotto (`+1/-1 Serie`, `Recupero 60s/90s`) oppure scrivimi in chat cosa vuoi cambiare (es. _\"metti 3 serie a tutti\"_, _\"aggiungi 20 kg alla leg press\"_)!"
+                )
+                ai_res = AIAnalysisResult(
+                    status="ready_for_preview",
+                    detected_workout_titles=[],
+                    extracted_ocr_text="",
+                    assistant_message=hint,
+                    workout=proposal,
+                )
+                process_analysis_result(chat_id, message_id, ai_res)
+            except Exception as e:
+                logger.exception(f"Errore caricamento workout {w_id} per modifica")
+                safe_edit_text(chat_id, message_id, f"❌ Impossibile caricare l'allenamento `{w_id}`: `{e}`")
+            return
+
+        if data.startswith("qmod:"):
+            mod_cmd = data.split(":", 1)[1]
+            proposal = load_cloud_proposal()
+            if not proposal:
+                safe_edit_text(chat_id, message_id, "⚠️ Nessun allenamento attivo da modificare. Apri `/lista` e tocca *✏️ Modifica*!")
+                return
+
+            mod_desc = ""
+            if mod_cmd == "sets_plus":
+                for it in proposal.items:
+                    if it.item_type == "exercise_sets":
+                        it.sets = max(1, (it.sets or 2) + 1)
+                    elif it.item_type == "circuit":
+                        it.circuit_rounds = max(1, (it.circuit_rounds or 2) + 1)
+                mod_desc = "➕ Aggiunta 1 serie a tutti gli esercizi!"
+            elif mod_cmd == "sets_minus":
+                for it in proposal.items:
+                    if it.item_type == "exercise_sets":
+                        it.sets = max(1, (it.sets or 2) - 1)
+                    elif it.item_type == "circuit":
+                        it.circuit_rounds = max(1, (it.circuit_rounds or 2) - 1)
+                mod_desc = "➖ Ridotta di 1 serie su tutti gli esercizi!"
+            elif mod_cmd == "rest_60":
+                for it in proposal.items:
+                    if it.item_type == "exercise_sets":
+                        it.rest_seconds = 60
+                    elif it.item_type == "circuit":
+                        it.circuit_rest_between_rounds = 60
+                mod_desc = "⏱️ Recupero impostato a 60s per tutti gli esercizi!"
+            elif mod_cmd == "rest_90":
+                for it in proposal.items:
+                    if it.item_type == "exercise_sets":
+                        it.rest_seconds = 90
+                    elif it.item_type == "circuit":
+                        it.circuit_rest_between_rounds = 90
+                mod_desc = "⏱️ Recupero impostato a 90s per tutti gli esercizi!"
+
+            save_cloud_proposal(proposal)
+            ai_res = AIAnalysisResult(
+                status="ready_for_preview",
+                detected_workout_titles=[],
+                extracted_ocr_text="",
+                assistant_message=f"{mod_desc} Premi **🔄 Sostituisci vecchio** per salvarlo su Garmin Connect.",
+                workout=proposal,
+            )
+            process_analysis_result(chat_id, message_id, ai_res)
             return
 
         if data.startswith("album:"):
@@ -688,7 +934,8 @@ def handle_update(update: dict[str, Any]) -> None:
                 "3. Ti mostrerò l'**anteprima completa**.\n"
                 "4. Potrai confermare con **✅ Carica su Garmin** oppure scrivermi in chat qualsiasi modifica.\n\n"
                 "🛠 *Comandi utili:*\n"
-                "• `/lista` o `/list` — Vedi ed elimina gli allenamenti salvati su Garmin\n"
+                "• `/lista` o `/list` — Vedi, **modifica (✏️)** o elimina gli allenamenti salvati su Garmin\n"
+                "• `/programma` o `/settimana` — Cambia settimana (`W1–W8`) alle Sedute A, B, C del preparatore senza inviare foto\n"
                 "• `/annulla` — Azzera l'allenamento o le foto in memoria"
             )
             safe_reply_text(chat_id, welcome)
@@ -704,6 +951,16 @@ def handle_update(update: dict[str, Any]) -> None:
             except Exception:
                 pass
             safe_reply_text(chat_id, "🗑️ Sessione e foto in attesa azzerate. Mandami pure una nuova foto o testo quando vuoi!")
+            return
+
+        if cmd in ("/programma", "/settimana", "/scheda") or cmd.startswith(("/programma@", "/settimana@", "/scheda@")):
+            safe_reply_text(
+                chat_id,
+                "📅 *Programma Preparatore Atletico (8 Settimane: W1–W8)*\n\n"
+                "Scegli se aggiornare **tutte e 3 le sedute insieme** (Lunedì A, Mercoledì B, Venerdì C) "
+                "oppure selezionare una singola seduta da configurare:",
+                reply_markup=build_coach_program_main_keyboard(),
+            )
             return
 
         if cmd in ("/lista", "/list") or cmd.startswith(("/lista@", "/list@")):
@@ -730,6 +987,7 @@ def handle_update(update: dict[str, Any]) -> None:
             text_body, keyboard = format_workout_list_message(workouts)
             safe_edit_text(chat_id, w_msg_id, text_body, reply_markup=keyboard)
             return
+
 
         # Cestino Universale Foto: raccoglie qualsiasi numero di foto (singole, verticali, orizzontali o in più invii)
         # senza avviare Gemini finché l'utente non preme "Allenamento Unico" o "Più Allenamenti Separati".

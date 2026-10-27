@@ -360,6 +360,11 @@ class GarminWorkoutManager:
             if (w.get("workoutName") or "").strip().lower() == target
         ]
 
+    def get_workout_detail(self, workout_id: int | str) -> dict[str, Any]:
+        """Recupera i dettagli completi di un singolo allenamento da Garmin Connect."""
+        client = self.connect()
+        return client.get_workout_by_id(int(workout_id))
+
     def delete_workout(self, workout_id: int | str) -> None:
         client = self.connect()
         client.delete_workout(str(workout_id))
@@ -371,12 +376,24 @@ class GarminWorkoutManager:
     ) -> dict[str, Any]:
         """
         Carica il WorkoutProposal su Garmin Connect.
-        Se `replace_existing=True`, elimina prima eventuali allenamenti con lo stesso nome.
+        Se `replace_existing=True`, elimina prima eventuali allenamenti con lo stesso nome
+        (o della stessa Seduta A/B/C se si sta cambiando settimana W1..W8).
         """
+        import re
         client = self.connect()
         deleted_ids = []
         if replace_existing:
             existing = self.find_workouts_by_name(proposal.workout_name)
+            # Se il nome è del tipo "Lunedì - Seduta A (W2)", cerchiamo anche eventuali vecchie settimane "Lunedì - Seduta A (W1)"
+            base_prefix_match = re.match(r"^(.+?)\s*\(W[1-8]\)\s*$", proposal.workout_name.strip(), re.IGNORECASE)
+            if base_prefix_match:
+                base_prefix = base_prefix_match.group(1).strip().lower()
+                all_w = self.list_workouts(limit=50)
+                for w in all_w:
+                    w_name = (w.get("workoutName") or "").strip().lower()
+                    if w_name.startswith(base_prefix) and w not in existing:
+                        existing.append(w)
+
             for w in existing:
                 w_id = w.get("workoutId")
                 if w_id:
@@ -390,3 +407,4 @@ class GarminWorkoutManager:
             "workoutName": res.get("workoutName", proposal.workout_name),
             "deletedIds": deleted_ids,
         }
+
