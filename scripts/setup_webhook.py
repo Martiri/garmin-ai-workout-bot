@@ -66,6 +66,25 @@ def get_webhook_info() -> None:
         print(json.dumps(res, indent=2))
 
 
+def register_commands() -> None:
+    token = get_bot_token()
+    commands = [
+        {"command": "lista", "description": "📋 Vedi, modifica (✏️) o elimina i tuoi allenamenti su Garmin"},
+        {"command": "settimana", "description": "📅 Cambia settimana (W1-W8) alle 3 sedute del preparatore"},
+        {"command": "annulla", "description": "🗑️ Azzera l'allenamento o le foto in attesa"},
+        {"command": "start", "description": "👋 Guida e stato connessione Garmin Connect"},
+    ]
+    for scope in ({"type": "default"}, {"type": "all_private_chats"}):
+        req = urllib.request.Request(
+            f"https://api.telegram.org/bot{token}/setMyCommands",
+            data=json.dumps({"commands": commands, "scope": scope}).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            print(f"setMyCommands ({scope['type']}): {resp.read().decode('utf-8')}")
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print("Uso:")
@@ -73,6 +92,7 @@ if __name__ == "__main__":
         print("  python3 scripts/setup_webhook.py set <URL_VERCEL>     -> Imposta il Webhook su Telegram")
         print("  python3 scripts/setup_webhook.py delete               -> Elimina il Webhook (torna a polling locale)")
         print("  python3 scripts/setup_webhook.py info                 -> Controlla lo stato del Webhook")
+        print("  python3 scripts/setup_webhook.py commands             -> Registra il menu comandi '/' su Telegram")
         sys.exit(0)
 
     cmd = sys.argv[1].lower()
@@ -84,5 +104,8 @@ if __name__ == "__main__":
         delete_webhook()
     elif cmd == "info":
         get_webhook_info()
+    elif cmd == "commands":
+        register_commands()
     else:
         print(f"Comando non riconosciuto: {cmd}")
+

@@ -350,8 +350,23 @@ class GarminWorkoutManager:
 
     def list_workouts(self, limit: int = 20) -> list[dict[str, Any]]:
         client = self.connect()
-        workouts = client.get_workouts() or []
-        return workouts[:limit]
+        try:
+            workouts = client.get_workouts(
+                limit=max(limit * 2, 50),
+                my_workouts_only=True,
+                include_atp=False,
+            ) or []
+        except TypeError:
+            workouts = client.get_workouts() or []
+
+        # Filtra eventuali allenamenti "fantasma" di vecchi piani Garmin Coach / ATP eliminati dall'app
+        real_workouts = [
+            w for w in workouts
+            if not w.get("atpPlanId")
+            and not w.get("trainingPlanId")
+            and "ATP" not in (w.get("specializedWorkoutCategories") or [])
+        ]
+        return real_workouts[:limit]
 
     def find_workouts_by_name(self, workout_name: str) -> list[dict[str, Any]]:
         """Restituisce gli allenamenti esistenti con lo stesso identico nome (case-insensitive)."""
