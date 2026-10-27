@@ -113,9 +113,46 @@ def cmd_coach(week: int, seduta: str, upload: bool, replace: bool) -> None:
             print(f"✅ Caricato su Garmin Connect: '{res['workoutName']}' (ID: {res['workoutId']})")
 
 
+def cmd_login(email: str | None, password: str | None, upload_w1: bool) -> None:
+    import base64
+    import getpass
+    from garminconnect import Garmin
+
+    if not email:
+        email = input("📧 Email Garmin Connect: ").strip()
+    if not password:
+        password = getpass.getpass("🔑 Password Garmin Connect: ").strip()
+
+    token_dir = Path("~/.garminconnect").expanduser()
+    token_dir.mkdir(parents=True, exist_ok=True)
+    token_dir.chmod(0o700)
+
+    client = Garmin(email=email, password=password, prompt_mfa=lambda: input("🔢 Codice MFA Garmin (se richiesto): ").strip())
+    client.login()
+    client.garth.dump(str(token_dir)) if hasattr(client, "garth") else client.client.dump(str(token_dir))
+    token_file = token_dir / "garmin_tokens.json"
+    if token_file.exists():
+        token_file.chmod(0o600)
+    print(f"✅ Login effettuato come: {client.get_full_name()}! Token salvato in {token_file}")
+
+    if token_file.exists():
+        b64_str = base64.b64encode(token_file.read_bytes()).decode("utf-8")
+        print("\n📋 Valore aggiornato per GARMIN_TOKENS_B64 (Vercel):")
+        print(b64_str)
+
+    if upload_w1:
+        print("\n🚀 Caricamento automatico di Lunedì (Seduta A), Mercoledì (Seduta B) e Venerdì (Seduta C) - W1...")
+        cmd_coach(week=1, seduta="ALL", upload=True, replace=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Garmin AI Workout CLI")
     sub = parser.add_subparsers(dest="command", required=True)
+
+    p_login = sub.add_parser("login", help="Effettua il login a Garmin Connect e rigenera ~/.garminconnect/garmin_tokens.json")
+    p_login.add_argument("--email", type=str, default=None, help="Email Garmin Connect")
+    p_login.add_argument("--password", type=str, default=None, help="Password Garmin Connect")
+    p_login.add_argument("--upload-w1", action="store_true", help="Carica subito le 3 sedute W1 dopo il login")
 
     p_list = sub.add_parser("list", help="Elenca gli allenamenti su Garmin Connect")
     p_list.add_argument("--limit", type=int, default=15)
@@ -140,7 +177,9 @@ def main() -> None:
     p_coach.add_argument("--replace", action="store_true", default=True, help="Sostituisce la versione precedente su Garmin Connect")
 
     args = parser.parse_args()
-    if args.command == "list":
+    if args.command == "login":
+        cmd_login(args.email, args.password, args.upload_w1)
+    elif args.command == "list":
         cmd_list(args.limit)
     elif args.command == "search":
         cmd_search(args.query)
@@ -156,4 +195,5 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
 

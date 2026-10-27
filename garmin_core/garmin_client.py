@@ -327,7 +327,9 @@ class GarminWorkoutManager:
 
     def connect(self) -> Garmin:
         if self._client is None:
-            client = Garmin()
+            email = os.environ.get("GARMIN_EMAIL", "").strip() or None
+            password = os.environ.get("GARMIN_PASSWORD", "").strip() or None
+            client = Garmin(email=email, password=password)
             if self.token_b64:
                 import base64
                 import tempfile
