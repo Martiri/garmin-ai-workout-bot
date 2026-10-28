@@ -128,6 +128,36 @@ def cmd_coach(week: int, seduta: str, upload: bool, replace: bool) -> None:
             print(f"✅ Caricato su Garmin Connect: '{res['workoutName']}' (ID: {res['workoutId']})")
 
 
+def cmd_refresh() -> None:
+    """Verifica e rinnova i token Garmin Connect memorizzati localmente."""
+    import base64
+    from garminconnect import Garmin
+
+    token_dir = Path("~/.garminconnect").expanduser()
+    token_file = token_dir / "garmin_tokens.json"
+    if not token_file.exists():
+        print(f"❌ File token non trovato in {token_file}. Esegui prima 'login'.")
+        sys.exit(1)
+
+    try:
+        client = Garmin()
+        client.login(str(token_dir))
+        c = client.client
+
+        # Verifica e rinnova la sessione OAuth se necessario
+        c._refresh_session()
+        c.dump(str(token_dir))
+        if token_file.exists():
+            token_file.chmod(0o600)
+
+        name = client.get_full_name() or "Utente Garmin"
+        print(f"✅ Token Garmin Connect verificato e rinnovato con successo per: {name}!")
+        print(f"📁 Salvato in {token_file} (permessi 600).")
+    except Exception as e:
+        print(f"❌ Errore durante il rinnovo del token Garmin: {e}")
+        sys.exit(1)
+
+
 def cmd_login(email: str | None, password: str | None, upload_w1: bool) -> None:
     import base64
     import getpass
@@ -169,6 +199,8 @@ def main() -> None:
     p_login.add_argument("--password", type=str, default=None, help="Password Garmin Connect")
     p_login.add_argument("--upload-w1", action="store_true", help="Carica subito le 3 sedute W1 dopo il login")
 
+    p_refresh = sub.add_parser("refresh", help="Rinnova automaticamente i token di accesso Garmin Connect")
+
     p_list = sub.add_parser("list", help="Elenca gli allenamenti su Garmin Connect")
     p_list.add_argument("--limit", type=int, default=15)
 
@@ -194,6 +226,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "login":
         cmd_login(args.email, args.password, args.upload_w1)
+    elif args.command == "refresh":
+        cmd_refresh()
     elif args.command == "list":
         cmd_list(args.limit)
     elif args.command == "search":
