@@ -1,7 +1,7 @@
 {
   "workout_name": "Corsa e traino Volpe (W1)",
   "sport_type": "running",
-  "description": "Team Volpe - Piano 9 Settimane | W1 - Scarico (4×400m Aerobico) (SCARICO). Obiettivo: Base aerobica facile e ripresa del ciclo. Lavoro: 4×400m (1.600 m), Rec: 90'' cammino/jog + Tasto Lap. Durata stimata: 30–40 min.",
+  "description": "Team Volpe - Piano 9 Settimane | W1 - Scarico (4×400m Aerobico) (SCARICO). Obiettivo: Base aerobica facile e ripresa del ciclo. Riscaldamento + Tecnica (Tasto Lap) + Lavoro: 4×400m (1.600 m), Rec: 90'' cammino/jog + Tasto Lap. Durata stimata: 30–40 min.",
   "items": [
     {
       "item_type": "warmup",
@@ -23,7 +23,29 @@
       "hr_zone": 0,
       "pace_min_per_km_fast": "",
       "pace_min_per_km_slow": "",
-      "notes": "RISCALDAMENTO AEROBICO (8–10 min) | Contenuto: Corsa blanda + mobilità dinamica di anche/caviglie + esercizi di corsa facili (andature). Indicazioni: Progressione graduale; arrivare pronti senza fiato corto e non affaticare prima del lavoro principale. Da evitare: Stretching statico prolungato prima della corsa."
+      "notes": "RISCALDAMENTO AEROBICO (8–10 min) | Contenuto: Corsa blanda continua a ritmo facile (RPE 2-3). Indicazioni: Progressione graduale; arrivare caldi senza fiato corto prima della tecnica."
+    },
+    {
+      "item_type": "warmup",
+      "category": "",
+      "exercise_name": "",
+      "exercise_display_it": "",
+      "sets": 0,
+      "reps": 0,
+      "duration_seconds": 0,
+      "distance_meters": 0.0,
+      "use_lap_button": true,
+      "weight_kg": 0.0,
+      "rest_seconds": 0,
+      "rest_use_lap_button": false,
+      "rest_description": "",
+      "circuit_rounds": 0,
+      "circuit_rest_between_rounds": 0,
+      "circuit_stations": [],
+      "hr_zone": 0,
+      "pace_min_per_km_fast": "",
+      "pace_min_per_km_slow": "",
+      "notes": "TECNICA DI CORSA E ATTIVAZIONE | Contenuto: Mobilità dinamica di anche e caviglie + skip, A-skip, calciata e andature di corsa. Avanzamento: Posizionati sulla linea di partenza e premi il tasto LAP quando sei pronto per iniziare le ripetute!"
     },
     {
       "item_type": "repeat_intervals",

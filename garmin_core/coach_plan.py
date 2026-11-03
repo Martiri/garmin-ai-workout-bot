@@ -398,27 +398,31 @@ def build_coach_workout(
                 "Scopo: Aumentare gradualmente temperatura corporea senza compensare con dolore o zoppia."
             ),
         ),
-        # 2. Mobilità Generale (4-5 min, o 6 min in scarico)
+        # 2. Mobilità Generale (avanzamento con tasto LAP)
         _make_empty_item(
             item_type="warmup",
-            duration_seconds=mob_gen_sec,
+            use_lap_button=True,
+            duration_seconds=0,
             category="SHRUG",
             exercise_name="SCAPULAR_RETRACTION",
             notes=(
-                f"MOBILITÀ GENERALE ({mob_gen_sec // 60} min){deload_banner} | "
+                f"MOBILITÀ GENERALE (~{mob_gen_sec // 60} min){deload_banner} | "
+                "Avanzamento: premi il tasto LAP quando hai finito | "
                 "1) Respirazione diaframmatica supina: 4–5 respiri lenti (rilassamento e consapevolezza tronco, nessun trattenimento) | "
                 "2) Mobilità controllata di anche da seduto o in appoggio: 1×6–8 per lato (movimento d'anca a range medio senza compensi lombari) | "
                 "3) Scapole e spalle: retrazione/protrazione leggera 1×8–10 (preparare cintura scapolare; no overhead forzato o circonduzioni ampie dolorose)."
             ),
         ),
-        # 3. Mobilità Specifica (6-8 min, o 10 min in scarico)
+        # 3. Mobilità Specifica (avanzamento con tasto LAP)
         _make_empty_item(
             item_type="warmup",
-            duration_seconds=mob_spec_sec,
+            use_lap_button=True,
+            duration_seconds=0,
             category="WARM_UP",
             exercise_name="STRETCH_LUNGING_HIP_FLEXOR",
             notes=(
-                f"MOBILITÀ SPECIFICA ({mob_spec_sec // 60} min - Caviglia, Anca, Colonna) | "
+                f"MOBILITÀ SPECIFICA (~{mob_spec_sec // 60} min - Caviglia, Anca, Colonna) | "
+                "Avanzamento: premi il tasto LAP quando hai finito | "
                 "1) Caviglia: Pompaggi in flesso-estensione da seduto (2×10–15, mobilità sagittale protetta, no inversione/eversione forzata) "
                 "+ Dorsiflessione al muro knee-to-wall (2×6–8 escursione breve, tallone a terra solo se indolore) | "
                 "2) Anca: Allungamento flessori anca in appoggio stabile (2×15–20s per lato, bacino neutro senza inarcare la schiena) | "
@@ -655,9 +659,10 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
     Costruisce il WorkoutProposal per il piano di 9 settimane 'Corsa e traino Volpe (W1..W9)'
     (Team Volpe — Novembre/Dicembre 2026):
     - Nelle settimane aerobiche (W1, W2, W3, W4, W5, W7, W9): modalità `running` (Corsa GPS)
-      con Riscaldamento aerobico (10 min) + Ripetute (4×400m, 3×600m o 5×400m) + Defaticamento (5 min).
+      con Riscaldamento aerobico (10 min) + Tecnica di corsa e attivazione (Tasto LAP) +
+      Ripetute (4×400m, 3×600m o 5×400m) + Defaticamento (5 min).
     - Nelle settimane di Traino (W6 al 30% PC e W8 al 35% PC): modalità `strength_training` (Opzione 2)
-      con Attivazione specifica (mobilità dinamica + A-skip + 3 accelerazioni progressive 10-15m) +
+      con Attivazione specifica (mobilità dinamica e skip con Tasto LAP + 3 accelerazioni progressive 10-15m) +
       4 serie di `SLED:FORWARD_DRAG` (Traino con slitta in avanti, 15m, carico 22.5 kg / 26.5 kg, rec 3m 30s) +
       Defaticamento (5 min).
     - In tutti i recuperi: dopo il countdown del recupero effettivo, è inserito uno step di attesa
@@ -676,12 +681,22 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
                 duration_seconds=600,
                 notes=(
                     "RISCALDAMENTO AEROBICO (8–10 min) | "
-                    "Contenuto: Corsa blanda + mobilità dinamica di anche/caviglie + esercizi di corsa facili (andature). "
-                    "Indicazioni: Progressione graduale; arrivare pronti senza fiato corto e non affaticare prima del lavoro principale. "
-                    "Da evitare: Stretching statico prolungato prima della corsa."
+                    "Contenuto: Corsa blanda continua a ritmo facile (RPE 2-3). "
+                    "Indicazioni: Progressione graduale; arrivare caldi senza fiato corto prima della tecnica."
                 ),
             ),
-            # 2. Blocco principale di ripetute aerobiche (4x400m, 3x600m o 5x400m)
+            # 2. Tecnica di corsa e attivazione (avanzamento con tasto LAP)
+            _make_empty_item(
+                item_type="warmup",
+                use_lap_button=True,
+                duration_seconds=0,
+                notes=(
+                    "TECNICA DI CORSA E ATTIVAZIONE | "
+                    "Contenuto: Mobilità dinamica di anche e caviglie + skip, A-skip, calciata e andature di corsa. "
+                    "Avanzamento: Posizionati sulla linea di partenza e premi il tasto LAP quando sei pronto per iniziare le ripetute!"
+                ),
+            ),
+            # 3. Blocco principale di ripetute aerobiche (4x400m, 3x600m o 5x400m)
             # Recupero: countdown effettivo + attesa pressione tasto LAP
             _make_empty_item(
                 item_type="repeat_intervals",
@@ -701,7 +716,7 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
                     f"Criteri tecnici: {w_info['criteri']}"
                 ),
             ),
-            # 3. Defaticamento (5 min) dal foglio PROTOCOLLI
+            # 4. Defaticamento (5 min) dal foglio PROTOCOLLI
             _make_empty_item(
                 item_type="cooldown",
                 duration_seconds=300,
@@ -714,7 +729,7 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
         ]
         description = (
             f"Team Volpe - Piano 9 Settimane | {w_info['label']} ({w_info['phase']}). "
-            f"Obiettivo: {w_info['obiettivo']}. Lavoro: {w_info['reps']}×{w_info['distance_m']}m ({w_info['total_vol']}), "
+            f"Obiettivo: {w_info['obiettivo']}. Riscaldamento + Tecnica (Tasto Lap) + Lavoro: {w_info['reps']}×{w_info['distance_m']}m ({w_info['total_vol']}), "
             f"Rec: {w_info['rest_label']} + Tasto Lap. Durata stimata: {w_info['duration_est']}."
         )
         return WorkoutProposal(
@@ -726,17 +741,18 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
 
     # Settimane di Traino con Slitta (W6 = 30% PC -> 22.5 kg, W8 = 35% PC -> 26.5 kg) — Opzione 2 (strength_training con SLED:FORWARD_DRAG)
     items_sled: list[WorkoutItem] = [
-        # 1. Attivazione prima del traino: Mobilità dinamica + Skip/A-skip (8 min)
+        # 1. Attivazione prima del traino: Mobilità dinamica + Skip/A-skip (avanzamento con tasto LAP)
         _make_empty_item(
             item_type="warmup",
-            duration_seconds=480,
+            use_lap_button=True,
+            duration_seconds=0,
             category="WARM_UP",
             exercise_name="WALKING_HIGH_KNEES",
             notes=(
-                "ATTIVAZIONE PRIMA DEL TRAINO - FASE 1 (8 min: Mobilità dinamica + Skip/A-skip) | "
-                "Contenuto: Mobilità dinamica di anche e caviglie + skip / A-skip controllati. "
+                "ATTIVAZIONE PRIMA DEL TRAINO - FASE 1 (Mobilità dinamica + Skip/A-skip) | "
+                "Contenuto: Mobilità dinamica di anche e caviglie + skip / A-skip controllati (~8 min). "
                 "Obiettivo: Postura stabile e preparazione alla spinta orizzontale. "
-                "Da evitare: Stretching statico prolungato o partire subito con il carico pesante."
+                "Avanzamento: premi il tasto LAP quando hai finito e sei pronto per le accelerazioni!"
             ),
         ),
         # 2. Attivazione prima del traino: 3 accelerazioni progressive di 10-15 m (libere senza slitta)

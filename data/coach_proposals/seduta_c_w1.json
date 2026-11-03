@@ -32,9 +32,9 @@
       "exercise_display_it": "",
       "sets": 0,
       "reps": 0,
-      "duration_seconds": 300,
+      "duration_seconds": 0,
       "distance_meters": 0.0,
-      "use_lap_button": false,
+      "use_lap_button": true,
       "weight_kg": 0.0,
       "rest_seconds": 0,
       "rest_use_lap_button": false,
@@ -45,7 +45,7 @@
       "hr_zone": 0,
       "pace_min_per_km_fast": "",
       "pace_min_per_km_slow": "",
-      "notes": "MOBILITÀ GENERALE (5 min) | 1) Respirazione diaframmatica supina: 4–5 respiri lenti (rilassamento e consapevolezza tronco, nessun trattenimento) | 2) Mobilità controllata di anche da seduto o in appoggio: 1×6–8 per lato (movimento d'anca a range medio senza compensi lombari) | 3) Scapole e spalle: retrazione/protrazione leggera 1×8–10 (preparare cintura scapolare; no overhead forzato o circonduzioni ampie dolorose)."
+      "notes": "MOBILITÀ GENERALE (~5 min) | Avanzamento: premi il tasto LAP quando hai finito | 1) Respirazione diaframmatica supina: 4–5 respiri lenti (rilassamento e consapevolezza tronco, nessun trattenimento) | 2) Mobilità controllata di anche da seduto o in appoggio: 1×6–8 per lato (movimento d'anca a range medio senza compensi lombari) | 3) Scapole e spalle: retrazione/protrazione leggera 1×8–10 (preparare cintura scapolare; no overhead forzato o circonduzioni ampie dolorose)."
     },
     {
       "item_type": "warmup",
@@ -54,9 +54,9 @@
       "exercise_display_it": "",
       "sets": 0,
       "reps": 0,
-      "duration_seconds": 420,
+      "duration_seconds": 0,
       "distance_meters": 0.0,
-      "use_lap_button": false,
+      "use_lap_button": true,
       "weight_kg": 0.0,
       "rest_seconds": 0,
       "rest_use_lap_button": false,
@@ -67,7 +67,7 @@
       "hr_zone": 0,
       "pace_min_per_km_fast": "",
       "pace_min_per_km_slow": "",
-      "notes": "MOBILITÀ SPECIFICA (7 min - Caviglia, Anca, Colonna) | 1) Caviglia: Pompaggi in flesso-estensione da seduto (2×10–15, mobilità sagittale protetta, no inversione/eversione forzata) + Dorsiflessione al muro knee-to-wall (2×6–8 escursione breve, tallone a terra solo se indolore) | 2) Anca: Allungamento flessori anca in appoggio stabile (2×15–20s per lato, bacino neutro senza inarcare la schiena) | 3) Colonna: Respirazione e set neutro del bacino supino (2×5 respiri, controllo lombopelvico senza fine corsa)."
+      "notes": "MOBILITÀ SPECIFICA (~7 min - Caviglia, Anca, Colonna) | Avanzamento: premi il tasto LAP quando hai finito | 1) Caviglia: Pompaggi in flesso-estensione da seduto (2×10–15, mobilità sagittale protetta, no inversione/eversione forzata) + Dorsiflessione al muro knee-to-wall (2×6–8 escursione breve, tallone a terra solo se indolore) | 2) Anca: Allungamento flessori anca in appoggio stabile (2×15–20s per lato, bacino neutro senza inarcare la schiena) | 3) Colonna: Respirazione e set neutro del bacino supino (2×5 respiri, controllo lombopelvico senza fine corsa)."
     },
     {
       "item_type": "exercise_sets",
@@ -79,7 +79,7 @@
       "duration_seconds": 0,
       "distance_meters": 0.0,
       "use_lap_button": false,
-      "weight_kg": 0.0,
+      "weight_kg": 10.0,
       "rest_seconds": 75,
       "rest_use_lap_button": false,
       "rest_description": "Recupero tecnico (60–90 s).",
@@ -89,7 +89,7 @@
       "hr_zone": 0,
       "pace_min_per_km_fast": "",
       "pace_min_per_km_slow": "",
-      "notes": "1. Leg extension alla macchina: biarticolare (2×12–15 | RPE 5 (4–5 RIR)) | Scopo: Richiamo arto inferiore | Esecuzione: Tenere bacino aderente allo schienale; controllo dell'intera escursione."
+      "notes": "1. Leg extension alla macchina: biarticolare (2×12–15 | RPE 5 (4–5 RIR)) | Carico: 10 kg | Scopo: Richiamo arto inferiore | Esecuzione: Tenere bacino aderente allo schienale; controllo dell'intera escursione."
     },
     {
       "item_type": "exercise_sets",
@@ -101,7 +101,7 @@
       "duration_seconds": 0,
       "distance_meters": 0.0,
       "use_lap_button": false,
-      "weight_kg": 0.0,
+      "weight_kg": 35.0,
       "rest_seconds": 90,
       "rest_use_lap_button": false,
       "rest_description": "Recupero tecnico (75–90 s).",
@@ -111,7 +111,7 @@
       "hr_zone": 0,
       "pace_min_per_km_fast": "",
       "pace_min_per_km_slow": "",
-      "notes": "2. Leg curl seduto – condizionato (2×12–15 | RPE 5 (4–5 RIR)) | Scopo: Richiamo flessori del ginocchio | Esecuzione: Solo con valutazione/clearance e senza dolore prossimale. Se compare fastidio: interrompere; non sostituire autonomamente con sprint o stretching aggressivo."
+      "notes": "2. Leg curl seduto – condizionato (2×12–15 | RPE 5 (4–5 RIR)) | Carico: 35 kg | Scopo: Richiamo flessori del ginocchio | Esecuzione: Solo con valutazione/clearance e senza dolore prossimale. Se compare fastidio: interrompere; non sostituire autonomamente con sprint o stretching aggressivo."
     },
     {
       "item_type": "exercise_sets",
@@ -123,7 +123,7 @@
       "duration_seconds": 0,
       "distance_meters": 0.0,
       "use_lap_button": false,
-      "weight_kg": 0.0,
+      "weight_kg": 10.0,
       "rest_seconds": 75,
       "rest_use_lap_button": false,
       "rest_description": "Recupero tecnico (60–90 s).",
@@ -133,7 +133,7 @@
       "hr_zone": 0,
       "pace_min_per_km_fast": "",
       "pace_min_per_km_slow": "",
-      "notes": "3. Rematore con petto supportato: T bar row machine presa larga (2×12–15 | RPE 5 (4–5 RIR)) | Scopo: Trazione orizzontale | Esecuzione: Mantenere il petto sul supporto; presa neutra e ROM confortevole. Stop con dolore, sensazione di scivolamento o instabilità; no trazioni appese, dips o overhead forzato."
+      "notes": "3. Rematore con petto supportato: T bar row machine presa larga (2×12–15 | RPE 5 (4–5 RIR)) | Carico: 10 kg | Scopo: Trazione orizzontale | Esecuzione: Mantenere il petto sul supporto; presa neutra e ROM confortevole. Stop con dolore, sensazione di scivolamento o instabilità; no trazioni appese, dips o overhead forzato."
     },
     {
       "item_type": "exercise_sets",
@@ -145,7 +145,7 @@
       "duration_seconds": 0,
       "distance_meters": 0.0,
       "use_lap_button": false,
-      "weight_kg": 0.0,
+      "weight_kg": 10.0,
       "rest_seconds": 75,
       "rest_use_lap_button": false,
       "rest_description": "Recupero tecnico (60–90 s).",
@@ -155,7 +155,7 @@
       "hr_zone": 0,
       "pace_min_per_km_fast": "",
       "pace_min_per_km_slow": "",
-      "notes": "4. Chest press presa neutra 45° (2×12–15 | RPE 5 (4–5 RIR)) | Scopo: Spinta orizzontale | Esecuzione: Presa neutra e ROM confortevole. Stop con dolore, sensazione di scivolamento o instabilità; no trazioni appese, dips o overhead forzato."
+      "notes": "4. Chest press presa neutra 45° (2×12–15 | RPE 5 (4–5 RIR)) | Carico: 10 kg | Scopo: Spinta orizzontale | Esecuzione: Presa neutra e ROM confortevole. Stop con dolore, sensazione di scivolamento o instabilità; no trazioni appese, dips o overhead forzato."
     },
     {
       "item_type": "exercise_sets",
@@ -167,7 +167,7 @@
       "duration_seconds": 0,
       "distance_meters": 0.0,
       "use_lap_button": false,
-      "weight_kg": 0.0,
+      "weight_kg": 30.0,
       "rest_seconds": 60,
       "rest_use_lap_button": false,
       "rest_description": "Recupero tecnico (60 s).",
@@ -177,7 +177,7 @@
       "hr_zone": 0,
       "pace_min_per_km_fast": "",
       "pace_min_per_km_slow": "",
-      "notes": "5. Abduzione anca alla macchina (2×12–15 | RPE 5 (4–5 RIR)) | Scopo: Stabilità/controllo anca | Esecuzione: Controllare la fase di ritorno; evitare compensi del tronco."
+      "notes": "5. Abduzione anca alla macchina (2×12–15 | RPE 5 (4–5 RIR)) | Carico: 30 kg | Scopo: Stabilità/controllo anca | Esecuzione: Controllare la fase di ritorno; evitare compensi del tronco."
     },
     {
       "item_type": "exercise_sets",

@@ -459,6 +459,10 @@ Il tuo compito è trasformare foto di schede d'allenamento o testi scritti da Fr
    - L'array `items` di `workout` DEVE contenere TUTTI gli esercizi e blocchi della scheda, dal primo all'ultimo, nell'ordine in cui compaiono nelle foto o nel testo, evitando duplicati se due screenshot si sovrappongono.
    - NON fermarti mai a un solo esercizio o a un esempio parziale!
    - Per ogni esercizio compila fedelmente: `sets`, `reps` o `duration_seconds`, `weight_kg` (se presente), `rest_seconds` e una ricca nota descrittiva in `notes`.
+
+7. **RISCALDAMENTO E MOBILITÀ (REGOLA TASTO LAP)**:
+   - **Palestra (Cyclette vs Mobilità)**: Se nel riscaldamento è presente una fase cardio su Cyclette, Tapis roulant o Ergometro aerobico, mantieni la durata a tempo (es. 5 min / 300s). Per TUTTI gli altri blocchi di riscaldamento a corpo libero, stretching o mobilità articolare (es. 'Mobilità Generale', 'Mobilità Specifica', 'Mobilità dinamica'), imposta SEMPRE `use_lap_button = True` e `duration_seconds = 0`, indicando nelle note di premere il tasto LAP quando hai finito per avanzare.
+   - **Corsa all'aperto / Ripetute**: Subito dopo il riscaldamento aerobico continuo di corsa blanda (es. 8-10 min a tempo), inserisci SEMPRE uno step di transizione per 'Tecnica di corsa e attivazione' (andature, skip, mobilità dinamica per anche e caviglie) impostato con `use_lap_button = True` e `duration_seconds = 0`, così l'utente può prepararsi e premere il tasto LAP solo quando è pronto sulla linea di partenza per la prima ripetuta.
 """
 
 

@@ -10,9 +10,9 @@
       "exercise_display_it": "",
       "sets": 0,
       "reps": 0,
-      "duration_seconds": 480,
+      "duration_seconds": 0,
       "distance_meters": 0.0,
-      "use_lap_button": false,
+      "use_lap_button": true,
       "weight_kg": 0.0,
       "rest_seconds": 0,
       "rest_use_lap_button": false,
@@ -23,7 +23,7 @@
       "hr_zone": 0,
       "pace_min_per_km_fast": "",
       "pace_min_per_km_slow": "",
-      "notes": "ATTIVAZIONE PRIMA DEL TRAINO - FASE 1 (8 min: Mobilità dinamica + Skip/A-skip) | Contenuto: Mobilità dinamica di anche e caviglie + skip / A-skip controllati. Obiettivo: Postura stabile e preparazione alla spinta orizzontale. Da evitare: Stretching statico prolungato o partire subito con il carico pesante."
+      "notes": "ATTIVAZIONE PRIMA DEL TRAINO - FASE 1 (Mobilità dinamica + Skip/A-skip) | Contenuto: Mobilità dinamica di anche e caviglie + skip / A-skip controllati (~8 min). Obiettivo: Postura stabile e preparazione alla spinta orizzontale. Avanzamento: premi il tasto LAP quando hai finito e sei pronto per le accelerazioni!"
     },
     {
       "item_type": "exercise_sets",
