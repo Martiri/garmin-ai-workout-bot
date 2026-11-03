@@ -343,7 +343,11 @@ def _make_empty_item(**kwargs: Any) -> WorkoutItem:
     return WorkoutItem(**defaults)
 
 
-def build_coach_workout(seduta: str, week: int = 1) -> WorkoutProposal:
+def build_coach_workout(
+    seduta: str,
+    week: int = 1,
+    weights_map: Optional[dict[str, float]] = None,
+) -> WorkoutProposal:
     """
     Costruisce il WorkoutProposal completo per la Seduta A (Lunedì), B (Mercoledì) o C (Venerdì)
     nella settimana specificata (W1..W8), includendo:
@@ -351,6 +355,7 @@ def build_coach_workout(seduta: str, week: int = 1) -> WorkoutProposal:
     2. Mobilità Generale (dal foglio Mobilita e Core)
     3. Mobilità Specifica caviglia, anca, colonna (dal foglio Mobilita e Core)
     4. Esercizi di Forza (con Nome + Scopo + Dose della settimana + Esecuzione nelle note e Recupero)
+       con applicazione dei carichi (weight_kg) salvati dagli allenamenti svolti.
     5. Core / Defaticamento finale (Brace supino + Heel Slide dal foglio Mobilita e Core)
     """
     s_key = seduta.strip().upper()
@@ -361,6 +366,18 @@ def build_coach_workout(seduta: str, week: int = 1) -> WorkoutProposal:
     s_info = SEDUTA_META[s_key]
     w_info = WEEK_CONFIG[w_num]
     is_deload = bool(w_info["is_deload"])
+
+    # Se non viene fornito weights_map, caricalo dal database locale dei pesi salvati
+    if weights_map is None:
+        try:
+            from garmin_core.weight_tracker import load_saved_weights
+            saved_db = load_saved_weights()
+            weights_map = dict(saved_db.get("by_exercise", {}))
+            seduta_weights = saved_db.get("by_seduta", {}).get(s_key, {}).get("weights", {})
+            if seduta_weights:
+                weights_map.update(seduta_weights)
+        except Exception:
+            weights_map = {}
 
     # Nelle settimane di scarico (W2, W4, W8) il foglio "Mobilita e Core" prescrive:
     # "aggiungere 3-5 minuti di mobilità dolce e 2-3 minuti di core tecnico; ridurre le serie di forza."
@@ -412,8 +429,11 @@ def build_coach_workout(seduta: str, week: int = 1) -> WorkoutProposal:
 
     # 4. Esercizi principali del blocco Forza
     for ex in s_info["exercises"]:
+        ex_key = f"{ex['category']}:{ex['exercise_name']}"
+        w_val = float(weights_map.get(ex_key, 0.0)) if weights_map else 0.0
+        w_note = f" | Carico: {w_val:g} kg" if w_val > 0 else ""
         note_str = (
-            f"{ex['num']}. {ex['name']} ({w_info['dose_str']}) | "
+            f"{ex['num']}. {ex['name']} ({w_info['dose_str']}){w_note} | "
             f"Scopo: {ex['scopo']} | "
             f"Esecuzione: {ex['exec']}"
         )
@@ -426,14 +446,18 @@ def build_coach_workout(seduta: str, week: int = 1) -> WorkoutProposal:
                 rest_description=f"Recupero tecnico ({ex['rest_label']}).",
                 category=ex["category"],
                 exercise_name=ex["exercise_name"],
+                weight_kg=w_val,
                 notes=note_str,
             )
         )
 
     # 5. Blocco Core / Defaticamento (6-8 min)
     core_ex = s_info["core"]
+    core_key = f"{core_ex['category']}:{core_ex['exercise_name']}"
+    core_w = float(weights_map.get(core_key, 0.0)) if weights_map else 0.0
+    core_w_note = f" | Carico: {core_w:g} kg" if core_w > 0 else ""
     core_note = (
-        f"6. CORE / DEFATICAMENTO: {core_ex['name']} ({w_info['core_dose_str']}) | "
+        f"6. CORE / DEFATICAMENTO: {core_ex['name']} ({w_info['core_dose_str']}){core_w_note} | "
         f"Scopo: {core_ex['scopo']} | "
         f"Esecuzione: {core_ex['exec']}"
     )
@@ -446,6 +470,7 @@ def build_coach_workout(seduta: str, week: int = 1) -> WorkoutProposal:
             rest_description=f"Recupero core ({core_ex['rest_label']}).",
             category=core_ex["category"],
             exercise_name=core_ex["exercise_name"],
+            weight_kg=core_w,
             notes=core_note,
         )
     )

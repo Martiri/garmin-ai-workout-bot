@@ -129,7 +129,7 @@ def cmd_coach(week: int, seduta: str, upload: bool, replace: bool) -> None:
 
 
 def cmd_refresh() -> None:
-    """Verifica e rinnova i token Garmin Connect memorizzati localmente."""
+    """Verifica e rinnova i token Garmin Connect memorizzati localmente e controlla nuovi allenamenti."""
     import base64
     from garminconnect import Garmin
 
@@ -153,9 +153,56 @@ def cmd_refresh() -> None:
         name = client.get_full_name() or "Utente Garmin"
         print(f"✅ Token Garmin Connect verificato e rinnovato con successo per: {name}!")
         print(f"📁 Salvato in {token_file} (permessi 600).")
+
+        # Controllo automatico e notifica di nuovi allenamenti con carichi
+        try:
+            from garmin_core.weight_tracker import scan_and_sync_recent_activities
+            mgr = GarminWorkoutManager()
+            synced = scan_and_sync_recent_activities(mgr, max_activities=10, notify_telegram=True)
+            if synced:
+                print(f"🏋️ Rilevate {len(synced)} nuove attività con pesi; inviata notifica Telegram di consenso.")
+            else:
+                print("ℹ️ Nessun nuovo carico da sincronizzare.")
+        except Exception as e_w:
+            print(f"⚠️ Controllo pesi completato con avviso: {e_w}")
     except Exception as e:
         print(f"❌ Errore durante il rinnovo del token Garmin: {e}")
         sys.exit(1)
+
+
+def cmd_sync_weights(
+    activity_id: int | None = None,
+    seduta: str | None = None,
+    week: int | None = None,
+    apply_direct: bool = False,
+) -> None:
+    """Ispeziona le attività Garmin e sincronizza o applica i carichi registrati."""
+    from garmin_core.weight_tracker import (
+        apply_weights_to_garmin,
+        scan_and_sync_recent_activities,
+    )
+
+    mgr = GarminWorkoutManager()
+    print("🔍 Scansione attività recenti su Garmin Connect...")
+    results = scan_and_sync_recent_activities(
+        mgr,
+        max_activities=15,
+        force_activity_id=activity_id,
+        notify_telegram=True,
+    )
+    if not results:
+        print("ℹ️ Nessuna nuova attività di forza rilevata o nessun nuovo carico.")
+    else:
+        for r in results:
+            print(f"✅ Rilevata attività: {r['activity_name']} (ID: {r['activity_id']})")
+            print(f"   Seduta: {r['seduta']} (W{r['week']})")
+            for k, w in r["weights"].items():
+                print(f"   • {k}: {w:g} kg")
+
+    if apply_direct and seduta:
+        s_up = seduta.upper()
+        res = apply_weights_to_garmin(mgr, seduta=s_up, week=week)
+        print(f"🚀 Applicati carichi a Garmin Connect: '{res['workout_name']}' (ID: {res['workout_id']})")
 
 
 def cmd_login(email: str | None, password: str | None, upload_w1: bool) -> None:
@@ -223,6 +270,12 @@ def main() -> None:
     p_coach.add_argument("--upload", action="store_true", help="Carica direttamente su Garmin Connect")
     p_coach.add_argument("--replace", action="store_true", default=True, help="Sostituisce la versione precedente su Garmin Connect")
 
+    p_sync_w = sub.add_parser("sync-weights", help="Sincronizza i carichi registrati sull'orologio dalle attività svolte")
+    p_sync_w.add_argument("--activity-id", type=int, default=None, help="ID specifico dell'attività da cui estrarre i pesi")
+    p_sync_w.add_argument("--seduta", type=str, default=None, choices=["A", "B", "C", "a", "b", "c"], help="Seduta a cui applicare i pesi su Garmin")
+    p_sync_w.add_argument("--week", type=int, default=None, help="Settimana target (default: settimana corrente)")
+    p_sync_w.add_argument("--apply", action="store_true", help="Carica direttamente l'allenamento aggiornato su Garmin Connect")
+
     args = parser.parse_args()
     if args.command == "login":
         cmd_login(args.email, args.password, args.upload_w1)
@@ -240,6 +293,8 @@ def main() -> None:
         cmd_delete(args.workout_id)
     elif args.command == "coach":
         cmd_coach(args.week, args.seduta, args.upload, args.replace)
+    elif args.command == "sync-weights":
+        cmd_sync_weights(args.activity_id, args.seduta, args.week, args.apply)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,45 @@
+{
+  "last_synced_at": "2026-11-03T22:23:35.976576",
+  "processed_activity_ids": [
+    24943296880
+  ],
+  "by_exercise": {
+    "INDOOR_BIKE:STATIONARY_BIKE": 0.0,
+    "SHRUG:SCAPULAR_RETRACTION": 0.0,
+    "WARM_UP:STRETCH_LUNGING_HIP_FLEXOR": 0.0,
+    "CRUNCH:LEG_EXTENSIONS": 10.0,
+    "ROW:T_BAR_ROW": 10.0,
+    "BENCH_PRESS:NEUTRAL_GRIP_DUMBBELL_INCLINE_BENCH_PRESS": 10.0,
+    "HIP_STABILITY:STANDING_HIP_ABDUCTION": 30.0,
+    "LEG_CURL:LEG_CURL": 35.0,
+    "HIP_STABILITY:DEAD_BUG": 0.0
+  },
+  "by_seduta": {
+    "A": {
+      "activity_id": 24943296880,
+      "activity_name": "Lunedì - Seduta A (W1)",
+      "date": "2026-11-02",
+      "weights": {
+        "INDOOR_BIKE:STATIONARY_BIKE": 0.0,
+        "SHRUG:SCAPULAR_RETRACTION": 0.0,
+        "WARM_UP:STRETCH_LUNGING_HIP_FLEXOR": 0.0,
+        "CRUNCH:LEG_EXTENSIONS": 10.0,
+        "ROW:T_BAR_ROW": 10.0,
+        "BENCH_PRESS:NEUTRAL_GRIP_DUMBBELL_INCLINE_BENCH_PRESS": 10.0,
+        "HIP_STABILITY:STANDING_HIP_ABDUCTION": 30.0,
+        "LEG_CURL:LEG_CURL": 35.0,
+        "HIP_STABILITY:DEAD_BUG": 0.0
+      }
+    },
+    "B": {
+      "activity_id": null,
+      "date": null,
+      "weights": {}
+    },
+    "C": {
+      "activity_id": null,
+      "date": null,
+      "weights": {}
+    }
+  }
+}

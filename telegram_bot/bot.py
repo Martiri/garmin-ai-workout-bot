@@ -46,6 +46,11 @@ from garmin_core.coach_plan import (
     garmin_json_to_proposal,
 )
 from garmin_core.garmin_client import GarminWorkoutManager
+from garmin_core.weight_tracker import (
+    apply_weights_to_garmin,
+    format_weights_bot_message,
+    scan_and_sync_recent_activities,
+)
 from garmin_core.workout_schema import (
     AIAnalysisResult,
     WorkoutProposal,
@@ -255,9 +260,29 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "🛠 *Comandi utili:*\n"
         "• `/lista` — Vedi, **modifica (✏️)** o elimina gli allenamenti salvati sul tuo Garmin\n"
         "• `/programma` o `/settimana` — Cambia settimana (`W1–W8`) alle Sedute A, B, C del preparatore senza inviare foto\n"
+        "• `/pesi` — Visualizza e sincronizza i carichi registrati dagli allenamenti svolti sull'orologio\n"
         "• `/annulla` — Azzera l'allenamento in corso di creazione"
     )
     await update.message.reply_text(text, parse_mode=ParseMode.MARKDOWN)
+
+
+def dict_to_ptb_markup(markup_dict: dict[str, Any]) -> InlineKeyboardMarkup:
+    """Converte una struttura inline_keyboard dict in InlineKeyboardMarkup di python-telegram-bot."""
+    rows: list[list[InlineKeyboardButton]] = []
+    for r in markup_dict.get("inline_keyboard", []):
+        rows.append([InlineKeyboardButton(b["text"], callback_data=b["callback_data"]) for b in r])
+    return InlineKeyboardMarkup(rows)
+
+
+async def cmd_pesi(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not await check_auth(update):
+        return
+    text_body, markup_dict = format_weights_bot_message()
+    await update.message.reply_text(
+        text_body,
+        parse_mode=ParseMode.MARKDOWN,
+        reply_markup=dict_to_ptb_markup(markup_dict),
+    )
 
 
 async def cmd_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -307,7 +332,10 @@ def format_workout_list_message_ptb(
             InlineKeyboardButton("🗑️ Elimina", callback_data=f"del_w:{w_id}"),
         ])
 
-    buttons.append([InlineKeyboardButton("❌ Chiudi lista", callback_data="list:close")])
+    buttons.append([
+        InlineKeyboardButton("⚖️ Gestione Pesi & Carichi", callback_data="weights:open"),
+        InlineKeyboardButton("❌ Chiudi lista", callback_data="list:close"),
+    ])
     return "\n".join(lines), InlineKeyboardMarkup(buttons)
 
 
@@ -686,6 +714,62 @@ async def handle_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             await safe_edit_text(query.message, text_body, reply_markup=keyboard)
         except Exception as e:
             await safe_edit_text(query.message, f"❌ Errore recupero lista Garmin: `{e}`")
+        return
+
+    if data == "weights:open":
+        text_body, markup_dict = format_weights_bot_message()
+        await safe_edit_text(query.message, text_body, reply_markup=dict_to_ptb_markup(markup_dict))
+        return
+
+    if data == "sync_w:now":
+        await safe_edit_text(query.message, "🔄 Scansione attività recenti su Garmin Connect ed estrazione carichi...")
+        mgr = GarminWorkoutManager()
+        try:
+            results = await asyncio.to_thread(scan_and_sync_recent_activities, mgr, 15, None, False)
+            text_body, markup_dict = format_weights_bot_message()
+            note = (
+                f"✅ *Sincronizzazione completata!* (Trovate {len(results)} sedute)\n\n"
+                if results
+                else "ℹ️ *Nessun nuovo carico rispetto all'ultima sincronizzazione.*\n\n"
+            )
+            await safe_edit_text(query.message, note + text_body, reply_markup=dict_to_ptb_markup(markup_dict))
+        except Exception as e:
+            logger.exception("Errore sync_w:now in bot.py")
+            await safe_edit_text(query.message, f"❌ Errore durante la sincronizzazione pesi: `{e}`")
+        return
+
+    if data.startswith("apply_w:"):
+        parts = data.split(":")
+        sed = parts[1].upper()
+        w_arg = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+        await safe_edit_text(query.message, f"⏳ Applico i pesi registrati alla *Seduta {sed}* su Garmin Connect...")
+        mgr = GarminWorkoutManager()
+        try:
+            res = await asyncio.to_thread(apply_weights_to_garmin, mgr, sed, (w_arg if w_arg > 0 else None))
+            w_name = res.get("workout_name", f"Seduta {sed}")
+            keyboard = InlineKeyboardMarkup([
+                [InlineKeyboardButton("⚖️ Gestione Pesi & Carichi", callback_data="weights:open")],
+                [InlineKeyboardButton("📋 Torna alla Lista", callback_data="list:open")],
+                [InlineKeyboardButton("❌ Chiudi", callback_data="list:close")],
+            ])
+            await safe_edit_text(
+                query.message,
+                f"🎉 *Carichi applicati con successo!*\n\n"
+                f"🏋️ *{w_name}* è stato aggiornato su Garmin Connect con i tuoi carichi registrati sull'orologio.\n\n"
+                f"⌚ _Sincronizza l'orologio tramite l'app Garmin Connect per trovare i pesi pronti alla prossima esecuzione!_",
+                reply_markup=keyboard,
+            )
+        except Exception as e:
+            logger.exception("Errore apply_w in bot.py")
+            await safe_edit_text(query.message, f"❌ Errore durante l'aggiornamento dell'allenamento su Garmin:\n`{e}`")
+        return
+
+    if data.startswith("ignore_w:"):
+        await safe_edit_text(
+            query.message,
+            "👌 *Notifica ignorata.*\n\n"
+            "I carichi restano salvati nel database. Puoi visualizzarli o applicarli in qualsiasi momento digitando /pesi.",
+        )
         return
 
     if data == "coach_prog:main":
@@ -1130,6 +1214,7 @@ def main() -> None:
     app.add_handler(CommandHandler("annulla", cmd_cancel))
     app.add_handler(CommandHandler(["programma", "settimana", "scheda"], cmd_programma))
     app.add_handler(CommandHandler(["lista", "list"], cmd_lista))
+    app.add_handler(CommandHandler(["pesi", "carichi", "peso"], cmd_pesi))
     app.add_handler(CallbackQueryHandler(handle_callback))
     app.add_handler(MessageHandler(filters.PHOTO | (filters.TEXT & ~filters.COMMAND), handle_photo_or_text))
     app.add_error_handler(error_handler)

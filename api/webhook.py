@@ -34,6 +34,11 @@ from garmin_core.coach_plan import (
     garmin_json_to_proposal,
 )
 from garmin_core.garmin_client import GarminWorkoutManager
+from garmin_core.weight_tracker import (
+    apply_weights_to_garmin,
+    format_weights_bot_message,
+    scan_and_sync_recent_activities,
+)
 from garmin_core.workout_schema import (
     AIAnalysisResult,
     WorkoutProposal,
@@ -291,7 +296,10 @@ def format_workout_list_message(
             {"text": "🗑️ Elimina", "callback_data": f"del_w:{w_id}"},
         ])
 
-    buttons.append([{"text": "❌ Chiudi lista", "callback_data": "list:close"}])
+    buttons.append([
+        {"text": "⚖️ Gestione Pesi & Carichi", "callback_data": "weights:open"},
+        {"text": "❌ Chiudi lista", "callback_data": "list:close"},
+    ])
     return "\n".join(lines), {"inline_keyboard": buttons}
 
 
@@ -571,6 +579,65 @@ def handle_update(update: dict[str, Any]) -> None:
                 safe_edit_text(chat_id, message_id, text_body, reply_markup=keyboard)
             except Exception as e:
                 safe_edit_text(chat_id, message_id, f"❌ Errore recupero lista Garmin: `{e}`")
+            return
+
+        if data == "weights:open":
+            text_body, keyboard = format_weights_bot_message()
+            safe_edit_text(chat_id, message_id, text_body, reply_markup=keyboard)
+            return
+
+        if data == "sync_w:now":
+            safe_edit_text(chat_id, message_id, "🔄 Scansione attività recenti su Garmin Connect ed estrazione carichi...")
+            mgr = GarminWorkoutManager()
+            try:
+                results = scan_and_sync_recent_activities(mgr, max_activities=15, notify_telegram=False)
+                text_body, keyboard = format_weights_bot_message()
+                note = (
+                    f"✅ *Sincronizzazione completata!* (Trovate {len(results)} sedute)\n\n"
+                    if results
+                    else "ℹ️ *Nessun nuovo carico rispetto all'ultima sincronizzazione.*\n\n"
+                )
+                safe_edit_text(chat_id, message_id, note + text_body, reply_markup=keyboard)
+            except Exception as e:
+                logger.exception("Errore sync_w:now")
+                safe_edit_text(chat_id, message_id, f"❌ Errore durante la sincronizzazione pesi: `{e}`")
+            return
+
+        if data.startswith("apply_w:"):
+            parts = data.split(":")
+            sed = parts[1].upper()
+            w_arg = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
+            safe_edit_text(chat_id, message_id, f"⏳ Applico i pesi registrati alla *Seduta {sed}* su Garmin Connect...")
+            mgr = GarminWorkoutManager()
+            try:
+                res = apply_weights_to_garmin(mgr, seduta=sed, week=(w_arg if w_arg > 0 else None))
+                w_name = res.get("workout_name", f"Seduta {sed}")
+                safe_edit_text(
+                    chat_id,
+                    message_id,
+                    f"🎉 *Carichi applicati con successo!*\n\n"
+                    f"🏋️ *{w_name}* è stato aggiornato su Garmin Connect con i tuoi carichi registrati sull'orologio.\n\n"
+                    f"⌚ _Sincronizza l'orologio tramite l'app Garmin Connect per trovare i pesi pronti alla prossima esecuzione!_",
+                    reply_markup={
+                        "inline_keyboard": [
+                            [{"text": "⚖️ Gestione Pesi & Carichi", "callback_data": "weights:open"}],
+                            [{"text": "📋 Torna alla Lista", "callback_data": "list:open"}],
+                            [{"text": "❌ Chiudi", "callback_data": "list:close"}],
+                        ]
+                    },
+                )
+            except Exception as e:
+                logger.exception("Errore applicazione pesi a Garmin")
+                safe_edit_text(chat_id, message_id, f"❌ Errore durante l'aggiornamento dell'allenamento su Garmin:\n`{e}`")
+            return
+
+        if data.startswith("ignore_w:"):
+            safe_edit_text(
+                chat_id,
+                message_id,
+                "👌 *Notifica ignorata.*\n\n"
+                "I carichi restano salvati nel database. Puoi visualizzarli o applicarli in qualsiasi momento digitando /pesi.",
+            )
             return
 
         if data == "coach_prog:main":
@@ -1030,9 +1097,15 @@ def handle_update(update: dict[str, Any]) -> None:
                 "🛠 *Comandi (digita `/` per il menu rapido):*\n"
                 "• `/lista` — Vedi i tuoi allenamenti salvati su Garmin, **modificali (✏️)** (o cambia settimana `W1–W8` a una seduta) o eliminali (`🗑️`)\n"
                 "• `/settimana` — Passa tutte e 3 le sedute (Lunedì A, Mercoledì B, Venerdì C) a un'altra settimana (`W1–W8`) con un clic\n"
+                "• `/pesi` — Visualizza e sincronizza i carichi registrati dagli allenamenti svolti sull'orologio\n"
                 "• `/annulla` — Azzera l'allenamento o le foto in attesa"
             )
             safe_reply_text(chat_id, welcome)
+            return
+
+        if cmd in ("/pesi", "/carichi", "/peso") or cmd.startswith(("/pesi@", "/carichi@", "/peso@")):
+            text_body, keyboard = format_weights_bot_message()
+            safe_reply_text(chat_id, text_body, reply_markup=keyboard)
             return
 
         if cmd == "/annulla" or cmd.startswith("/annulla@"):

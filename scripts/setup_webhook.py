@@ -71,6 +71,7 @@ def register_commands() -> None:
     commands = [
         {"command": "lista", "description": "📋 Vedi, modifica (✏️) o elimina i tuoi allenamenti su Garmin"},
         {"command": "settimana", "description": "📅 Cambia settimana (W1-W8) alle 3 sedute del preparatore"},
+        {"command": "pesi", "description": "⚖️ Vedi e sincronizza i carichi registrati sull'orologio"},
         {"command": "annulla", "description": "🗑️ Azzera l'allenamento o le foto in attesa"},
         {"command": "start", "description": "👋 Guida e stato connessione Garmin Connect"},
     ]
