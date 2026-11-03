@@ -129,12 +129,28 @@ def cmd_coach(week: int, seduta: str, upload: bool, replace: bool) -> None:
 
 
 def cmd_refresh() -> None:
-    """Verifica e rinnova i token Garmin Connect memorizzati localmente e controlla nuovi allenamenti."""
+    """Verifica e rinnova i token Garmin Connect memorizzati localmente e su Gist."""
     import base64
     from garminconnect import Garmin
+    from garmin_core.token_storage import (
+        DEFAULT_LOCAL_PATH,
+        fetch_from_gist,
+        get_gist_config,
+        save_to_gist,
+    )
 
-    token_dir = Path("~/.garminconnect").expanduser()
-    token_file = token_dir / "garmin_tokens.json"
+    gist_id, gh_token = get_gist_config()
+    token_dir = DEFAULT_LOCAL_PATH.parent
+    token_file = DEFAULT_LOCAL_PATH
+    token_dir.mkdir(parents=True, exist_ok=True)
+
+    # Se c'è un Gist configurato, sincronizza con l'ultima versione cloud
+    if gist_id and gh_token:
+        cloud_tok = fetch_from_gist(gist_id, gh_token)
+        if cloud_tok:
+            token_file.write_text(cloud_tok, encoding="utf-8")
+            token_file.chmod(0o600)
+
     if not token_file.exists():
         print(f"❌ File token non trovato in {token_file}. Esegui prima 'login'.")
         sys.exit(1)
@@ -149,6 +165,9 @@ def cmd_refresh() -> None:
         c.dump(str(token_dir))
         if token_file.exists():
             token_file.chmod(0o600)
+            if gist_id and gh_token:
+                save_to_gist(gist_id, gh_token, token_file.read_text(encoding="utf-8"))
+                print(f"☁️ Token sincronizzati automaticamente sul Private Gist ({gist_id})!")
 
         name = client.get_full_name() or "Utente Garmin"
         print(f"✅ Token Garmin Connect verificato e rinnovato con successo per: {name}!")

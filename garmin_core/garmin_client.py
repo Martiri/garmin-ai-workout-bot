@@ -399,20 +399,74 @@ class GarminWorkoutManager:
 
     def connect(self) -> Garmin:
         if self._client is None:
+            import base64
+            import tempfile
+            from garmin_core.token_storage import (
+                DEFAULT_LOCAL_PATH,
+                fetch_from_gist,
+                get_gist_config,
+                save_to_gist,
+            )
+
             email = os.environ.get("GARMIN_EMAIL", "").strip() or None
             password = os.environ.get("GARMIN_PASSWORD", "").strip() or None
             client = Garmin(email=email, password=password)
-            if self.token_b64:
-                import base64
-                import tempfile
-                raw_json = base64.b64decode(self.token_b64).decode("utf-8")
-                temp_dir = tempfile.mkdtemp(prefix="garmin_token_")
-                token_file = os.path.join(temp_dir, "garmin_tokens.json")
-                with open(token_file, "w", encoding="utf-8") as f:
-                    f.write(raw_json)
-                client.login(tokenstore=temp_dir)
-            else:
-                client.login(tokenstore=self.token_store)
+
+            gist_id, gh_token = get_gist_config()
+            temp_dir = tempfile.mkdtemp(prefix="garmin_token_")
+            token_file = os.path.join(temp_dir, "garmin_tokens.json")
+            initial_content: Optional[str] = None
+            loaded = False
+
+            # 1. Priorità: Cloud Storage via Private GitHub Gist (sempre fresco e sincronizzato)
+            if gist_id and gh_token:
+                gist_content = fetch_from_gist(gist_id, gh_token)
+                if gist_content:
+                    try:
+                        with open(token_file, "w", encoding="utf-8") as f:
+                            f.write(gist_content)
+                        client.login(tokenstore=temp_dir)
+                        initial_content = gist_content
+                        loaded = True
+                    except Exception as e:
+                        logger.warning(f"Login tramite Gist non riuscito: {e}")
+
+            # 2. Se non caricato via Gist, prova con GARMIN_TOKENS_B64
+            if not loaded and self.token_b64:
+                try:
+                    raw_json = base64.b64decode(self.token_b64).decode("utf-8")
+                    with open(token_file, "w", encoding="utf-8") as f:
+                        f.write(raw_json)
+                    client.login(tokenstore=temp_dir)
+                    initial_content = raw_json
+                    loaded = True
+                except Exception as e:
+                    logger.warning(f"Login tramite GARMIN_TOKENS_B64 non riuscito: {e}")
+
+            # 3. Se non caricato, prova con token locale su disco (~/.garminconnect/garmin_tokens.json)
+            if not loaded:
+                if DEFAULT_LOCAL_PATH.exists():
+                    initial_content = DEFAULT_LOCAL_PATH.read_text(encoding="utf-8")
+                    with open(token_file, "w", encoding="utf-8") as f:
+                        f.write(initial_content)
+                    client.login(tokenstore=temp_dir)
+                else:
+                    client.login(tokenstore=self.token_store)
+
+            # Persistenza automatica se i token sono stati rinnovati durante la sessione
+            try:
+                client.client.dump(temp_dir)
+                if os.path.exists(token_file):
+                    new_content = open(token_file, "r", encoding="utf-8").read()
+                    if initial_content != new_content:
+                        if gist_id and gh_token:
+                            save_to_gist(gist_id, gh_token, new_content)
+                        if DEFAULT_LOCAL_PATH.parent.exists():
+                            DEFAULT_LOCAL_PATH.write_text(new_content, encoding="utf-8")
+                            DEFAULT_LOCAL_PATH.chmod(0o600)
+            except Exception as e_p:
+                logger.debug(f"Persistenza token aggiornati: {e_p}")
+
             self._client = client
         return self._client
 
