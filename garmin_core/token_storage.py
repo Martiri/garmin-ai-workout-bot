@@ -21,10 +21,10 @@ DEFAULT_LOCAL_PATH = Path("~/.garminconnect/garmin_tokens.json").expanduser()
 
 def get_gist_config() -> tuple[Optional[str], Optional[str]]:
     """Restituisce (gist_id, github_token) dalle variabili d'ambiente se configurati."""
-    gist_id = os.environ.get("GITHUB_GIST_ID", "").strip() or None
+    gist_id = os.environ.get("GITHUB_GIST_ID", "").strip().strip("'\"") or None
     gh_token = (
-        os.environ.get("GITHUB_TOKEN", "").strip()
-        or os.environ.get("GH_TOKEN", "").strip()
+        os.environ.get("GITHUB_TOKEN", "").strip().strip("'\"")
+        or os.environ.get("GH_TOKEN", "").strip().strip("'\"")
         or None
     )
     return gist_id, gh_token
@@ -32,6 +32,8 @@ def get_gist_config() -> tuple[Optional[str], Optional[str]]:
 
 def fetch_from_gist(gist_id: str, gh_token: str) -> Optional[str]:
     """Scarica il contenuto di garmin_tokens.json da un Gist privato."""
+    gist_id = gist_id.strip().strip("'\"")
+    gh_token = gh_token.strip().strip("'\"")
     url = f"https://api.github.com/gists/{gist_id}"
     req = urllib.request.Request(
         url,
@@ -48,8 +50,12 @@ def fetch_from_gist(gist_id: str, gh_token: str) -> Optional[str]:
             for fname in ("garmin_tokens.json", "tokens.json"):
                 if fname in files and "content" in files[fname]:
                     return files[fname]["content"]
+            # Fallback: prendi il primo file valido presente nel Gist
+            for f_info in files.values():
+                if isinstance(f_info, dict) and "content" in f_info:
+                    return f_info["content"]
     except Exception as e:
-        logger.warning(f"Impossibile leggere i token dal Gist {gist_id}: {e}")
+        logger.error(f"Impossibile leggere i token dal Gist {gist_id}: {e}")
     return None
 
 

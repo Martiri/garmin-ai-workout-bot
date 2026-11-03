@@ -4,9 +4,13 @@ e caricarli/aggiornarli/eliminarli sull'account dell'utente.
 """
 from __future__ import annotations
 
+import logging
 import os
 from typing import Any, Optional
-from garminconnect import Garmin
+
+from garminconnect import Garmin, GarminConnectAuthenticationError
+
+logger = logging.getLogger("garmin_client")
 from garminconnect.workout import (
     ConditionType,
     StepType,
@@ -452,6 +456,14 @@ class GarminWorkoutManager:
                     client.login(tokenstore=temp_dir)
                 else:
                     client.login(tokenstore=self.token_store)
+
+            if not getattr(client.client, "is_authenticated", False):
+                err_msg = (
+                    "Autenticazione Garmin Connect fallita. "
+                    "Verifica GITHUB_GIST_ID e GITHUB_TOKEN o esegui il rinnovo token."
+                )
+                logger.error(err_msg)
+                raise GarminConnectAuthenticationError(err_msg)
 
             # Persistenza automatica se i token sono stati rinnovati durante la sessione
             try:
