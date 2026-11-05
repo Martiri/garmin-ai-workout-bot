@@ -1,18 +1,22 @@
 {
-  "last_synced_at": "2026-11-03T22:23:35.976576",
+  "last_synced_at": "2026-11-05T08:36:18.421639",
   "processed_activity_ids": [
-    24943296880
+    24943296880,
+    24967572082
   ],
   "by_exercise": {
     "INDOOR_BIKE:STATIONARY_BIKE": 0.0,
     "SHRUG:SCAPULAR_RETRACTION": 0.0,
     "WARM_UP:STRETCH_LUNGING_HIP_FLEXOR": 0.0,
-    "CRUNCH:LEG_EXTENSIONS": 10.0,
+    "CRUNCH:LEG_EXTENSIONS": 30.0,
     "ROW:T_BAR_ROW": 10.0,
     "BENCH_PRESS:NEUTRAL_GRIP_DUMBBELL_INCLINE_BENCH_PRESS": 10.0,
     "HIP_STABILITY:STANDING_HIP_ABDUCTION": 30.0,
     "LEG_CURL:LEG_CURL": 35.0,
-    "HIP_STABILITY:DEAD_BUG": 0.0
+    "HIP_STABILITY:DEAD_BUG": 0.0,
+    "PULL_UP:LAT_PULLDOWN": 40.0,
+    "BENCH_PRESS:NEUTRAL_GRIP_DUMBBELL_BENCH_PRESS": 35.0,
+    "HIP_STABILITY:STANDING_ADDUCTION": 40.0
   },
   "by_seduta": {
     "A": {
@@ -32,9 +36,17 @@
       }
     },
     "B": {
-      "activity_id": null,
-      "date": null,
-      "weights": {}
+      "activity_id": 24967572082,
+      "activity_name": "Mercoledì - Seduta B (W1)",
+      "date": "2026-11-04",
+      "weights": {
+        "CRUNCH:LEG_EXTENSIONS": 30.0,
+        "PULL_UP:LAT_PULLDOWN": 40.0,
+        "LEG_CURL:LEG_CURL": 35.0,
+        "BENCH_PRESS:NEUTRAL_GRIP_DUMBBELL_BENCH_PRESS": 35.0,
+        "HIP_STABILITY:STANDING_ADDUCTION": 40.0,
+        "HIP_STABILITY:DEAD_BUG": 0.0
+      }
     },
     "C": {
       "activity_id": null,

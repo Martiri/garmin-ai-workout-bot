@@ -27,6 +27,22 @@ def get_gist_config() -> tuple[Optional[str], Optional[str]]:
         or os.environ.get("GH_TOKEN", "").strip().strip("'\"")
         or None
     )
+    if not (gist_id and gh_token):
+        try:
+            from dotenv import load_dotenv
+            env_file = Path(__file__).resolve().parent.parent / ".env"
+            if env_file.exists():
+                load_dotenv(dotenv_path=env_file)
+            else:
+                load_dotenv()
+            gist_id = os.environ.get("GITHUB_GIST_ID", "").strip().strip("'\"") or None
+            gh_token = (
+                os.environ.get("GITHUB_TOKEN", "").strip().strip("'\"")
+                or os.environ.get("GH_TOKEN", "").strip().strip("'\"")
+                or None
+            )
+        except Exception:
+            pass
     return gist_id, gh_token
 
 

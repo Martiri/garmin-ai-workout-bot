@@ -450,17 +450,35 @@ class GarminWorkoutManager:
             # 3. Se non caricato, prova con token locale su disco (~/.garminconnect/garmin_tokens.json)
             if not loaded:
                 if DEFAULT_LOCAL_PATH.exists():
-                    initial_content = DEFAULT_LOCAL_PATH.read_text(encoding="utf-8")
-                    with open(token_file, "w", encoding="utf-8") as f:
-                        f.write(initial_content)
-                    client.login(tokenstore=temp_dir)
-                else:
-                    client.login(tokenstore=self.token_store)
+                    try:
+                        initial_content = DEFAULT_LOCAL_PATH.read_text(encoding="utf-8")
+                        with open(token_file, "w", encoding="utf-8") as f:
+                            f.write(initial_content)
+                        client.login(tokenstore=temp_dir)
+                        loaded = True
+                        # Auto-riparazione: se Gist non era aggiornato ma il file locale funziona, sincronizza subito!
+                        if gist_id and gh_token:
+                            save_to_gist(gist_id, gh_token, initial_content)
+                            logger.info("Token locali sincronizzati con successo sul Private Gist.")
+                    except Exception as e_loc:
+                        logger.warning(f"Login tramite DEFAULT_LOCAL_PATH non riuscito: {e_loc}")
+                elif self.token_store and os.path.exists(self.token_store):
+                    try:
+                        client.login(tokenstore=self.token_store)
+                        loaded = True
+                    except Exception as e_ts:
+                        logger.warning(f"Login tramite token_store non riuscito: {e_ts}")
+                elif email and password:
+                    try:
+                        client.login()
+                        loaded = True
+                    except Exception as e_pw:
+                        logger.warning(f"Login tramite credenziali non riuscito: {e_pw}")
 
-            if not getattr(client.client, "is_authenticated", False):
+            if not loaded or not getattr(client.client, "is_authenticated", False):
                 err_msg = (
-                    "Autenticazione Garmin Connect fallita. "
-                    "Verifica GITHUB_GIST_ID e GITHUB_TOKEN o esegui il rinnovo token."
+                    "Autenticazione Garmin Connect non attiva. "
+                    "I token di accesso risultano scaduti o non sincronizzati."
                 )
                 logger.error(err_msg)
                 raise GarminConnectAuthenticationError(err_msg)

@@ -17,6 +17,10 @@ import json
 import sys
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from garmin_core.garmin_client import GarminWorkoutManager
 from garmin_core.workout_schema import (
     WorkoutProposal,
