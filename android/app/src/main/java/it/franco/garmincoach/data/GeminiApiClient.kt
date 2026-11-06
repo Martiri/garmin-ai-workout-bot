@@ -24,6 +24,8 @@ class GeminiApiClient(private val context: Context) {
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
+    private val backendUrl = "https://garmin-ai-workout-bot.vercel.app/api/ai_chat"
+
     suspend fun analyzeWorkoutSheet(
         apiKey: String,
         imageBitmap: Bitmap?,
@@ -31,7 +33,7 @@ class GeminiApiClient(private val context: Context) {
         chatHistory: List<Pair<String, String>> = emptyList()
     ): Result<String> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
-            return@withContext Result.failure(IllegalArgumentException("Chiave API Gemini mancante nelle impostazioni"))
+            return@withContext callBackendAi(imageBitmap, userText, chatHistory)
         }
 
         try {
@@ -111,6 +113,48 @@ class GeminiApiClient(private val context: Context) {
                 .getJSONObject(0)
                 .getString("text")
 
+            Result.success(textOutput)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private suspend fun callBackendAi(
+        imageBitmap: Bitmap?,
+        userText: String,
+        chatHistory: List<Pair<String, String>>
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject()
+            payload.put("prompt", if (userText.isNotBlank()) userText else "Estrai e struttura questo allenamento per Garmin Connect rispettando le regole.")
+
+            if (imageBitmap != null) {
+                val stream = ByteArrayOutputStream()
+                imageBitmap.compress(Bitmap.CompressFormat.JPEG, 85, stream)
+                val base64Img = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+                payload.put("image_base64", base64Img)
+            }
+
+            val histArr = JSONArray()
+            for ((role, text) in chatHistory) {
+                val item = JSONObject().put("role", role).put("text", text)
+                histArr.put(item)
+            }
+            payload.put("chat_history", histArr)
+
+            val req = Request.Builder()
+                .url(backendUrl)
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            val resp = httpClient.newCall(req).execute()
+            val respBody = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Errore Cloud AI: $respBody"))
+            }
+
+            val json = JSONObject(respBody)
+            val textOutput = json.optString("response", "Elaborazione completata.")
             Result.success(textOutput)
         } catch (e: Exception) {
             Result.failure(e)

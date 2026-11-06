@@ -60,6 +60,11 @@ fun HealthScreen(
     }
 
     fun triggerSync() {
+        if (!hasPermissions) {
+            requestPermissionLauncher.launch(HealthConnectManager.REQUIRED_PERMISSIONS)
+            syncResultText = "⚠️ Concedi i permessi Health Connect per consentire la sincronizzazione."
+            return
+        }
         isSyncing = true
         syncResultText = "Recupero metriche da Garmin Connect..."
         coroutineScope.launch {

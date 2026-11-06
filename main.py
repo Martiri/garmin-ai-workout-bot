@@ -1407,6 +1407,37 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
             start_response("500 Internal Server Error", [("Content-Type", "application/json")])
             return [json.dumps({"error": str(e)}).encode("utf-8")]
 
+    if path.endswith("/api/ai_chat"):
+        try:
+            chat_data = json.loads(request_body.decode("utf-8")) if request_body else {}
+            prompt = chat_data.get("prompt", "")
+            image_b64 = chat_data.get("image_base64")
+            history = chat_data.get("chat_history", [])
+
+            image_bytes = None
+            if image_b64:
+                image_bytes = base64.b64decode(image_b64)
+
+            parser = GarminAIParser()
+            ctx = "\n".join([f"{role}: {text}" for role, text in history]) if history else None
+            result = parser.analyze_input(
+                user_text=prompt if prompt else None,
+                image_bytes=image_bytes,
+                conversation_context=ctx
+            )
+
+            resp_payload = {
+                "response": result.assistant_message or "Analisi completata con successo.",
+                "status": result.status,
+                "proposal": result.workout.model_dump() if result.workout else None
+            }
+            start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+            return [json.dumps(resp_payload).encode("utf-8")]
+        except Exception as e:
+            logger.exception("Errore POST /api/ai_chat")
+            start_response("500 Internal Server Error", [("Content-Type", "application/json")])
+            return [json.dumps({"error": str(e)}).encode("utf-8")]
+
     # Fallback standard: Webhook Telegram
     try:
         update = json.loads(request_body.decode("utf-8"))
