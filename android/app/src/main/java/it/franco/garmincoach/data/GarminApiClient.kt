@@ -76,6 +76,59 @@ class GarminApiClient(private val context: Context) {
         }
     }
 
+    private fun parseWellnessJson(json: JSONObject, defaultDateStr: String): DailyWellnessData {
+        val dateStr = json.optString("date", defaultDateStr)
+        val levelsList = mutableListOf<SleepLevelItem>()
+        val levelsArr = json.optJSONArray("sleep_levels")
+        if (levelsArr != null) {
+            for (i in 0 until levelsArr.length()) {
+                val obj = levelsArr.getJSONObject(i)
+                levelsList.add(
+                    SleepLevelItem(
+                        stage = obj.optString("stage", "light"),
+                        startEpoch = obj.optLong("start_epoch", 0L),
+                        endEpoch = obj.optLong("end_epoch", 0L)
+                    )
+                )
+            }
+        }
+
+        val hrList = mutableListOf<HeartRateSample>()
+        val hrArr = json.optJSONArray("heart_rate_samples")
+        if (hrArr != null) {
+            for (i in 0 until hrArr.length()) {
+                val obj = hrArr.getJSONObject(i)
+                hrList.add(
+                    HeartRateSample(
+                        epoch = obj.optLong("epoch", 0L),
+                        bpm = obj.optInt("bpm", 0)
+                    )
+                )
+            }
+        }
+
+        return DailyWellnessData(
+            date = dateStr,
+            sleepScore = json.optInt("sleep_score", 0),
+            sleepDurationSeconds = json.optLong("sleep_duration_seconds", 0L),
+            sleepStartEpoch = json.optLong("sleep_start_epoch", 0L),
+            sleepEndEpoch = json.optLong("sleep_end_epoch", 0L),
+            deepSleepSeconds = json.optLong("deep_sleep_seconds", 0L),
+            lightSleepSeconds = json.optLong("light_sleep_seconds", 0L),
+            remSleepSeconds = json.optLong("rem_sleep_seconds", 0L),
+            awakeSeconds = json.optLong("awake_seconds", 0L),
+            avgRespiration = json.optDouble("avg_respiration", 0.0),
+            hrvRmssd = json.optDouble("hrv_rmssd", 0.0),
+            restingHrBpm = json.optLong("resting_hr", 0L),
+            vo2Max = json.optDouble("vo2_max", 0.0),
+            steps = json.optLong("steps", 0L),
+            activeCalories = json.optDouble("active_calories", 0.0),
+            distanceMeters = json.optDouble("distance_meters", 0.0),
+            sleepLevels = levelsList,
+            heartRateSamples = hrList
+        )
+    }
+
     suspend fun fetchDailyWellness(date: LocalDate = LocalDate.now()): Result<DailyWellnessData> = withContext(Dispatchers.IO) {
         try {
             val dateStr = date.format(DateTimeFormatter.ISO_LOCAL_DATE)
@@ -89,25 +142,30 @@ class GarminApiClient(private val context: Context) {
                 return@withContext Result.failure(IOException("Errore fetch wellness: ${resp.code}"))
             }
             val json = JSONObject(body)
-            val data = DailyWellnessData(
-                date = dateStr,
-                sleepScore = json.optInt("sleep_score", 0),
-                sleepDurationSeconds = json.optLong("sleep_duration_seconds", 0L),
-                sleepStartEpoch = json.optLong("sleep_start_epoch", 0L),
-                sleepEndEpoch = json.optLong("sleep_end_epoch", 0L),
-                deepSleepSeconds = json.optLong("deep_sleep_seconds", 0L),
-                lightSleepSeconds = json.optLong("light_sleep_seconds", 0L),
-                remSleepSeconds = json.optLong("rem_sleep_seconds", 0L),
-                awakeSeconds = json.optLong("awake_seconds", 0L),
-                avgRespiration = json.optDouble("avg_respiration", 0.0),
-                hrvRmssd = json.optDouble("hrv_rmssd", 0.0),
-                restingHrBpm = json.optLong("resting_hr", 0L),
-                vo2Max = json.optDouble("vo2_max", 0.0),
-                steps = json.optLong("steps", 0L),
-                activeCalories = json.optDouble("active_calories", 0.0),
-                distanceMeters = json.optDouble("distance_meters", 0.0)
-            )
-            Result.success(data)
+            Result.success(parseWellnessJson(json, dateStr))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchWellnessHistory(days: Int = 7): Result<List<DailyWellnessData>> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url("$baseUrl/api/wellness?days=$days")
+                .get()
+                .build()
+            val resp = httpClient.newCall(req).execute()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Errore fetch wellness history: ${resp.code}"))
+            }
+            val arr = JSONArray(body)
+            val list = mutableListOf<DailyWellnessData>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                list.add(parseWellnessJson(obj, ""))
+            }
+            Result.success(list)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -246,6 +304,17 @@ class GarminApiClient(private val context: Context) {
         val notes: String
     )
 
+    data class SleepLevelItem(
+        val stage: String,
+        val startEpoch: Long,
+        val endEpoch: Long
+    )
+
+    data class HeartRateSample(
+        val epoch: Long,
+        val bpm: Int
+    )
+
     data class DailyWellnessData(
         val date: String,
         val sleepScore: Int,
@@ -262,6 +331,8 @@ class GarminApiClient(private val context: Context) {
         val vo2Max: Double,
         val steps: Long,
         val activeCalories: Double,
-        val distanceMeters: Double
+        val distanceMeters: Double,
+        val sleepLevels: List<SleepLevelItem> = emptyList(),
+        val heartRateSamples: List<HeartRateSample> = emptyList()
     )
 }

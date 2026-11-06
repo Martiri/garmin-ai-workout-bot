@@ -78,16 +78,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
-          tag_name: v1.0.2
-          name: "Garmin AI Coach v1.0.2"
+          tag_name: v1.0.3
+          name: "Garmin AI Coach v1.0.3"
           body: |
-            ### Garmin AI Coach v1.0.2 per Xiaomi POCO F7 (Android 16 / HyperOS 3)
-            - 🔑 **Keystore Permanente RSA-2048**: firmato stabilmente con la chiave master del progetto (aggiornamenti in-place futuri garantiti).
-            - 🤖 **Zero Configurazione Cloud AI**: fallback automatico su Vercel Serverless con chiave Gemini server-side (nessun errore "chiave mancante").
-            - 🏋️ **Interazione Schede al Tocco**: tocca qualsiasi scheda per aprire istantaneamente l'elenco esercizi, ripetizioni, carichi e recuperi. Pulsante eliminazione con conferma rapida.
-            - 🩺 **Health Connect Auto-Prompt**: richiesta diretta dei permessi al tocco di "Sincronizza Ora", con tolleranza resiliente ai permessi opzionali.
-            - 💬 **Pulsante '/' e Comandi Rapidi**: accesso istantaneo alle regole lap riscaldamento, carichi automatici e selettore schede.
-            - 🛡️ **Play Protect Clean**: 100% pulito e conforme.
+            ### Garmin AI Coach v1.0.3 per Xiaomi POCO F7 (Android 16 / HyperOS 3)
+            - 💓 **Punteggio Sonno Sbloccato**: iniezione della traccia cardiaca notturna continua (250 campioni HR da Garmin Connect) e delle 25 fasi alternate (Deep, REM, Light) necessarie per il calcolo del punteggio sonno e riposo in Google Health / Fitbit.
+            - ⚡ **Sincronizzazione Storico 7 Giorni**: nuovo pulsante dedicato per iniettare l'intera baseline delle ultime 7 notti e completare la calibrazione della **Prontezza (Daily Readiness)**.
+            - 🔑 **Keystore RSA-2048 Permanente**: aggiornamento in-place automatico.
+            - 🤖 **Cloud AI Gemini 3.8 Flash**: supporto sia con chiave API personale che con fallback automatico serverless.
+            - 🛡️ **100% Play Protect Clean**.
           files: garmin-ai-coach-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

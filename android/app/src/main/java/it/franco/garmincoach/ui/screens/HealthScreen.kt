@@ -25,6 +25,8 @@ import it.franco.garmincoach.ui.theme.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.*
 
 @Composable
@@ -59,6 +61,96 @@ fun HealthScreen(
         hasPermissions = healthConnectManager.hasAllPermissions()
     }
 
+    suspend fun injectWellnessDay(data: GarminApiClient.DailyWellnessData) {
+        // 1. Sincronizza Sonno con Fasi Reali (Deep, Light, REM, Awake)
+        if (data.sleepStartEpoch > 0 && data.sleepEndEpoch > data.sleepStartEpoch) {
+            val startInst = Instant.ofEpochSecond(data.sleepStartEpoch)
+            val endInst = Instant.ofEpochSecond(data.sleepEndEpoch)
+
+            val stages = mutableListOf<HealthConnectManager.SleepStageItem>()
+            if (data.sleepLevels.isNotEmpty()) {
+                for (lvl in data.sleepLevels) {
+                    if (lvl.startEpoch > 0 && lvl.endEpoch > lvl.startEpoch) {
+                        stages.add(
+                            HealthConnectManager.SleepStageItem(
+                                stage = lvl.stage,
+                                startTime = Instant.ofEpochSecond(lvl.startEpoch),
+                                endTime = Instant.ofEpochSecond(lvl.endEpoch)
+                            )
+                        )
+                    }
+                }
+            } else {
+                var curr = startInst
+                if (data.lightSleepSeconds > 0) {
+                    val next = curr.plusSeconds(data.lightSleepSeconds)
+                    stages.add(HealthConnectManager.SleepStageItem("light", curr, next))
+                    curr = next
+                }
+                if (data.deepSleepSeconds > 0) {
+                    val next = curr.plusSeconds(data.deepSleepSeconds)
+                    stages.add(HealthConnectManager.SleepStageItem("deep", curr, next))
+                    curr = next
+                }
+                if (data.remSleepSeconds > 0) {
+                    val next = curr.plusSeconds(data.remSleepSeconds)
+                    stages.add(HealthConnectManager.SleepStageItem("rem", curr, next))
+                    curr = next
+                }
+                if (data.awakeSeconds > 0) {
+                    val next = curr.plusSeconds(data.awakeSeconds)
+                    stages.add(HealthConnectManager.SleepStageItem("awake", curr, next))
+                }
+            }
+
+            healthConnectManager.syncSleepSession(
+                startTime = startInst,
+                endTime = endInst,
+                stages = stages,
+                avgRespiration = if (data.avgRespiration > 0) data.avgRespiration else null
+            )
+        }
+
+        // 2. Frequenza Cardiaca Notturna Continua (250 campioni) + Resting HR
+        val hrSamples = data.heartRateSamples.map {
+            Instant.ofEpochSecond(it.epoch) to it.bpm.toLong()
+        }
+        val hrStart = if (data.sleepStartEpoch > 0) Instant.ofEpochSecond(data.sleepStartEpoch) else Instant.now()
+        val hrEnd = if (data.sleepEndEpoch > 0) Instant.ofEpochSecond(data.sleepEndEpoch) else Instant.now()
+
+        healthConnectManager.syncHeartRate(
+            startTime = hrStart,
+            endTime = hrEnd,
+            samples = hrSamples,
+            restingHrBpm = if (data.restingHrBpm > 0) data.restingHrBpm else null
+        )
+
+        // 3. HRV (RMSSD)
+        if (data.hrvRmssd > 0) {
+            val hrvTime = if (data.sleepEndEpoch > 0) Instant.ofEpochSecond(data.sleepEndEpoch) else Instant.now()
+            healthConnectManager.syncHrv(data.hrvRmssd, hrvTime)
+        }
+
+        // 4. VO2 Max
+        if (data.vo2Max > 0) {
+            healthConnectManager.syncVo2Max(data.vo2Max, Instant.now())
+        }
+
+        // 5. Attività Giornaliera (Passi, Calorie, Distanza)
+        if (data.steps > 0 || data.activeCalories > 0) {
+            val refDate = runCatching { LocalDate.parse(data.date) }.getOrDefault(LocalDate.now())
+            val dayStart = refDate.atStartOfDay(ZoneId.systemDefault()).toInstant()
+            val dayEnd = dayStart.plusSeconds(86399)
+            healthConnectManager.syncDailyActivity(
+                startTime = dayStart,
+                endTime = dayEnd,
+                steps = data.steps,
+                caloriesKcal = data.activeCalories,
+                distanceMeters = data.distanceMeters
+            )
+        }
+    }
+
     fun triggerSync() {
         if (!hasPermissions) {
             requestPermissionLauncher.launch(HealthConnectManager.REQUIRED_PERMISSIONS)
@@ -66,91 +158,59 @@ fun HealthScreen(
             return
         }
         isSyncing = true
-        syncResultText = "Recupero metriche da Garmin Connect..."
+        syncResultText = "Recupero metriche odierne con battiti notturni continui..."
         coroutineScope.launch {
             val wellnessRes = garminClient.fetchDailyWellness()
             if (wellnessRes.isSuccess) {
                 val data = wellnessRes.getOrThrow()
                 try {
-                    // 1. Sincronizza Sonno con Fasi (Deep, Light, REM, Awake)
-                    if (data.sleepStartEpoch > 0 && data.sleepEndEpoch > data.sleepStartEpoch) {
-                        val startInst = Instant.ofEpochSecond(data.sleepStartEpoch)
-                        val endInst = Instant.ofEpochSecond(data.sleepEndEpoch)
-
-                        val stages = mutableListOf<HealthConnectManager.SleepStageItem>()
-                        var curr = startInst
-                        if (data.lightSleepSeconds > 0) {
-                            val next = curr.plusSeconds(data.lightSleepSeconds)
-                            stages.add(HealthConnectManager.SleepStageItem("light", curr, next))
-                            curr = next
-                        }
-                        if (data.deepSleepSeconds > 0) {
-                            val next = curr.plusSeconds(data.deepSleepSeconds)
-                            stages.add(HealthConnectManager.SleepStageItem("deep", curr, next))
-                            curr = next
-                        }
-                        if (data.remSleepSeconds > 0) {
-                            val next = curr.plusSeconds(data.remSleepSeconds)
-                            stages.add(HealthConnectManager.SleepStageItem("rem", curr, next))
-                            curr = next
-                        }
-                        if (data.awakeSeconds > 0) {
-                            val next = curr.plusSeconds(data.awakeSeconds)
-                            stages.add(HealthConnectManager.SleepStageItem("awake", curr, next))
-                        }
-
-                        healthConnectManager.syncSleepSession(
-                            startTime = startInst,
-                            endTime = endInst,
-                            stages = stages,
-                            avgRespiration = if (data.avgRespiration > 0) data.avgRespiration else null
-                        )
-                    }
-
-                    // 2. HRV (RMSSD)
-                    if (data.hrvRmssd > 0) {
-                        val hrvTime = if (data.sleepEndEpoch > 0) Instant.ofEpochSecond(data.sleepEndEpoch) else Instant.now()
-                        healthConnectManager.syncHrv(data.hrvRmssd, hrvTime)
-                    }
-
-                    // 3. Resting HR
-                    if (data.restingHrBpm > 0) {
-                        val rhrTime = if (data.sleepEndEpoch > 0) Instant.ofEpochSecond(data.sleepEndEpoch) else Instant.now()
-                        healthConnectManager.syncHeartRate(
-                            startTime = rhrTime,
-                            endTime = rhrTime,
-                            samples = emptyList(),
-                            restingHrBpm = data.restingHrBpm
-                        )
-                    }
-
-                    // 4. VO2 Max
-                    if (data.vo2Max > 0) {
-                        healthConnectManager.syncVo2Max(data.vo2Max, Instant.now())
-                    }
-
-                    // 5. Attività
-                    if (data.steps > 0 || data.activeCalories > 0) {
-                        healthConnectManager.syncDailyActivity(
-                            startTime = Instant.now().minusSeconds(3600 * 12),
-                            endTime = Instant.now(),
-                            steps = data.steps,
-                            caloriesKcal = data.activeCalories,
-                            distanceMeters = data.distanceMeters
-                        )
-                    }
+                    injectWellnessDay(data)
 
                     val nowTime = System.currentTimeMillis()
                     prefs.edit().putLong("last_sync_time", nowTime).apply()
                     val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault())
                     lastSyncDateStr = sdf.format(Date(nowTime))
 
-                    syncResultText = "✅ Sincronizzazione completata con successo! Dati passati a Google Health."
+                    val hrCount = data.heartRateSamples.size
+                    val levelsCount = data.sleepLevels.size
+                    syncResultText = "✅ Sincronizzazione completata! Inserite $levelsCount fasi e $hrCount battiti notturni per sbloccare il Punteggio Sonno."
                 } catch (e: Exception) {
                     syncResultText = "❌ Errore iniezione Health Connect: ${e.localizedMessage}"
                 }
             } else {
                 syncResultText = "⚠️ Errore lettura Garmin: ${wellnessRes.exceptionOrNull()?.localizedMessage}"
+            }
+            isSyncing = false
+        }
+    }
+
+    fun trigger7DaysSync() {
+        if (!hasPermissions) {
+            requestPermissionLauncher.launch(HealthConnectManager.REQUIRED_PERMISSIONS)
+            syncResultText = "⚠️ Concedi i permessi Health Connect per consentire la sincronizzazione."
+            return
+        }
+        isSyncing = true
+        syncResultText = "Recupero storico 7 giorni per calibrazione Prontezza..."
+        coroutineScope.launch {
+            val historyRes = garminClient.fetchWellnessHistory(days = 7)
+            if (historyRes.isSuccess) {
+                val list = historyRes.getOrThrow()
+                var successCount = 0
+                for (dayData in list) {
+                    runCatching {
+                        injectWellnessDay(dayData)
+                        successCount++
+                    }
+                }
+                val nowTime = System.currentTimeMillis()
+                prefs.edit().putLong("last_sync_time", nowTime).apply()
+                val sdf = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault())
+                lastSyncDateStr = sdf.format(Date(nowTime))
+
+                syncResultText = "✅ Sincronizzati $successCount giorni completi! Baseline 7 giorni iniettata per calibrare Prontezza e Punteggio Sonno."
+            } else {
+                syncResultText = "⚠️ Errore recupero storico 7 giorni: ${historyRes.exceptionOrNull()?.localizedMessage}"
             }
             isSyncing = false
         }
@@ -310,6 +370,18 @@ fun HealthScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(text = "Sincronizza Ora su Google Health", color = DarkBackground, fontWeight = FontWeight.Bold)
                         }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { trigger7DaysSync() },
+                        enabled = !isSyncing,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Default.History, contentDescription = null, tint = GarminOrange)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(text = "⚡ Sincronizza Storico 7 Giorni (Calibra Prontezza)", color = GarminOrange, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
                 }
             }

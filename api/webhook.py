@@ -1246,6 +1246,108 @@ def handle_update(update: dict[str, Any]) -> None:
             safe_edit_text(chat_id, w_msg_id, f"❌ Errore durante l'analisi: `{e}`")
 
 
+def _extract_garmin_day_wellness(client: Any, req_date: str) -> dict:
+    import datetime
+    sleep_score = 0
+    sleep_dur = 0
+    sleep_start = 0
+    sleep_end = 0
+    deep_sec = 0
+    light_sec = 0
+    rem_sec = 0
+    awake_sec = 0
+    avg_resp = 0.0
+    sleep_levels = []
+    hr_samples = []
+
+    try:
+        sleep_raw = client.get_sleep_data(req_date)
+        dto = sleep_raw.get("dailySleepDTO", {})
+        sleep_score = dto.get("sleepScores", {}).get("overall", {}).get("value") or 0
+        sleep_dur = dto.get("sleepTimeSeconds") or 0
+        sleep_start = (dto.get("sleepStartTimestampGMT") or 0) // 1000
+        sleep_end = (dto.get("sleepEndTimestampGMT") or 0) // 1000
+        deep_sec = dto.get("deepSleepSeconds") or 0
+        light_sec = dto.get("lightSleepSeconds") or 0
+        rem_sec = dto.get("remSleepSeconds") or 0
+        awake_sec = dto.get("awakeSleepSeconds") or 0
+        avg_resp = float(dto.get("averageRespirationValue") or 0.0)
+
+        # Fasi dettagliate (sleepLevels)
+        for lvl in sleep_raw.get("sleepLevels", []):
+            s_iso = lvl.get("startGMT")
+            e_iso = lvl.get("endGMT")
+            act = lvl.get("activityLevel")
+            stage_str = "light"
+            if act == 0.0: stage_str = "deep"
+            elif act == 2.0: stage_str = "rem"
+            elif act == 3.0: stage_str = "awake"
+            if s_iso and e_iso:
+                try:
+                    s_dt = datetime.datetime.fromisoformat(s_iso).replace(tzinfo=datetime.timezone.utc)
+                    e_dt = datetime.datetime.fromisoformat(e_iso).replace(tzinfo=datetime.timezone.utc)
+                    sleep_levels.append({
+                        "stage": stage_str,
+                        "start_epoch": int(s_dt.timestamp()),
+                        "end_epoch": int(e_dt.timestamp())
+                    })
+                except Exception:
+                    pass
+
+        # Campioni cardiaci notturni (sleepHeartRate)
+        for hr in sleep_raw.get("sleepHeartRate", []):
+            val = hr.get("value")
+            ms = hr.get("startGMT")
+            if val and ms:
+                hr_samples.append({
+                    "epoch": ms // 1000,
+                    "bpm": int(val)
+                })
+    except Exception as e_s:
+        logger.warning(f"Errore lettura sonno Garmin ({req_date}): {e_s}")
+
+    hrv_val = 0.0
+    try:
+        hrv_raw = client.get_hrv_data(req_date)
+        hrv_val = float(hrv_raw.get("hrvSummary", {}).get("lastNightAvg") or 0.0)
+    except Exception as e_h:
+        logger.warning(f"Errore lettura HRV Garmin ({req_date}): {e_h}")
+
+    steps = 0
+    act_kcal = 0.0
+    dist_m = 0.0
+    rhr = 0
+    try:
+        stats = client.get_user_summary(req_date)
+        steps = stats.get("totalSteps") or 0
+        act_kcal = float(stats.get("activeKilocalories") or 0.0)
+        dist_m = float(stats.get("totalDistanceMeters") or 0.0)
+        rhr = stats.get("restingHeartRate") or 0
+    except Exception as e_st:
+        logger.warning(f"Errore lettura stats Garmin ({req_date}): {e_st}")
+
+    return {
+        "date": req_date,
+        "sleep_score": sleep_score,
+        "sleep_duration_seconds": sleep_dur,
+        "sleep_start_epoch": sleep_start,
+        "sleep_end_epoch": sleep_end,
+        "deep_sleep_seconds": deep_sec,
+        "light_sleep_seconds": light_sec,
+        "rem_sleep_seconds": rem_sec,
+        "awake_seconds": awake_sec,
+        "avg_respiration": avg_resp,
+        "hrv_rmssd": hrv_val,
+        "resting_hr": rhr,
+        "vo2_max": 0.0,
+        "steps": steps,
+        "active_calories": act_kcal,
+        "distance_meters": dist_m,
+        "sleep_levels": sleep_levels,
+        "heart_rate_samples": hr_samples,
+    }
+
+
 def app(environ: dict, start_response: Any) -> list[bytes]:
     """Interfaccia WSGI standard per Vercel Python Serverless (Telegram + REST API per APK)."""
     method = environ.get("REQUEST_METHOD", "GET")
@@ -1287,77 +1389,24 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 qs = environ.get("QUERY_STRING", "")
                 parsed_qs = urllib.parse.parse_qs(qs)
                 req_date = parsed_qs.get("date", [datetime.date.today().isoformat()])[0]
+                days_param = int(parsed_qs.get("days", [1])[0])
 
                 mgr = GarminWorkoutManager()
                 client = mgr.connect()
 
-                # Lettura dati sonno
-                sleep_score = 0
-                sleep_dur = 0
-                sleep_start = 0
-                sleep_end = 0
-                deep_sec = 0
-                light_sec = 0
-                rem_sec = 0
-                awake_sec = 0
-                avg_resp = 0.0
-                try:
-                    sleep_raw = client.get_sleep_data(req_date)
-                    dto = sleep_raw.get("dailySleepDTO", {})
-                    sleep_score = dto.get("sleepScores", {}).get("overall", {}).get("value") or 0
-                    sleep_dur = dto.get("sleepTimeSeconds") or 0
-                    sleep_start = (dto.get("sleepStartTimestampGMT") or 0) // 1000
-                    sleep_end = (dto.get("sleepEndTimestampGMT") or 0) // 1000
-                    deep_sec = dto.get("deepSleepSeconds") or 0
-                    light_sec = dto.get("lightSleepSeconds") or 0
-                    rem_sec = dto.get("remSleepSeconds") or 0
-                    awake_sec = dto.get("awakeSleepSeconds") or 0
-                    avg_resp = float(dto.get("averageRespirationValue") or 0.0)
-                except Exception as e_s:
-                    logger.warning(f"Errore lettura sonno Garmin: {e_s}")
-
-                # Lettura HRV
-                hrv_val = 0.0
-                try:
-                    hrv_raw = client.get_hrv_data(req_date)
-                    hrv_val = float(hrv_raw.get("hrvSummary", {}).get("lastNightAvg") or 0.0)
-                except Exception as e_h:
-                    logger.warning(f"Errore lettura HRV Garmin: {e_h}")
-
-                # Lettura statistiche giornaliere
-                steps = 0
-                act_kcal = 0.0
-                dist_m = 0.0
-                rhr = 0
-                try:
-                    stats = client.get_user_summary(req_date)
-                    steps = stats.get("totalSteps") or 0
-                    act_kcal = float(stats.get("activeKilocalories") or 0.0)
-                    dist_m = float(stats.get("totalDistanceMeters") or 0.0)
-                    rhr = stats.get("restingHeartRate") or 0
-                except Exception as e_st:
-                    logger.warning(f"Errore lettura stats Garmin: {e_st}")
-
-                wellness_payload = {
-                    "date": req_date,
-                    "sleep_score": sleep_score,
-                    "sleep_duration_seconds": sleep_dur,
-                    "sleep_start_epoch": sleep_start,
-                    "sleep_end_epoch": sleep_end,
-                    "deep_sleep_seconds": deep_sec,
-                    "light_sleep_seconds": light_sec,
-                    "rem_sleep_seconds": rem_sec,
-                    "awake_seconds": awake_sec,
-                    "avg_respiration": avg_resp,
-                    "hrv_rmssd": hrv_val,
-                    "resting_hr": rhr,
-                    "vo2_max": 0.0,
-                    "steps": steps,
-                    "active_calories": act_kcal,
-                    "distance_meters": dist_m,
-                }
-                start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
-                return [json.dumps(wellness_payload).encode("utf-8")]
+                if days_param > 1:
+                    base_d = datetime.date.fromisoformat(req_date)
+                    history_list = []
+                    for i in range(min(days_param, 14)):
+                        cur_d_str = (base_d - datetime.timedelta(days=i)).isoformat()
+                        day_res = _extract_garmin_day_wellness(client, cur_d_str)
+                        history_list.append(day_res)
+                    start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+                    return [json.dumps(history_list).encode("utf-8")]
+                else:
+                    wellness_payload = _extract_garmin_day_wellness(client, req_date)
+                    start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+                    return [json.dumps(wellness_payload).encode("utf-8")]
             except Exception as e:
                 logger.exception("Errore GET /api/wellness")
                 start_response("500 Internal Server Error", [("Content-Type", "application/json")])

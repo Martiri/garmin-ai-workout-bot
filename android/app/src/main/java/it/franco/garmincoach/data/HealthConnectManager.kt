@@ -105,16 +105,19 @@ class HealthConnectManager(private val context: Context) {
         val records = mutableListOf<Record>()
 
         if (samples.isNotEmpty()) {
-            val hrSamples = samples.map {
+            val sortedSamples = samples.sortedBy { it.first }
+            val hrSamples = sortedSamples.map {
                 HeartRateRecord.Sample(
                     time = it.first,
                     beatsPerMinute = it.second
                 )
             }
+            val safeStart = minOf(startTime, sortedSamples.first().first)
+            val safeEnd = maxOf(endTime, sortedSamples.last().first)
             val hrRecord = HeartRateRecord(
-                startTime = startTime,
+                startTime = safeStart,
                 startZoneOffset = zoneOffset,
-                endTime = endTime,
+                endTime = safeEnd,
                 endZoneOffset = zoneOffset,
                 samples = hrSamples,
                 metadata = createMetadata()
@@ -133,7 +136,11 @@ class HealthConnectManager(private val context: Context) {
         }
 
         if (records.isNotEmpty()) {
-            healthConnectClient.insertRecords(records)
+            runCatching {
+                healthConnectClient.insertRecords(records)
+            }.onFailure { e ->
+                android.util.Log.e("HealthConnect", "Errore insert HeartRate: ${e.message}")
+            }
         }
     }
 
