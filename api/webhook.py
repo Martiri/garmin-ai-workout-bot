@@ -1247,18 +1247,130 @@ def handle_update(update: dict[str, Any]) -> None:
 
 
 def app(environ: dict, start_response: Any) -> list[bytes]:
-    """Interfaccia WSGI standard per Vercel Python Serverless."""
+    """Interfaccia WSGI standard per Vercel Python Serverless (Telegram + REST API per APK)."""
     method = environ.get("REQUEST_METHOD", "GET")
+    path = environ.get("PATH_INFO", "")
+
+    # 1. Endpoint REST GET per APK Android
     if method == "GET":
+        if path.endswith("/api/workouts"):
+            try:
+                mgr = GarminWorkoutManager()
+                workouts = mgr.list_workouts(limit=15)
+                start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+                return [json.dumps(workouts).encode("utf-8")]
+            except Exception as e:
+                logger.exception("Errore GET /api/workouts")
+                start_response("500 Internal Server Error", [("Content-Type", "application/json")])
+                return [json.dumps({"error": str(e)}).encode("utf-8")]
+
+        if path.endswith("/api/wellness"):
+            try:
+                import datetime
+                qs = environ.get("QUERY_STRING", "")
+                parsed_qs = urllib.parse.parse_qs(qs)
+                req_date = parsed_qs.get("date", [datetime.date.today().isoformat()])[0]
+
+                mgr = GarminWorkoutManager()
+                client = mgr.connect()
+
+                # Lettura dati sonno
+                sleep_score = 0
+                sleep_dur = 0
+                sleep_start = 0
+                sleep_end = 0
+                deep_sec = 0
+                light_sec = 0
+                rem_sec = 0
+                awake_sec = 0
+                avg_resp = 0.0
+                try:
+                    sleep_raw = client.get_sleep_data(req_date)
+                    dto = sleep_raw.get("dailySleepDTO", {})
+                    sleep_score = dto.get("sleepScores", {}).get("overall", {}).get("value") or 0
+                    sleep_dur = dto.get("sleepTimeSeconds") or 0
+                    sleep_start = (dto.get("sleepStartTimestampGMT") or 0) // 1000
+                    sleep_end = (dto.get("sleepEndTimestampGMT") or 0) // 1000
+                    deep_sec = dto.get("deepSleepSeconds") or 0
+                    light_sec = dto.get("lightSleepSeconds") or 0
+                    rem_sec = dto.get("remSleepSeconds") or 0
+                    awake_sec = dto.get("awakeSleepSeconds") or 0
+                    avg_resp = float(dto.get("averageRespirationValue") or 0.0)
+                except Exception as e_s:
+                    logger.warning(f"Errore lettura sonno Garmin: {e_s}")
+
+                # Lettura HRV
+                hrv_val = 0.0
+                try:
+                    hrv_raw = client.get_hrv_data(req_date)
+                    hrv_val = float(hrv_raw.get("hrvSummary", {}).get("lastNightAvg") or 0.0)
+                except Exception as e_h:
+                    logger.warning(f"Errore lettura HRV Garmin: {e_h}")
+
+                # Lettura statistiche giornaliere
+                steps = 0
+                act_kcal = 0.0
+                dist_m = 0.0
+                rhr = 0
+                try:
+                    stats = client.get_user_summary(req_date)
+                    steps = stats.get("totalSteps") or 0
+                    act_kcal = float(stats.get("activeKilocalories") or 0.0)
+                    dist_m = float(stats.get("totalDistanceMeters") or 0.0)
+                    rhr = stats.get("restingHeartRate") or 0
+                except Exception as e_st:
+                    logger.warning(f"Errore lettura stats Garmin: {e_st}")
+
+                wellness_payload = {
+                    "date": req_date,
+                    "sleep_score": sleep_score,
+                    "sleep_duration_seconds": sleep_dur,
+                    "sleep_start_epoch": sleep_start,
+                    "sleep_end_epoch": sleep_end,
+                    "deep_sleep_seconds": deep_sec,
+                    "light_sleep_seconds": light_sec,
+                    "rem_sleep_seconds": rem_sec,
+                    "awake_seconds": awake_sec,
+                    "avg_respiration": avg_resp,
+                    "hrv_rmssd": hrv_val,
+                    "resting_hr": rhr,
+                    "vo2_max": 0.0,
+                    "steps": steps,
+                    "active_calories": act_kcal,
+                    "distance_meters": dist_m,
+                }
+                start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+                return [json.dumps(wellness_payload).encode("utf-8")]
+            except Exception as e:
+                logger.exception("Errore GET /api/wellness")
+                start_response("500 Internal Server Error", [("Content-Type", "application/json")])
+                return [json.dumps({"error": str(e)}).encode("utf-8")]
+
         start_response("200 OK", [("Content-Type", "text/plain; charset=utf-8")])
         return [b"Garmin AI Workout Webhook Online (Vercel Serverless)"]
 
+    # 2. Endpoint POST (Telegram Webhook o Caricamento Allenamenti da APK)
     try:
         content_length = int(environ.get("CONTENT_LENGTH", 0) or 0)
     except (ValueError, TypeError):
         content_length = 0
 
     request_body = environ["wsgi.input"].read(content_length) if content_length > 0 else b"{}"
+
+    if path.endswith("/api/upload_workout"):
+        try:
+            prop_data = json.loads(request_body.decode("utf-8"))
+            proposal = WorkoutProposal.model_validate(prop_data)
+            mgr = GarminWorkoutManager()
+            res = mgr.upload_proposal(proposal, replace_existing=True)
+            start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+            return [json.dumps(res).encode("utf-8")]
+        except Exception as e:
+            logger.exception("Errore POST /api/upload_workout")
+            start_response("500 Internal Server Error", [("Content-Type", "application/json")])
+            return [json.dumps({"error": str(e)}).encode("utf-8")]
+
+    # Fallback standard: Webhook Telegram
     try:
         update = json.loads(request_body.decode("utf-8"))
         handle_update(update)
@@ -1271,3 +1383,4 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
 
 handler = app
 Handler = app
+

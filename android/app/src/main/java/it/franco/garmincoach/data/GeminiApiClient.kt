@@ -1,0 +1,119 @@
+package it.franco.garmincoach.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.util.Base64
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+class GeminiApiClient(private val context: Context) {
+
+    private val httpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+
+    suspend fun analyzeWorkoutSheet(
+        apiKey: String,
+        imageBitmap: Bitmap?,
+        userText: String,
+        chatHistory: List<Pair<String, String>> = emptyList()
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) {
+            return@withContext Result.failure(IllegalArgumentException("Chiave API Gemini mancante nelle impostazioni"))
+        }
+
+        try {
+            val url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey"
+
+            val contents = JSONArray()
+
+            // Storico precedente della conversazione
+            for ((role, text) in chatHistory) {
+                val turn = JSONObject()
+                turn.put("role", if (role == "user") "user" else "model")
+                val parts = JSONArray()
+                val partObj = JSONObject().put("text", text)
+                parts.put(partObj)
+                turn.put("parts", parts)
+                contents.put(turn)
+            }
+
+            // Turno attuale
+            val currentTurn = JSONObject().put("role", "user")
+            val currentParts = JSONArray()
+
+            if (imageBitmap != null) {
+                val stream = ByteArrayOutputStream()
+                imageBitmap.compress(Bitmap.CompressFormat.JPEG, 85, stream)
+                val base64Img = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+                val imgPart = JSONObject()
+                val inlineData = JSONObject()
+                    .put("mimeType", "image/jpeg")
+                    .put("data", base64Img)
+                imgPart.put("inlineData", inlineData)
+                currentParts.put(imgPart)
+            }
+
+            val promptText = if (userText.isNotBlank()) userText else "Estrai e struttura questo allenamento per Garmin Connect rispettando le regole."
+            currentParts.put(JSONObject().put("text", promptText))
+            currentTurn.put("parts", currentParts)
+            contents.put(currentTurn)
+
+            val payload = JSONObject()
+            payload.put("contents", contents)
+
+            val systemInstruction = JSONObject()
+            val sysParts = JSONArray().put(
+                JSONObject().put(
+                    "text",
+                    """Sei l'Assistente Personale Garmin per gli allenamenti di Francesco.
+                    Regole fisse:
+                    1. Riscaldamento in palestra: Cyclette a tempo (5 min), Mobilità Generale e Specifica SEMPRE con Tasto LAP (use_lap_button=true, duration=0).
+                    2. Corsa: dopo il riscaldamento continuo (10 min), inserisci sempre 'Tecnica di corsa e attivazione' con Tasto LAP prima delle ripetute.
+                    3. Z2 cardiaca -> imposta sempre Zona 3 Garmin.
+                    4. Restituisci una proposta formattata e chiara in italiano."""
+                )
+            )
+            systemInstruction.put("parts", sysParts)
+            payload.put("systemInstruction", systemInstruction)
+
+            val req = Request.Builder()
+                .url(url)
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            val resp = httpClient.newCall(req).execute()
+            val respBody = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Errore Gemini ${resp.code}: $respBody"))
+            }
+
+            val jsonResp = JSONObject(respBody)
+            val candidates = jsonResp.optJSONArray("candidates")
+            if (candidates == null || candidates.length() == 0) {
+                return@withContext Result.failure(IOException("Nessuna risposta da Gemini"))
+            }
+            val textOutput = candidates.getJSONObject(0)
+                .getJSONObject("content")
+                .getJSONArray("parts")
+                .getJSONObject(0)
+                .getString("text")
+
+            Result.success(textOutput)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}

@@ -7,3 +7,12 @@ __pycache__/
 *.log
 .garminconnect/
 garmin_tokens.json
+
+# Android build & keystore
+.gradle/
+build/
+android/.gradle/
+android/build/
+android/app/build/
+android/app/keystore/*.jks
+
