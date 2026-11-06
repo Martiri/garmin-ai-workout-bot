@@ -42,6 +42,12 @@ fun WorkoutScreen(
     var selectedDetailWorkout by remember { mutableStateOf<GarminApiClient.WorkoutDetailModel?>(null) }
     var isLoadingDetail by remember { mutableStateOf(false) }
 
+    var weightsList by remember { mutableStateOf<List<GarminApiClient.WeightItemModel>>(emptyList()) }
+    var selectedWeightFilter by remember { mutableStateOf("ALL") } // ALL, A, B, C
+    var isSyncingWeights by remember { mutableStateOf(false) }
+    var isApplyingWeights by remember { mutableStateOf(false) }
+    var weightsLastSyncText by remember { mutableStateOf("") }
+
     fun refreshWorkouts() {
         isLoading = true
         coroutineScope.launch {
@@ -53,6 +59,16 @@ fun WorkoutScreen(
                 statusMessage = "⚠️ ${res.exceptionOrNull()?.localizedMessage ?: "Errore connessione"}"
             }
             isLoading = false
+        }
+        coroutineScope.launch {
+            val wRes = garminClient.getWeights()
+            if (wRes.isSuccess) {
+                val wData = wRes.getOrThrow()
+                weightsList = wData.items
+                if (!wData.lastSyncedAt.isNullOrBlank()) {
+                    weightsLastSyncText = "Aggiornato: ${wData.lastSyncedAt.take(10)}"
+                }
+            }
         }
     }
 
@@ -303,33 +319,217 @@ fun WorkoutScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "⚖️ Ultimi Carichi Registrati",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(text = "Seduta B (W1)", color = TextSecondary, fontSize = 12.sp)
+                        Column {
+                            Text(
+                                text = "⚖️ Ultimi Carichi Registrati",
+                                color = TextPrimary,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            if (weightsLastSyncText.isNotBlank()) {
+                                Text(text = weightsLastSyncText, color = TextSecondary, fontSize = 11.sp)
+                            }
+                        }
+                        Surface(
+                            color = GarminCyan.copy(alpha = 0.15f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "${weightsList.size} Esercizi",
+                                color = GarminCyan,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    val weights = listOf(
-                        "Leg Extension" to "30 kg",
-                        "Lat Machine" to "40 kg",
-                        "Leg Curl Seduto" to "35 kg",
-                        "Chest Press Presa Neutra" to "35 kg",
-                        "Adduzioni Anca" to "40 kg"
-                    )
+                    // Chip Filtro per Seduta
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedWeightFilter == "ALL",
+                            onClick = { selectedWeightFilter = "ALL" },
+                            label = { Text("Tutti", fontSize = 11.sp) }
+                        )
+                        FilterChip(
+                            selected = selectedWeightFilter == "A",
+                            onClick = { selectedWeightFilter = "A" },
+                            label = { Text("Seduta A", fontSize = 11.sp) }
+                        )
+                        FilterChip(
+                            selected = selectedWeightFilter == "B",
+                            onClick = { selectedWeightFilter = "B" },
+                            label = { Text("Seduta B", fontSize = 11.sp) }
+                        )
+                        FilterChip(
+                            selected = selectedWeightFilter == "C",
+                            onClick = { selectedWeightFilter = "C" },
+                            label = { Text("Seduta C", fontSize = 11.sp) }
+                        )
+                    }
 
-                    for ((ex, kg) in weights) {
-                        Row(
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    val filteredWeights = if (selectedWeightFilter == "ALL") {
+                        weightsList
+                    } else {
+                        weightsList.filter { it.seduta == null || it.seduta == selectedWeightFilter }
+                    }
+
+                    if (filteredWeights.isEmpty()) {
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Text(text = ex, color = TextSecondary, fontSize = 14.sp)
-                            Text(text = kg, color = GarminCyan, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text(
+                                text = "Nessun carico registrato per questo filtro.\nTocca 'Sincronizza Nuovi Pesi da Garmin' per scansionare le ultime sessioni svolte.",
+                                color = TextSecondary,
+                                fontSize = 12.sp,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                    } else {
+                        for (w in filteredWeights) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    if (!w.seduta.isNullOrBlank()) {
+                                        Surface(
+                                            color = DarkCard,
+                                            shape = RoundedCornerShape(4.dp),
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, GarminCyan.copy(alpha = 0.3f))
+                                        ) {
+                                            Text(
+                                                text = w.seduta,
+                                                color = GarminCyan,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                    }
+                                    Text(
+                                        text = w.exercise,
+                                        color = TextSecondary,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = if (w.weightKg > 0) "${w.weightKg.toInt()} kg" else "Corpo libero",
+                                    color = GarminCyan,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    // 1. Tasto Sincronizza Nuovi Pesi da Garmin
+                    Button(
+                        onClick = {
+                            if (!isSyncingWeights) {
+                                isSyncingWeights = true
+                                statusMessage = "🔄 Scansione attività recenti su Garmin Connect in corso..."
+                                coroutineScope.launch {
+                                    val sRes = garminClient.syncWeights()
+                                    if (sRes.isSuccess) {
+                                        val (msg, newItems) = sRes.getOrThrow()
+                                        if (newItems.isNotEmpty()) {
+                                            weightsList = newItems
+                                        }
+                                        statusMessage = msg
+                                        refreshWorkouts()
+                                    } else {
+                                        statusMessage = "❌ Errore sync pesi: ${sRes.exceptionOrNull()?.localizedMessage ?: "Errore connessione"}"
+                                    }
+                                    isSyncingWeights = false
+                                }
+                            }
+                        },
+                        enabled = !isSyncingWeights,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = DarkCard,
+                            disabledContainerColor = DarkCard.copy(alpha = 0.5f)
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isSyncingWeights) {
+                            CircularProgressIndicator(
+                                color = GarminCyan,
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Scansione nuove attività...", color = GarminCyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        } else {
+                            Icon(Icons.Default.Sync, contentDescription = null, tint = GarminCyan, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("🔄 Sincronizza Nuovi Pesi da Garmin", color = GarminCyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // 2. Tasto Applica Nuovi Pesi alle Schede Garmin
+                    Button(
+                        onClick = {
+                            if (!isApplyingWeights) {
+                                isApplyingWeights = true
+                                statusMessage = "⏳ Applicazione carichi registrati alle schede Garmin in corso..."
+                                coroutineScope.launch {
+                                    val aRes = garminClient.applyWeights(seduta = selectedWeightFilter)
+                                    if (aRes.isSuccess) {
+                                        statusMessage = aRes.getOrThrow()
+                                        refreshWorkouts()
+                                    } else {
+                                        statusMessage = "❌ Errore: ${aRes.exceptionOrNull()?.localizedMessage ?: "Errore applicazione"}"
+                                    }
+                                    isApplyingWeights = false
+                                }
+                            }
+                        },
+                        enabled = !isApplyingWeights && weightsList.isNotEmpty(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GarminCyan,
+                            disabledContainerColor = GarminCyan.copy(alpha = 0.4f)
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isApplyingWeights) {
+                            CircularProgressIndicator(
+                                color = DarkBackground,
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Applicazione su Garmin...", color = DarkBackground, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        } else {
+                            Icon(Icons.Default.Save, contentDescription = null, tint = DarkBackground, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            val applyLabel = if (selectedWeightFilter == "ALL") "Carica Nuovi Pesi su Tutte le Schede (A, B, C)"
+                                             else "Carica Nuovi Pesi su Seduta $selectedWeightFilter"
+                            Text(applyLabel, color = DarkBackground, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
                     }
                 }

@@ -54,8 +54,11 @@ def tg_send_message(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def load_saved_weights() -> dict[str, Any]:
-    """Carica il database persistente dei pesi da data/exercise_weights.json."""
-    if not WEIGHTS_FILE.exists():
+    """Carica il database persistente dei pesi da /tmp o da data/exercise_weights.json."""
+    tmp_path = Path("/tmp/exercise_weights.json")
+    target_path = tmp_path if tmp_path.exists() else WEIGHTS_FILE
+
+    if not target_path.exists():
         return {
             "last_synced_at": None,
             "processed_activity_ids": [],
@@ -63,7 +66,7 @@ def load_saved_weights() -> dict[str, Any]:
             "by_seduta": {"A": {}, "B": {}, "C": {}},
         }
     try:
-        with open(WEIGHTS_FILE, "r", encoding="utf-8") as f:
+        with open(target_path, "r", encoding="utf-8") as f:
             return json.load(f)
     except Exception as e:
         logger.error(f"Errore lettura exercise_weights.json: {e}")
@@ -76,13 +79,21 @@ def load_saved_weights() -> dict[str, Any]:
 
 
 def save_saved_weights(data: dict[str, Any]) -> None:
-    """Salva il database persistente dei pesi."""
+    """Salva il database persistente dei pesi su /tmp e, se possibile, in data/exercise_weights.json."""
+    # Salva sempre in /tmp per ambiente Serverless Vercel
+    try:
+        tmp_path = Path("/tmp/exercise_weights.json")
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        logger.warning(f"Errore salvataggio /tmp/exercise_weights.json: {e}")
+
     try:
         WEIGHTS_FILE.parent.mkdir(parents=True, exist_ok=True)
         with open(WEIGHTS_FILE, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
     except Exception as e:
-        logger.error(f"Errore salvataggio exercise_weights.json: {e}")
+        logger.debug(f"Impossibile scrivere su {WEIGHTS_FILE} (normale su Vercel read-only filesystem): {e}")
 
 
 def extract_weights_from_exercise_sets(sets_data: dict[str, Any]) -> dict[str, float]:

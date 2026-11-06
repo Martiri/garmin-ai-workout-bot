@@ -1,18 +1,19 @@
 {
-  "last_synced_at": "2026-11-05T08:36:18.421639",
+  "last_synced_at": "2026-11-06T23:31:38.267095",
   "processed_activity_ids": [
     24943296880,
-    24967572082
+    24967572082,
+    24990074411
   ],
   "by_exercise": {
     "INDOOR_BIKE:STATIONARY_BIKE": 0.0,
     "SHRUG:SCAPULAR_RETRACTION": 0.0,
     "WARM_UP:STRETCH_LUNGING_HIP_FLEXOR": 0.0,
-    "CRUNCH:LEG_EXTENSIONS": 30.0,
-    "ROW:T_BAR_ROW": 10.0,
-    "BENCH_PRESS:NEUTRAL_GRIP_DUMBBELL_INCLINE_BENCH_PRESS": 10.0,
-    "HIP_STABILITY:STANDING_HIP_ABDUCTION": 30.0,
-    "LEG_CURL:LEG_CURL": 35.0,
+    "CRUNCH:LEG_EXTENSIONS": 15.0,
+    "ROW:T_BAR_ROW": 15.0,
+    "BENCH_PRESS:NEUTRAL_GRIP_DUMBBELL_INCLINE_BENCH_PRESS": 55.0,
+    "HIP_STABILITY:STANDING_HIP_ABDUCTION": 45.0,
+    "LEG_CURL:LEG_CURL": 30.0,
     "HIP_STABILITY:DEAD_BUG": 0.0,
     "PULL_UP:LAT_PULLDOWN": 40.0,
     "BENCH_PRESS:NEUTRAL_GRIP_DUMBBELL_BENCH_PRESS": 35.0,
@@ -49,9 +50,17 @@
       }
     },
     "C": {
-      "activity_id": null,
-      "date": null,
-      "weights": {}
+      "activity_id": 24990074411,
+      "activity_name": "Venerdì - Seduta C (W1)",
+      "date": "2026-11-06",
+      "weights": {
+        "CRUNCH:LEG_EXTENSIONS": 15.0,
+        "LEG_CURL:LEG_CURL": 30.0,
+        "ROW:T_BAR_ROW": 15.0,
+        "BENCH_PRESS:NEUTRAL_GRIP_DUMBBELL_INCLINE_BENCH_PRESS": 55.0,
+        "HIP_STABILITY:STANDING_HIP_ABDUCTION": 45.0,
+        "HIP_STABILITY:DEAD_BUG": 0.0
+      }
     }
   }
 }
