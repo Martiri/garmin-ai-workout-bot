@@ -113,11 +113,137 @@ class GarminApiClient(private val context: Context) {
         }
     }
 
+    suspend fun deleteWorkout(workoutId: Long): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().put("workout_id", workoutId).toString()
+            val reqBody = payload.toRequestBody(jsonMediaType)
+            val req = Request.Builder()
+                .url("$baseUrl/api/delete_workout")
+                .post(reqBody)
+                .build()
+            val resp = httpClient.newCall(req).execute()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Eliminazione fallita: $body"))
+            }
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getWorkoutDetail(workoutId: Long): Result<WorkoutDetailModel> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url("$baseUrl/api/workout_detail?workout_id=$workoutId")
+                .get()
+                .build()
+            val resp = httpClient.newCall(req).execute()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Lettura dettagli fallita: $body"))
+            }
+            val json = JSONObject(body)
+            val wName = json.optString("workoutName", "Senza nome")
+            val sType = json.optJSONObject("sportType")?.optString("sportTypeKey") ?: "strength_training"
+            val desc = json.optString("description", "")
+
+            val stepList = mutableListOf<WorkoutStepModel>()
+            val segments = json.optJSONArray("workoutSegments") ?: JSONArray()
+            for (s in 0 until segments.length()) {
+                val seg = segments.getJSONObject(s)
+                val steps = seg.optJSONArray("workoutSteps") ?: JSONArray()
+                for (st in 0 until steps.length()) {
+                    val stepObj = steps.getJSONObject(st)
+                    val sOrder = stepObj.optInt("stepOrder", st + 1)
+                    val sTypeKey = stepObj.optJSONObject("stepType")?.optString("stepTypeKey") ?: "interval"
+                    val endCond = stepObj.optJSONObject("endCondition")?.optString("conditionTypeKey") ?: "lap.button"
+                    val endVal = stepObj.optDouble("endConditionValue", 0.0)
+                    val weight = if (stepObj.has("weight")) stepObj.optDouble("weight") else null
+                    val exName = stepObj.optString("exerciseName", "").ifBlank {
+                        stepObj.optJSONObject("category")?.optString("categoryKey") ?: ""
+                    }
+                    val notes = stepObj.optString("description", "")
+
+                    stepList.add(
+                        WorkoutStepModel(
+                            stepOrder = sOrder,
+                            stepType = sTypeKey,
+                            exerciseName = exName,
+                            endCondition = endCond,
+                            endConditionValue = endVal,
+                            weightKg = weight,
+                            notes = notes
+                        )
+                    )
+                }
+            }
+
+            Result.success(
+                WorkoutDetailModel(
+                    workoutId = workoutId,
+                    workoutName = wName,
+                    sportType = sType,
+                    description = desc,
+                    steps = stepList,
+                    rawJson = body
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     data class WorkoutItemModel(
         val workoutId: Long,
         val workoutName: String,
         val sportType: String,
         val updatedDate: String
+    )
+
+    data class WorkoutDetailModel(
+        val workoutId: Long,
+        val workoutName: String,
+        val sportType: String,
+        val description: String,
+        val steps: List<WorkoutStepModel>,
+        val rawJson: String
+    ) {
+        fun toReadableSummary(): String {
+            val sb = StringBuilder()
+            sb.appendLine("📋 **$workoutName** (ID: $workoutId)")
+            if (description.isNotBlank()) sb.appendLine("Descrizione: $description")
+            sb.appendLine("\n**Passi ed Esercizi:**")
+            for (s in steps) {
+                val typeIcon = when (s.stepType) {
+                    "warmup" -> "🔥 Riscaldamento"
+                    "cooldown" -> "🧊 Defaticamento"
+                    "recovery" -> "⏳ Recupero"
+                    else -> "🏋️ Esercizio"
+                }
+                val condStr = when {
+                    s.endCondition.contains("lap") -> "Termina con: Tasto LAP"
+                    s.endCondition.contains("time") -> "Durata: ${s.endConditionValue.toInt()}s"
+                    s.endCondition.contains("reps") || s.endCondition.contains("iteration") -> "Ripetizioni: ${s.endConditionValue.toInt()}"
+                    else -> "${s.endCondition} (${s.endConditionValue})"
+                }
+                val weightStr = if (s.weightKg != null && s.weightKg > 0) " | Carico: ${s.weightKg} kg" else ""
+                val exStr = if (s.exerciseName.isNotBlank()) ": ${s.exerciseName}" else ""
+                val notesStr = if (s.notes.isNotBlank()) " (${s.notes})" else ""
+                sb.appendLine("${s.stepOrder}. $typeIcon$exStr - $condStr$weightStr$notesStr")
+            }
+            return sb.toString().trim()
+        }
+    }
+
+    data class WorkoutStepModel(
+        val stepOrder: Int,
+        val stepType: String,
+        val exerciseName: String,
+        val endCondition: String,
+        val endConditionValue: Double,
+        val weightKg: Double?,
+        val notes: String
     )
 
     data class DailyWellnessData(

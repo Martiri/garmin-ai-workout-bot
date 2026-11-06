@@ -159,7 +159,11 @@ class HealthConnectManager(private val context: Context) {
             measurementMethod = Vo2MaxRecord.MEASUREMENT_METHOD_OTHER,
             metadata = createMetadata()
         )
-        healthConnectClient.insertRecords(listOf(vo2Record))
+        runCatching {
+            healthConnectClient.insertRecords(listOf(vo2Record))
+        }.onFailure { e ->
+            android.util.Log.w("HealthConnect", "syncVo2Max non critico: ${e.message}")
+        }
     }
 
     suspend fun syncDailyActivity(
@@ -212,7 +216,11 @@ class HealthConnectManager(private val context: Context) {
         }
 
         if (records.isNotEmpty()) {
-            healthConnectClient.insertRecords(records)
+            runCatching {
+                healthConnectClient.insertRecords(records)
+            }.onFailure { e ->
+                android.util.Log.w("HealthConnect", "syncDailyActivity non critico: ${e.message}")
+            }
         }
     }
 

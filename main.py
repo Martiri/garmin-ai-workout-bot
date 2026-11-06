@@ -1264,6 +1264,23 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 start_response("500 Internal Server Error", [("Content-Type", "application/json")])
                 return [json.dumps({"error": str(e)}).encode("utf-8")]
 
+        if path.endswith("/api/workout_detail"):
+            try:
+                qs = environ.get("QUERY_STRING", "")
+                parsed_qs = urllib.parse.parse_qs(qs)
+                w_id = parsed_qs.get("workout_id", [""])[0]
+                if not w_id:
+                    start_response("400 Bad Request", [("Content-Type", "application/json")])
+                    return [b'{"error": "Parametro workout_id mancante"}']
+                mgr = GarminWorkoutManager()
+                detail = mgr.get_workout_detail(w_id)
+                start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+                return [json.dumps(detail).encode("utf-8")]
+            except Exception as e:
+                logger.exception("Errore GET /api/workout_detail")
+                start_response("500 Internal Server Error", [("Content-Type", "application/json")])
+                return [json.dumps({"error": str(e)}).encode("utf-8")]
+
         if path.endswith("/api/wellness"):
             try:
                 import datetime
@@ -1367,6 +1384,26 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
             return [json.dumps(res).encode("utf-8")]
         except Exception as e:
             logger.exception("Errore POST /api/upload_workout")
+            start_response("500 Internal Server Error", [("Content-Type", "application/json")])
+            return [json.dumps({"error": str(e)}).encode("utf-8")]
+
+    if path.endswith("/api/delete_workout"):
+        try:
+            del_data = json.loads(request_body.decode("utf-8")) if request_body else {}
+            w_id = del_data.get("workout_id")
+            if not w_id:
+                qs = environ.get("QUERY_STRING", "")
+                parsed_qs = urllib.parse.parse_qs(qs)
+                w_id = parsed_qs.get("workout_id", [""])[0]
+            if not w_id:
+                start_response("400 Bad Request", [("Content-Type", "application/json")])
+                return [b'{"error": "Parametro workout_id mancante"}']
+            mgr = GarminWorkoutManager()
+            mgr.delete_workout(w_id)
+            start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+            return [json.dumps({"status": "deleted", "workout_id": w_id}).encode("utf-8")]
+        except Exception as e:
+            logger.exception("Errore POST /api/delete_workout")
             start_response("500 Internal Server Error", [("Content-Type", "application/json")])
             return [json.dumps({"error": str(e)}).encode("utf-8")]
 

@@ -100,6 +100,7 @@ fun MainAppScaffold(
     geminiApiKey: String
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var chatInitialPrompt by remember { mutableStateOf<String?>(null) }
 
     // contentWindowInsets = WindowInsets.safeDrawing protegge da qualsiasi sovrapposizione con le icone HyperOS 3
     Scaffold(
@@ -158,9 +159,23 @@ fun MainAppScaffold(
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
-                0 -> WorkoutScreen(garminClient = garminClient)
-                1 -> ScannerScreen(geminiClient = geminiClient, apiKey = geminiApiKey)
-                2 -> HealthScreen(garminClient = garminClient, healthConnectManager = healthConnectManager)
+                0 -> WorkoutScreen(
+                    garminClient = garminClient,
+                    onEditWithAi = { workoutName, workoutId ->
+                        chatInitialPrompt = "Voglio modificare l'allenamento: '$workoutName' (ID: $workoutId). Ecco cosa vorrei cambiare: "
+                        selectedTab = 1
+                    }
+                )
+                1 -> ScannerScreen(
+                    geminiClient = geminiClient,
+                    garminClient = garminClient,
+                    apiKey = geminiApiKey,
+                    initialPrompt = chatInitialPrompt
+                )
+                2 -> HealthScreen(
+                    garminClient = garminClient,
+                    healthConnectManager = healthConnectManager
+                )
             }
         }
     }

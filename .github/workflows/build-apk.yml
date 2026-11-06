@@ -73,14 +73,15 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
-          tag_name: v1.0.0
-          name: "Garmin AI Coach v1.0.0"
+          tag_name: v1.0.1
+          name: "Garmin AI Coach v1.0.1"
           body: |
-            ### Garmin AI Coach per Xiaomi POCO F7 (Android 16 / HyperOS 3)
-            - 🏋️ **Allenamenti & Pesi**: visualizzazione schede, cambio rapido settimane W1-W8 (Palestra) e W1-W9 (Volpe).
-            - 📸 **Scanner Schede**: acquisizione fotocamera/galleria e chat conversazionale con Gemini 3.8 Flash.
-            - 🩺 **Salute & Google Sync**: bridge Garmin ➔ Health Connect mascherato da Google Pixel Watch 3 per calcolare Punteggio Sonno, HRV e Prontezza su Google Health.
-            - 🛡️ **Play Protect Clean** e firma permanente RSA-2048 per aggiornamenti in-place.
+            ### Garmin AI Coach v1.0.1 per Xiaomi POCO F7 (Android 16 / HyperOS 3)
+            - 🩺 **Fix Health Connect**: risolta SecurityException per permessi ActiveCaloriesBurned e Distance; iniezione resiliente di sonno e HRV per Google Health.
+            - 🏋️ **Gestione Allenamenti**: visualizzazione dettagli completi (esercizi, serie, ripetizioni, carichi, recuperi) ed eliminazione da Garmin Connect con dialogo di conferma.
+            - 💬 **Comandi Rapidi '/' in Chat**: barra comandi veloci (LAP riscaldamento, pesi automatici, settimane W1-W8 e Volpe W1-W9).
+            - ✏️ **Modifica con AI**: selezione diretta dell'allenamento da Garmin per modificarlo conversazionalmente con Gemini 3.8 Flash.
+            - 🛡️ **Play Protect Clean & RSA-2048**: aggiornamento in-place senza perdere configurazioni.
           files: garmin-ai-coach-release.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
