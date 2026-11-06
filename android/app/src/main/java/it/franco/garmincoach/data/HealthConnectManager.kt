@@ -29,6 +29,13 @@ class HealthConnectManager(private val context: Context) {
         model = "Pixel Watch 3"
     )
 
+    private fun createMetadata(): Metadata {
+        return Metadata(
+            device = simulatedDevice,
+            recordingMethod = Metadata.RECORDING_METHOD_AUTOMATICALLY_RECORDED
+        )
+    }
+
     fun isAvailable(): Boolean {
         return HealthConnectClient.getSdkStatus(context) == HealthConnectClient.SDK_AVAILABLE
     }
@@ -47,10 +54,10 @@ class HealthConnectManager(private val context: Context) {
         val zoneOffset = ZoneId.systemDefault().rules.getOffset(startTime)
         val hcStages = stages.mapNotNull { item ->
             val stageType = when (item.stage.lowercase()) {
-                "deep" -> SleepSessionRecord.StageType.STAGE_TYPE_DEEP
-                "light" -> SleepSessionRecord.StageType.STAGE_TYPE_LIGHT
-                "rem" -> SleepSessionRecord.StageType.STAGE_TYPE_REM
-                "awake" -> SleepSessionRecord.StageType.STAGE_TYPE_AWAKE
+                "deep" -> SleepSessionRecord.STAGE_TYPE_DEEP
+                "light" -> SleepSessionRecord.STAGE_TYPE_LIGHT
+                "rem" -> SleepSessionRecord.STAGE_TYPE_REM
+                "awake" -> SleepSessionRecord.STAGE_TYPE_AWAKE
                 else -> null
             }
             stageType?.let {
@@ -70,7 +77,7 @@ class HealthConnectManager(private val context: Context) {
             title = "Sonno Garmin (Pixel Watch)",
             notes = "Sincronizzato da Garmin AI Coach",
             stages = hcStages,
-            metadata = Metadata.manualEntry(device = simulatedDevice)
+            metadata = createMetadata()
         )
 
         val recordsToInsert = mutableListOf<Record>(sleepRecord)
@@ -80,7 +87,7 @@ class HealthConnectManager(private val context: Context) {
                 time = startTime.plusSeconds((endTime.epochSecond - startTime.epochSecond) / 2),
                 zoneOffset = zoneOffset,
                 rate = avgRespiration,
-                metadata = Metadata.manualEntry(device = simulatedDevice)
+                metadata = createMetadata()
             )
             recordsToInsert.add(respRecord)
         }
@@ -110,7 +117,7 @@ class HealthConnectManager(private val context: Context) {
                 endTime = endTime,
                 endZoneOffset = zoneOffset,
                 samples = hrSamples,
-                metadata = Metadata.manualEntry(device = simulatedDevice)
+                metadata = createMetadata()
             )
             records.add(hrRecord)
         }
@@ -120,7 +127,7 @@ class HealthConnectManager(private val context: Context) {
                 time = startTime,
                 zoneOffset = zoneOffset,
                 beatsPerMinute = restingHrBpm,
-                metadata = Metadata.manualEntry(device = simulatedDevice)
+                metadata = createMetadata()
             )
             records.add(rhrRecord)
         }
@@ -137,7 +144,7 @@ class HealthConnectManager(private val context: Context) {
             time = timestamp,
             zoneOffset = zoneOffset,
             heartRateVariabilityMillis = rmssdMs,
-            metadata = Metadata.manualEntry(device = simulatedDevice)
+            metadata = createMetadata()
         )
         healthConnectClient.insertRecords(listOf(hrvRecord))
     }
@@ -150,7 +157,7 @@ class HealthConnectManager(private val context: Context) {
             zoneOffset = zoneOffset,
             vo2MillilitersPerMinuteKilogram = vo2Value,
             measurementMethod = Vo2MaxRecord.MEASUREMENT_METHOD_OTHER,
-            metadata = Metadata.manualEntry(device = simulatedDevice)
+            metadata = createMetadata()
         )
         healthConnectClient.insertRecords(listOf(vo2Record))
     }
@@ -173,7 +180,7 @@ class HealthConnectManager(private val context: Context) {
                     endTime = endTime,
                     endZoneOffset = zoneOffset,
                     count = steps,
-                    metadata = Metadata.manualEntry(device = simulatedDevice)
+                    metadata = createMetadata()
                 )
             )
         }
@@ -186,7 +193,7 @@ class HealthConnectManager(private val context: Context) {
                     endTime = endTime,
                     endZoneOffset = zoneOffset,
                     energy = Energy.kilocalories(caloriesKcal),
-                    metadata = Metadata.manualEntry(device = simulatedDevice)
+                    metadata = createMetadata()
                 )
             )
         }
@@ -199,7 +206,7 @@ class HealthConnectManager(private val context: Context) {
                     endTime = endTime,
                     endZoneOffset = zoneOffset,
                     distance = Length.meters(distanceMeters),
-                    metadata = Metadata.manualEntry(device = simulatedDevice)
+                    metadata = createMetadata()
                 )
             )
         }
