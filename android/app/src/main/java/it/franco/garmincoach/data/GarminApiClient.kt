@@ -76,6 +76,53 @@ class GarminApiClient(private val context: Context) {
         }
     }
 
+    data class ApplyWeekResult(
+        val status: String,
+        val message: String,
+        val workouts: List<String>
+    )
+
+    suspend fun applyPlanWeek(
+        plan: String,
+        week: Int,
+        seduta: String = "ALL"
+    ): Result<ApplyWeekResult> = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject().apply {
+                put("plan", plan)
+                put("week", week)
+                put("seduta", seduta)
+                put("replace_existing", true)
+            }
+            val req = Request.Builder()
+                .url("$baseUrl/api/apply_plan_week")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            val resp = httpClient.newCall(req).execute()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Errore aggiornamento settimana: $body"))
+            }
+            val json = JSONObject(body)
+            val wArr = json.optJSONArray("workouts")
+            val wList = mutableListOf<String>()
+            if (wArr != null) {
+                for (i in 0 until wArr.length()) {
+                    wList.add(wArr.getString(i))
+                }
+            }
+            Result.success(
+                ApplyWeekResult(
+                    status = json.optString("status", "ok"),
+                    message = json.optString("message", "Settimana aggiornata con successo!"),
+                    workouts = wList
+                )
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     private fun parseWellnessJson(json: JSONObject, defaultDateStr: String): DailyWellnessData {
         val dateStr = json.optString("date", defaultDateStr)
         val levelsList = mutableListOf<SleepLevelItem>()

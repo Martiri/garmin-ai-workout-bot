@@ -17,6 +17,11 @@ import java.util.concurrent.TimeUnit
 
 class GeminiApiClient(private val context: Context) {
 
+    data class AiResponse(
+        val message: String,
+        val proposalJson: String? = null
+    )
+
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -26,12 +31,12 @@ class GeminiApiClient(private val context: Context) {
 
     private val backendUrl = "https://garmin-ai-workout-bot.vercel.app/api/ai_chat"
 
-    suspend fun analyzeWorkoutSheet(
+    suspend fun analyzeWorkout(
         apiKey: String,
         imageBitmap: Bitmap?,
         userText: String,
         chatHistory: List<Pair<String, String>> = emptyList()
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<AiResponse> = withContext(Dispatchers.IO) {
         if (apiKey.isBlank()) {
             return@withContext callBackendAi(imageBitmap, userText, chatHistory)
         }
@@ -85,10 +90,9 @@ class GeminiApiClient(private val context: Context) {
                     1. Riscaldamento in palestra: Cyclette a tempo (5 min), Mobilità Generale e Specifica SEMPRE con Tasto LAP (use_lap_button=true, duration=0).
                     2. Corsa: dopo il riscaldamento continuo (10 min), inserisci sempre 'Tecnica di corsa e attivazione' con Tasto LAP prima delle ripetute.
                     3. Z2 cardiaca -> imposta sempre Zona 3 Garmin.
-                    4. Restituisci una proposta formattata e chiara in italiano."""
+                    4. Rispondi in italiano con tono chiaro, incoraggiante e preciso."""
                 )
             )
-            systemInstruction.put("parts", sysParts)
             payload.put("systemInstruction", systemInstruction)
 
             val req = Request.Builder()
@@ -98,14 +102,16 @@ class GeminiApiClient(private val context: Context) {
 
             val resp = httpClient.newCall(req).execute()
             val respBody = resp.body?.string().orEmpty()
+
             if (!resp.isSuccessful) {
-                return@withContext Result.failure(IOException("Errore Gemini ${resp.code}: $respBody"))
+                // Fallback sul backend Vercel se l'API key locale dà errore
+                return@withContext callBackendAi(imageBitmap, userText, chatHistory)
             }
 
             val jsonResp = JSONObject(respBody)
             val candidates = jsonResp.optJSONArray("candidates")
             if (candidates == null || candidates.length() == 0) {
-                return@withContext Result.failure(IOException("Nessuna risposta da Gemini"))
+                return@withContext callBackendAi(imageBitmap, userText, chatHistory)
             }
             val textOutput = candidates.getJSONObject(0)
                 .getJSONObject("content")
@@ -113,9 +119,24 @@ class GeminiApiClient(private val context: Context) {
                 .getJSONObject(0)
                 .getString("text")
 
-            Result.success(textOutput)
+            Result.success(AiResponse(message = textOutput, proposalJson = null))
         } catch (e: Exception) {
-            Result.failure(e)
+            // Fallback sul backend Vercel
+            callBackendAi(imageBitmap, userText, chatHistory)
+        }
+    }
+
+    suspend fun analyzeWorkoutSheet(
+        apiKey: String,
+        imageBitmap: Bitmap?,
+        userText: String,
+        chatHistory: List<Pair<String, String>> = emptyList()
+    ): Result<String> {
+        val res = analyzeWorkout(apiKey, imageBitmap, userText, chatHistory)
+        return if (res.isSuccess) {
+            Result.success(res.getOrThrow().message)
+        } else {
+            Result.failure(res.exceptionOrNull() ?: Exception("Errore sconosciuto"))
         }
     }
 
@@ -123,7 +144,7 @@ class GeminiApiClient(private val context: Context) {
         imageBitmap: Bitmap?,
         userText: String,
         chatHistory: List<Pair<String, String>>
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<AiResponse> = withContext(Dispatchers.IO) {
         try {
             val payload = JSONObject()
             payload.put("prompt", if (userText.isNotBlank()) userText else "Estrai e struttura questo allenamento per Garmin Connect rispettando le regole.")
@@ -155,7 +176,10 @@ class GeminiApiClient(private val context: Context) {
 
             val json = JSONObject(respBody)
             val textOutput = json.optString("response", "Elaborazione completata.")
-            Result.success(textOutput)
+            val proposalObj = json.optJSONObject("proposal")
+            val proposalJson = proposalObj?.toString()
+
+            Result.success(AiResponse(message = textOutput, proposalJson = proposalJson))
         } catch (e: Exception) {
             Result.failure(e)
         }

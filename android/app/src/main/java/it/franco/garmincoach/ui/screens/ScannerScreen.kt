@@ -11,12 +11,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import it.franco.garmincoach.ChatMessageItem
 import it.franco.garmincoach.data.GarminApiClient
 import it.franco.garmincoach.data.GeminiApiClient
 import it.franco.garmincoach.ui.theme.*
@@ -34,13 +37,14 @@ import kotlinx.coroutines.launch
 fun ScannerScreen(
     geminiClient: GeminiApiClient,
     garminClient: GarminApiClient,
-    apiKey: String,
+    messages: SnapshotStateList<ChatMessageItem>,
     initialPrompt: String? = null,
+    onInitialPromptConsumed: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("garmin_coach_prefs", Context.MODE_PRIVATE) }
-    var effectiveApiKey by remember { mutableStateOf(apiKey.ifBlank { prefs.getString("gemini_api_key", "").orEmpty() }) }
+    var effectiveApiKey by remember { mutableStateOf(prefs.getString("gemini_api_key", "").orEmpty()) }
     var showApiKeyDialog by remember { mutableStateOf(false) }
     var apiKeyInput by remember { mutableStateOf(effectiveApiKey) }
 
@@ -48,17 +52,70 @@ fun ScannerScreen(
     var selectedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var inputText by remember { mutableStateOf("") }
     var isAnalyzing by remember { mutableStateOf(false) }
-    val messages = remember { mutableStateListOf<Pair<String, String>>() }
+
+    val listState = rememberLazyListState()
 
     var showQuickCommands by remember { mutableStateOf(false) }
     var showWorkoutPicker by remember { mutableStateOf(false) }
     var workoutsForPicker by remember { mutableStateOf<List<GarminApiClient.WorkoutItemModel>>(emptyList()) }
     var isLoadingPicker by remember { mutableStateOf(false) }
 
+    // Gestione prompt iniziale passato dall'elenco allenamenti
     LaunchedEffect(initialPrompt) {
         if (!initialPrompt.isNullOrBlank()) {
             inputText = initialPrompt
-            messages.add("assistant" to "Pronto a modificare l'allenamento! Scrivi i dettagli della modifica da apportare oppure usa i comandi rapidi sotto.")
+            onInitialPromptConsumed?.invoke()
+        }
+    }
+
+    // Auto-scroll verso il fondo quando arrivano nuovi messaggi
+    LaunchedEffect(messages.size, isAnalyzing) {
+        if (messages.isNotEmpty()) {
+            listState.animateScrollToItem(messages.size - 1)
+        }
+    }
+
+    fun sendMessage(text: String, bitmap: Bitmap? = null) {
+        val userMsg = text.trim()
+        if (userMsg.isBlank() && bitmap == null) return
+
+        messages.add(
+            ChatMessageItem(
+                role = "user",
+                text = if (userMsg.isNotBlank()) userMsg else "📸 Analizza questa foto della scheda d'allenamento"
+            )
+        )
+        inputText = ""
+        showQuickCommands = false
+        isAnalyzing = true
+
+        coroutineScope.launch {
+            val historyPairs = messages.map { it.role to it.text }
+            val res = geminiClient.analyzeWorkout(
+                apiKey = effectiveApiKey,
+                imageBitmap = bitmap,
+                userText = userMsg,
+                chatHistory = historyPairs
+            )
+            if (res.isSuccess) {
+                val aiResp = res.getOrThrow()
+                messages.add(
+                    ChatMessageItem(
+                        role = "assistant",
+                        text = aiResp.message,
+                        proposalJson = aiResp.proposalJson
+                    )
+                )
+                selectedBitmap = null
+            } else {
+                messages.add(
+                    ChatMessageItem(
+                        role = "assistant",
+                        text = "❌ Errore durante l'elaborazione: ${res.exceptionOrNull()?.localizedMessage ?: "Errore di connessione"}"
+                    )
+                )
+            }
+            isAnalyzing = false
         }
     }
 
@@ -67,22 +124,7 @@ fun ScannerScreen(
     ) { bitmap: Bitmap? ->
         if (bitmap != null) {
             selectedBitmap = bitmap
-            messages.add("user" to "📸 Foto della scheda scattata. Avvio analisi...")
-            isAnalyzing = true
-            coroutineScope.launch {
-                val res = geminiClient.analyzeWorkoutSheet(
-                    apiKey = effectiveApiKey,
-                    imageBitmap = bitmap,
-                    userText = "Analizza questa scheda ed estrai tutti gli esercizi per Garmin Connect.",
-                    chatHistory = messages
-                )
-                if (res.isSuccess) {
-                    messages.add("assistant" to res.getOrThrow())
-                } else {
-                    messages.add("assistant" to "❌ Errore durante l'analisi: ${res.exceptionOrNull()?.localizedMessage}")
-                }
-                isAnalyzing = false
-            }
+            sendMessage("Analizza questa scheda ed estrai tutti gli esercizi per Garmin Connect.", bitmap)
         }
     }
 
@@ -96,22 +138,7 @@ fun ScannerScreen(
                 inputStream?.close()
                 if (bitmap != null) {
                     selectedBitmap = bitmap
-                    messages.add("user" to "🖼️ Immagine scheda caricata. Avvio analisi...")
-                    isAnalyzing = true
-                    coroutineScope.launch {
-                        val res = geminiClient.analyzeWorkoutSheet(
-                            apiKey = effectiveApiKey,
-                            imageBitmap = bitmap,
-                            userText = "Analizza questa scheda ed estrai tutti gli esercizi per Garmin Connect.",
-                            chatHistory = messages
-                        )
-                        if (res.isSuccess) {
-                            messages.add("assistant" to res.getOrThrow())
-                        } else {
-                            messages.add("assistant" to "❌ Errore durante l'analisi: ${res.exceptionOrNull()?.localizedMessage}")
-                        }
-                        isAnalyzing = false
-                    }
+                    sendMessage("Analizza questa scheda ed estrai tutti gli esercizi per Garmin Connect.", bitmap)
                 }
             }
         }
@@ -131,13 +158,13 @@ fun ScannerScreen(
         ) {
             Column {
                 Text(
-                    text = "Scanner Schede & AI",
+                    text = "Assistente Allenamenti AI",
                     color = TextPrimary,
-                    fontSize = 24.sp,
+                    fontSize = 22.sp,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "Gemini 3.8 Flash Multimodale",
+                    text = "Chat rapida & Scanner Schede Garmin",
                     color = TextSecondary,
                     fontSize = 13.sp
                 )
@@ -151,7 +178,7 @@ fun ScannerScreen(
                     Icon(
                         Icons.Default.Key,
                         contentDescription = "Chiave API Gemini",
-                        tint = if (effectiveApiKey.isNotBlank()) GarminCyan else GarminOrange
+                        tint = if (effectiveApiKey.isNotBlank()) GarminCyan else TextSecondary
                     )
                 }
 
@@ -171,14 +198,14 @@ fun ScannerScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        // Box Anteprima Foto se presente
+        // Anteprima Foto se selezionata
         selectedBitmap?.let { bmp ->
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(140.dp),
+                    .height(130.dp),
                 shape = RoundedCornerShape(12.dp),
                 color = DarkCard
             ) {
@@ -196,67 +223,95 @@ fun ScannerScreen(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        // Area Messaggi / Chat
+        // Cronologia Messaggi Chat
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (messages.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 40.dp),
-                        contentAlignment = Alignment.Center
+            items(messages, key = { it.id }) { msg ->
+                val isUser = msg.role == "user"
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
+                ) {
+                    Surface(
+                        color = if (isUser) DarkCard else DarkSurface,
+                        shape = RoundedCornerShape(
+                            topStart = 16.dp,
+                            topEnd = 16.dp,
+                            bottomStart = if (isUser) 16.dp else 4.dp,
+                            bottomEnd = if (isUser) 4.dp else 16.dp
+                        ),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (isUser) GarminCyan.copy(alpha = 0.4f) else DarkBorder
+                        ),
+                        modifier = Modifier.widthIn(max = 330.dp)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(
-                                Icons.Default.DocumentScanner,
-                                contentDescription = null,
-                                tint = GarminCyan,
-                                modifier = Modifier.size(56.dp)
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
+                        Column(modifier = Modifier.padding(12.dp)) {
                             Text(
-                                text = "Scatta una foto della scheda d'allenamento",
-                                color = TextPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 16.sp
-                            )
-                            Text(
-                                text = "Oppure scrivi le modifiche direttamente qui sotto",
-                                color = TextSecondary,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-                }
-            } else {
-                items(messages) { (role, text) ->
-                    val isUser = role == "user"
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
-                    ) {
-                        Surface(
-                            color = if (isUser) DarkCard else DarkSurface,
-                            shape = RoundedCornerShape(
-                                topStart = 16.dp,
-                                topEnd = 16.dp,
-                                bottomStart = if (isUser) 16.dp else 4.dp,
-                                bottomEnd = if (isUser) 4.dp else 16.dp
-                            ),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, if (isUser) GarminCyan.copy(alpha = 0.4f) else DarkBorder),
-                            modifier = Modifier.widthIn(max = 320.dp)
-                        ) {
-                            Text(
-                                text = text,
+                                text = msg.text,
                                 color = TextPrimary,
                                 fontSize = 14.sp,
-                                modifier = Modifier.padding(12.dp)
+                                lineHeight = 20.sp
                             )
+
+                            // Se l'assistente ha generato una proposta, mostra pulsante per caricarla su Garmin Connect
+                            if (!isUser && !msg.proposalJson.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                var isUploadingProposal by remember { mutableStateOf(false) }
+                                var uploadSuccessMessage by remember { mutableStateOf<String?>(null) }
+
+                                if (uploadSuccessMessage != null) {
+                                    Text(
+                                        text = uploadSuccessMessage.orEmpty(),
+                                        color = GarminGreen,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                } else {
+                                    Button(
+                                        onClick = {
+                                            isUploadingProposal = true
+                                            coroutineScope.launch {
+                                                val upRes = garminClient.uploadWorkout(msg.proposalJson)
+                                                if (upRes.isSuccess) {
+                                                    uploadSuccessMessage = "🎉 Caricato con successo su Garmin Connect! (ID: ${upRes.getOrThrow()})"
+                                                } else {
+                                                    uploadSuccessMessage = "❌ Errore caricamento: ${upRes.exceptionOrNull()?.localizedMessage}"
+                                                }
+                                                isUploadingProposal = false
+                                            }
+                                        },
+                                        enabled = !isUploadingProposal,
+                                        colors = ButtonDefaults.buttonColors(containerColor = GarminCyan),
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        if (isUploadingProposal) {
+                                            CircularProgressIndicator(
+                                                color = DarkBackground,
+                                                modifier = Modifier.size(16.dp),
+                                                strokeWidth = 2.dp
+                                            )
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text("Invio a Garmin...", color = DarkBackground, fontSize = 12.sp)
+                                        } else {
+                                            Icon(Icons.Default.CloudUpload, contentDescription = null, tint = DarkBackground, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Text(
+                                                text = "Carica subito su Garmin Connect",
+                                                color = DarkBackground,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -265,27 +320,31 @@ fun ScannerScreen(
             if (isAnalyzing) {
                 item {
                     Row(
-                        modifier = Modifier.padding(8.dp),
+                        modifier = Modifier.padding(vertical = 4.dp, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CircularProgressIndicator(
                             color = GarminCyan,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                             strokeWidth = 2.dp
                         )
                         Spacer(modifier = Modifier.width(10.dp))
-                        Text(text = "Gemini sta elaborando la scheda...", color = TextSecondary, fontSize = 13.sp)
+                        Text(
+                            text = "L'assistente sta elaborando la richiesta...",
+                            color = TextSecondary,
+                            fontSize = 13.sp
+                        )
                     }
                 }
             }
         }
 
-        // Barra Comandi Rapidi '/' (visibile con pulsante '/' o digitando '/')
+        // Comandi Rapidi '/' (solo comandi conversazionali/modifica utili, nessun doppione della schermata Allenamenti)
         if (showQuickCommands || inputText.startsWith("/")) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
+                    .padding(vertical = 6.dp)
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -302,7 +361,7 @@ fun ScannerScreen(
                             isLoadingPicker = false
                         }
                     },
-                    label = { Text("✏️ /modifica_allenamento", fontSize = 12.sp, color = GarminCyan) }
+                    label = { Text("✏️ /seleziona_e_modifica", fontSize = 12.sp, color = GarminCyan) }
                 )
                 SuggestionChip(
                     onClick = {
@@ -320,36 +379,29 @@ fun ScannerScreen(
                 )
                 SuggestionChip(
                     onClick = {
-                        inputText = "Imposta la scheda palestra per la Settimana W"
-                        showQuickCommands = false
-                    },
-                    label = { Text("📅 /settimana_palestra", fontSize = 12.sp, color = TextPrimary) }
-                )
-                SuggestionChip(
-                    onClick = {
-                        inputText = "Imposta la tabella di corsa e traino Volpe per la Settimana W"
-                        showQuickCommands = false
-                    },
-                    label = { Text("🏃 /volpe_corsa", fontSize = 12.sp, color = TextPrimary) }
-                )
-                SuggestionChip(
-                    onClick = {
                         inputText = "Modifica il tempo di recupero tra le serie impostandolo a 90 secondi."
                         showQuickCommands = false
                     },
-                    label = { Text("⏳ /recupero", fontSize = 12.sp, color = GarminOrange) }
+                    label = { Text("⏳ /recupero_90s", fontSize = 12.sp, color = GarminOrange) }
                 )
                 SuggestionChip(
                     onClick = {
-                        inputText = "Ricalcola e rigenera l'intera proposta JSON della scheda secondo le nuove indicazioni."
+                        inputText = "Aggiungi 1 serie a tutti gli esercizi di questo allenamento."
                         showQuickCommands = false
                     },
-                    label = { Text("🔄 /rigenera_scheda", fontSize = 12.sp, color = GarminGreen) }
+                    label = { Text("➕ /aggiungi_serie", fontSize = 12.sp, color = GarminGreen) }
+                )
+                SuggestionChip(
+                    onClick = {
+                        inputText = "Togli 1 serie a tutti gli esercizi di questo allenamento."
+                        showQuickCommands = false
+                    },
+                    label = { Text("➖ /togli_serie", fontSize = 12.sp, color = TextPrimary) }
                 )
             }
         }
 
-        // Input Bar con tasto '/'
+        // Barra Input con Tasto '/'
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -374,7 +426,7 @@ fun ScannerScreen(
             TextField(
                 value = inputText,
                 onValueChange = { inputText = it },
-                placeholder = { Text("Scrivi una modifica o tocca '/'...", color = TextMuted, fontSize = 14.sp) },
+                placeholder = { Text("Scrivi o tocca '/'...", color = TextMuted, fontSize = 14.sp) },
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = DarkSurface,
                     unfocusedContainerColor = DarkSurface,
@@ -391,25 +443,7 @@ fun ScannerScreen(
             IconButton(
                 onClick = {
                     if (inputText.isNotBlank() && !isAnalyzing) {
-                        val textToSend = inputText
-                        inputText = ""
-                        showQuickCommands = false
-                        messages.add("user" to textToSend)
-                        isAnalyzing = true
-                        coroutineScope.launch {
-                            val res = geminiClient.analyzeWorkoutSheet(
-                                apiKey = effectiveApiKey,
-                                imageBitmap = selectedBitmap,
-                                userText = textToSend,
-                                chatHistory = messages
-                            )
-                            if (res.isSuccess) {
-                                messages.add("assistant" to res.getOrThrow())
-                            } else {
-                                messages.add("assistant" to "❌ Errore: ${res.exceptionOrNull()?.localizedMessage}")
-                            }
-                            isAnalyzing = false
-                        }
+                        sendMessage(inputText, selectedBitmap)
                     }
                 },
                 modifier = Modifier.background(GarminCyan, RoundedCornerShape(24.dp))
@@ -417,7 +451,7 @@ fun ScannerScreen(
                 Icon(Icons.Default.Send, contentDescription = "Invia", tint = DarkBackground)
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(10.dp))
     }
 
     // Dialog Selezione Allenamento per Modifica con AI
@@ -448,51 +482,71 @@ fun ScannerScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(workoutsForPicker) { w ->
-                            Surface(
-                                color = DarkCard,
-                                shape = RoundedCornerShape(10.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder),
-                                modifier = Modifier.fillMaxWidth(),
+                            Card(
                                 onClick = {
                                     showWorkoutPicker = false
-                                    inputText = "Voglio modificare l'allenamento '${w.workoutName}' (ID: ${w.workoutId}). Modifica: "
-                                    messages.add("assistant" to "Selezionato '${w.workoutName}'. Indicami cosa vuoi cambiare (esercizi, pesi, recuperi o riscaldamento con tasto LAP)!")
-                                }
+                                    inputText = "Voglio modificare l'allenamento '${w.workoutName}' (ID: ${w.workoutId}). Ecco cosa vorrei cambiare: "
+                                },
+                                colors = CardDefaults.cardColors(containerColor = DarkCard),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(text = w.workoutName, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                    Text(text = "Tipo: ${w.sportType} | ID: ${w.workoutId}", color = TextSecondary, fontSize = 11.sp)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Default.FitnessCenter,
+                                        contentDescription = null,
+                                        tint = GarminCyan,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column {
+                                        Text(
+                                            text = w.workoutName,
+                                            color = TextPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                        Text(
+                                            text = "ID: ${w.workoutId} • ${w.sportType}",
+                                            color = TextSecondary,
+                                            fontSize = 12.sp
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             },
-            confirmButton = {},
-            dismissButton = {
+            confirmButton = {
                 TextButton(onClick = { showWorkoutPicker = false }) {
-                    Text("Annulla", color = TextSecondary)
+                    Text("Chiudi", color = GarminCyan)
                 }
             }
         )
     }
 
-    // Dialog Configurazione Chiave Gemini API
+    // Dialog Configurazione Chiave API Gemini
     if (showApiKeyDialog) {
         AlertDialog(
             onDismissRequest = { showApiKeyDialog = false },
             containerColor = DarkSurface,
             title = {
                 Text(
-                    text = "Chiave API Gemini",
-                    color = TextPrimary,
+                    text = "Chiave API Google Gemini",
+                    color = GarminCyan,
                     fontWeight = FontWeight.Bold
                 )
             },
             text = {
                 Column {
                     Text(
-                        text = "Inserisci la tua Gemini API Key gratuita (da Google AI Studio) per abilitare la scansione delle schede e la chat con Gemini 3.8 Flash:",
+                        text = "Inserisci la tua chiave API personale di Google AI Studio (opzionale, se lasci vuoto viene usato il serverless del bot gratuito).",
                         color = TextSecondary,
                         fontSize = 13.sp
                     )
@@ -501,17 +555,22 @@ fun ScannerScreen(
                         value = apiKeyInput,
                         onValueChange = { apiKeyInput = it },
                         placeholder = { Text("AIzaSy...", color = TextMuted) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = GarminCyan,
+                            unfocusedBorderColor = DarkBorder,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        ),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        val key = apiKeyInput.trim()
-                        effectiveApiKey = key
-                        prefs.edit().putString("gemini_api_key", key).apply()
+                        effectiveApiKey = apiKeyInput.trim()
+                        prefs.edit().putString("gemini_api_key", effectiveApiKey).apply()
                         showApiKeyDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = GarminCyan)

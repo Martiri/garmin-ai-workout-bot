@@ -33,6 +33,8 @@ fun WorkoutScreen(
     var statusMessage by remember { mutableStateOf("") }
     var selectedWeek by remember { mutableIntStateOf(1) }
     var selectedPlan by remember { mutableStateOf("PALESTRA") } // PALESTRA o VOLPE
+    var selectedSeduta by remember { mutableStateOf("ALL") } // ALL, A, B, C
+    var isApplyingWeek by remember { mutableStateOf(false) }
 
     var workoutToDelete by remember { mutableStateOf<GarminApiClient.WorkoutItemModel?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
@@ -145,10 +147,36 @@ fun WorkoutScreen(
                     }
 
                     Spacer(modifier = Modifier.height(12.dp))
+                    val weekInfoText = if (selectedPlan == "PALESTRA") {
+                        when (selectedWeek) {
+                            1 -> "W1 - Carico Introduttivo (2×12–15 RPE 5)"
+                            2 -> "W2 - Scarico (-30/40%, 1–2×12–15 RPE 4–5)"
+                            3 -> "W3 - Carico Consolidamento (2×12–15 RPE 5–6)"
+                            4 -> "W4 - Scarico (Dissipare fatica, RPE 4–5)"
+                            5 -> "W5 - Carico Progressivo (3×12 RPE 6)"
+                            6 -> "W6 - Settimana Intermedia (2×12–15 RPE 5–6)"
+                            7 -> "W7 - Carico Principale (3×10–12 RPE 6–7)"
+                            else -> "W8 - Scarico e Rivalutazione (1–2×12–15)"
+                        }
+                    } else {
+                        when (selectedWeek) {
+                            1 -> "W1 - 4×400m rec 90s (Aerobico)"
+                            2 -> "W2 - 3×600m rec 90s (Aerobico)"
+                            3 -> "W3 - 4×400m rec 90s (Mantenimento)"
+                            4 -> "W4 - 5×400m rec 90s (Volume Max)"
+                            5 -> "W5 - 4×400m rec 90s (Transizione)"
+                            6 -> "W6 - 🛷 Traino Slitta 30% PC (4×15m, 22.5 kg)"
+                            7 -> "W7 - 4×400m rec 90s (Scarico attivo)"
+                            8 -> "W8 - 🛷 Traino Slitta 35% PC (4×15m, 26.5 kg)"
+                            else -> "W9 - 4×400m rec 90s (Scarico finale)"
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Settimana Selezionata: W$selectedWeek",
+                        text = weekInfoText,
                         color = GarminCyan,
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
 
@@ -163,24 +191,99 @@ fun WorkoutScreen(
                         )
                     )
 
+                    if (selectedPlan == "PALESTRA") {
+                        Text(
+                            text = "Seduta:",
+                            color = TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedSeduta == "ALL",
+                                onClick = { selectedSeduta = "ALL" },
+                                label = { Text("Tutte (A+B+C)", fontSize = 11.sp) }
+                            )
+                            FilterChip(
+                                selected = selectedSeduta == "A",
+                                onClick = { selectedSeduta = "A" },
+                                label = { Text("Lun A", fontSize = 11.sp) }
+                            )
+                            FilterChip(
+                                selected = selectedSeduta == "B",
+                                onClick = { selectedSeduta = "B" },
+                                label = { Text("Mer B", fontSize = 11.sp) }
+                            )
+                            FilterChip(
+                                selected = selectedSeduta == "C",
+                                onClick = { selectedSeduta = "C" },
+                                label = { Text("Ven C", fontSize = 11.sp) }
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                    }
+
                     Button(
                         onClick = {
-                            coroutineScope.launch {
-                                statusMessage = "🚀 Aggiorno scheda W$selectedWeek su Garmin Connect..."
-                                // Invio tramite API
+                            if (!isApplyingWeek) {
+                                isApplyingWeek = true
+                                statusMessage = "🚀 Caricamento W$selectedWeek su Garmin Connect in corso..."
+                                coroutineScope.launch {
+                                    val res = garminClient.applyPlanWeek(
+                                        plan = selectedPlan,
+                                        week = selectedWeek,
+                                        seduta = if (selectedPlan == "PALESTRA") selectedSeduta else "VOLPE"
+                                    )
+                                    if (res.isSuccess) {
+                                        val info = res.getOrThrow()
+                                        statusMessage = info.message
+                                        refreshWorkouts()
+                                    } else {
+                                        statusMessage = "❌ Errore: ${res.exceptionOrNull()?.localizedMessage ?: "Connessione fallita"}"
+                                    }
+                                    isApplyingWeek = false
+                                }
                             }
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = GarminCyan),
+                        enabled = !isApplyingWeek,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = GarminCyan,
+                            disabledContainerColor = GarminCyan.copy(alpha = 0.5f)
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(Icons.Default.Upload, contentDescription = null, tint = DarkBackground)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Aggiorna Scheda W$selectedWeek su Garmin",
-                            color = DarkBackground,
-                            fontWeight = FontWeight.Bold
-                        )
+                        if (isApplyingWeek) {
+                            CircularProgressIndicator(
+                                color = DarkBackground,
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Invio in corso a Garmin...",
+                                color = DarkBackground,
+                                fontWeight = FontWeight.Bold
+                            )
+                        } else {
+                            Icon(Icons.Default.Upload, contentDescription = null, tint = DarkBackground)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            val btnLabel = if (selectedPlan == "PALESTRA") {
+                                if (selectedSeduta == "ALL") "Carica Tutte e 3 le Sedute W$selectedWeek su Garmin"
+                                else "Carica Seduta $selectedSeduta W$selectedWeek su Garmin"
+                            } else {
+                                "Carica Tabella Volpe W$selectedWeek su Garmin"
+                            }
+                            Text(
+                                text = btnLabel,
+                                color = DarkBackground,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }

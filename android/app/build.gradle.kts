@@ -12,8 +12,8 @@ android {
         applicationId = "it.franco.garmincoach"
         minSdk = 28
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = "1.0.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -75,12 +75,6 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-
-    // Health Connect Client
-    implementation("androidx.health.connect:connect-client:1.1.0-alpha11")
-
-    // Background sync via WorkManager
-    implementation("androidx.work:work-runtime-ktx:2.10.0")
 
     // Networking e sicurezza locale
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

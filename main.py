@@ -1449,12 +1449,60 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 return [b'{"error": "Parametro workout_id mancante"}']
             mgr = GarminWorkoutManager()
             mgr.delete_workout(w_id)
-            start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
-            return [json.dumps({"status": "deleted", "workout_id": w_id}).encode("utf-8")]
         except Exception as e:
             logger.exception("Errore POST /api/delete_workout")
             start_response("500 Internal Server Error", [("Content-Type", "application/json")])
             return [json.dumps({"error": str(e)}).encode("utf-8")]
+
+    if path.endswith("/api/apply_plan_week"):
+        try:
+            req_data = json.loads(request_body.decode("utf-8")) if request_body else {}
+            plan = req_data.get("plan", "PALESTRA").upper()
+            week = int(req_data.get("week", 1))
+            seduta = req_data.get("seduta", "ALL").upper()
+            replace_existing = bool(req_data.get("replace_existing", True))
+
+            mgr = GarminWorkoutManager()
+            uploaded_workouts: list[str] = []
+
+            if plan == "VOLPE":
+                v_info = VOLPE_WEEK_CONFIG.get(week, VOLPE_WEEK_CONFIG[1])
+                prop = build_volpe_running_workout(week)
+                res = mgr.upload_proposal(prop, replace_existing=replace_existing)
+                w_name = res.get("workoutName", prop.workout_name)
+                uploaded_workouts.append(w_name)
+                msg = f"✅ Scheda '{w_name}' (W{week}: {v_info['label']}) caricata con successo su Garmin Connect!"
+            else:
+                # PALESTRA
+                from garmin_core.weight_tracker import load_saved_weights
+                saved = load_saved_weights()
+                w_map = {k: v.get("weight_kg", 0.0) for k, v in saved.get("exercises", {}).items() if isinstance(v, dict)}
+
+                w_info = WEEK_CONFIG.get(week, WEEK_CONFIG[1])
+                if seduta == "ALL":
+                    for s_letter in ("A", "B", "C"):
+                        prop = build_coach_workout(s_letter, week, weights_map=w_map)
+                        res = mgr.upload_proposal(prop, replace_existing=replace_existing)
+                        uploaded_workouts.append(res.get("workoutName", prop.workout_name))
+                    msg = f"✅ Settimana W{week} ({w_info['label']}) completata: Sedute A, B e C caricate su Garmin Connect!"
+                else:
+                    prop = build_coach_workout(seduta, week, weights_map=w_map)
+                    res = mgr.upload_proposal(prop, replace_existing=replace_existing)
+                    w_name = res.get("workoutName", prop.workout_name)
+                    uploaded_workouts.append(w_name)
+                    msg = f"✅ Seduta {seduta} Settimana W{week} ({w_info['label']}) caricata su Garmin Connect!"
+
+            resp_payload = {
+                "status": "ok",
+                "message": msg,
+                "workouts": uploaded_workouts,
+            }
+            start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+            return [json.dumps(resp_payload).encode("utf-8")]
+        except Exception as e:
+            logger.exception("Errore POST /api/apply_plan_week")
+            start_response("500 Internal Server Error", [("Content-Type", "application/json; charset=utf-8")])
+            return [json.dumps({"status": "error", "message": str(e)}).encode("utf-8")]
 
     if path.endswith("/api/ai_chat"):
         try:

@@ -2,7 +2,6 @@ package it.franco.garmincoach
 
 import android.os.Build
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,19 +11,21 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.work.*
 import it.franco.garmincoach.data.GarminApiClient
 import it.franco.garmincoach.data.GeminiApiClient
-import it.franco.garmincoach.data.HealthConnectManager
-import it.franco.garmincoach.data.SyncWorker
-import it.franco.garmincoach.ui.screens.HealthScreen
 import it.franco.garmincoach.ui.screens.ScannerScreen
 import it.franco.garmincoach.ui.screens.WorkoutScreen
 import it.franco.garmincoach.ui.theme.*
-import java.util.concurrent.TimeUnit
+import java.util.UUID
+
+data class ChatMessageItem(
+    val id: String = UUID.randomUUID().toString(),
+    val role: String, // "user" | "assistant"
+    val text: String,
+    val proposalJson: String? = null
+)
 
 class MainActivity : ComponentActivity() {
 
@@ -52,57 +53,39 @@ class MainActivity : ComponentActivity() {
             }
         } catch (_: Exception) {}
 
-        // 3. Schedulazione background WorkManager ogni 30 minuti (a costo zero)
-        schedulePeriodicHealthSync()
-
-        // 4. Inizializzazione Client
+        // 3. Inizializzazione Client
         val garminClient = GarminApiClient(applicationContext)
         val geminiClient = GeminiApiClient(applicationContext)
-        val healthConnectManager = HealthConnectManager(applicationContext)
-
-        // Chiave API Gemini (configurabile o salvata in Preferences)
-        val geminiApiKey = "" // L'utente può inserire la sua chiave nelle impostazioni o dal .env
 
         setContent {
             GarminCoachTheme {
                 MainAppScaffold(
                     garminClient = garminClient,
-                    geminiClient = geminiClient,
-                    healthConnectManager = healthConnectManager,
-                    geminiApiKey = geminiApiKey
+                    geminiClient = geminiClient
                 )
             }
         }
-    }
-
-    private fun schedulePeriodicHealthSync() {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-
-        val syncRequest = PeriodicWorkRequestBuilder<SyncWorker>(30, TimeUnit.MINUTES)
-            .setConstraints(constraints)
-            .build()
-
-        WorkManager.getInstance(applicationContext).enqueueUniquePeriodicWork(
-            "GarminHealthSyncWorker",
-            ExistingPeriodicWorkPolicy.KEEP,
-            syncRequest
-        )
     }
 }
 
 @Composable
 fun MainAppScaffold(
     garminClient: GarminApiClient,
-    geminiClient: GeminiApiClient,
-    healthConnectManager: HealthConnectManager,
-    geminiApiKey: String
+    geminiClient: GeminiApiClient
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var chatInitialPrompt by remember { mutableStateOf<String?>(null) }
 
-    // contentWindowInsets = WindowInsets.safeDrawing protegge da qualsiasi sovrapposizione con le icone HyperOS 3
+    // Cronologia persistente della chat: non sparisce MAI passando da una schermata all'altra!
+    val chatMessages = remember {
+        mutableStateListOf<ChatMessageItem>(
+            ChatMessageItem(
+                role = "assistant",
+                text = "👋 Ciao Francesco! Sono il tuo assistente Garmin.\n\nPuoi scrivermi qualsiasi modifica (es. recuperi, serie, pesi), caricare foto di nuove schede, oppure usare i comandi rapidi '/'."
+            )
+        )
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = DarkBackground,
@@ -115,7 +98,7 @@ fun MainAppScaffold(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
                     icon = { Icon(Icons.Default.FitnessCenter, contentDescription = "Allenamenti") },
-                    label = { Text("Allenamenti", fontSize = 11.sp) },
+                    label = { Text("Allenamenti", fontSize = 12.sp) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = DarkBackground,
                         selectedTextColor = GarminCyan,
@@ -127,21 +110,8 @@ fun MainAppScaffold(
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.DocumentScanner, contentDescription = "Scanner") },
-                    label = { Text("Scanner AI", fontSize = 11.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = DarkBackground,
-                        selectedTextColor = GarminCyan,
-                        indicatorColor = GarminCyan,
-                        unselectedIconColor = TextSecondary,
-                        unselectedTextColor = TextSecondary
-                    )
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Default.Favorite, contentDescription = "Salute") },
-                    label = { Text("Salute & Sync", fontSize = 11.sp) },
+                    icon = { Icon(Icons.Default.Chat, contentDescription = "Assistente AI") },
+                    label = { Text("Assistente AI", fontSize = 12.sp) },
                     colors = NavigationBarItemDefaults.colors(
                         selectedIconColor = DarkBackground,
                         selectedTextColor = GarminCyan,
@@ -169,12 +139,9 @@ fun MainAppScaffold(
                 1 -> ScannerScreen(
                     geminiClient = geminiClient,
                     garminClient = garminClient,
-                    apiKey = geminiApiKey,
-                    initialPrompt = chatInitialPrompt
-                )
-                2 -> HealthScreen(
-                    garminClient = garminClient,
-                    healthConnectManager = healthConnectManager
+                    messages = chatMessages,
+                    initialPrompt = chatInitialPrompt,
+                    onInitialPromptConsumed = { chatInitialPrompt = null }
                 )
             }
         }

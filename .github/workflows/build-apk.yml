@@ -78,14 +78,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
         with:
-          tag_name: v1.0.3
-          name: "Garmin AI Coach v1.0.3"
+          tag_name: v1.0.4
+          name: "Garmin AI Coach v1.0.4"
           body: |
-            ### Garmin AI Coach v1.0.3 per Xiaomi POCO F7 (Android 16 / HyperOS 3)
-            - 💓 **Punteggio Sonno Sbloccato**: iniezione della traccia cardiaca notturna continua (250 campioni HR da Garmin Connect) e delle 25 fasi alternate (Deep, REM, Light) necessarie per il calcolo del punteggio sonno e riposo in Google Health / Fitbit.
-            - ⚡ **Sincronizzazione Storico 7 Giorni**: nuovo pulsante dedicato per iniettare l'intera baseline delle ultime 7 notti e completare la calibrazione della **Prontezza (Daily Readiness)**.
-            - 🔑 **Keystore RSA-2048 Permanente**: aggiornamento in-place automatico.
-            - 🤖 **Cloud AI Gemini 3.8 Flash**: supporto sia con chiave API personale che con fallback automatico serverless.
+            ### Garmin AI Coach v1.0.4 per Xiaomi POCO F7 (Android 16 / HyperOS 3)
+            - 🏋️ **Caricamento Settimane W1–W8 (Palestra A, B, C) e W1–W9 (Corsa/Traino Volpe)**: ora perfettamente integrato con le API backend Garmin Connect per caricare con un solo tocco tutte le sedute o la singola seduta selezionata.
+            - 💬 **Assistente AI Reattivo & Cronologia Persistente**: i messaggi rimangono sempre visibili e non scompaiono mai cambiando schermata.
+            - ⚡ **Pulsante 'Carica subito su Garmin' nelle Bolle AI**: carica istantaneamente qualsiasi proposta generata o modificata dall'assistente, proprio come nel bot Telegram!
+            - 🧹 **Comandi Rapidi '/' Puliti**: eliminati comandi duplicati dalla chat, mantenuti solo i comandi di modifica fine (`/lap_riscaldamento`, `/pesi_automatici`, `/recupero_90s`, `/aggiungi_serie`, `/togli_serie`, `/seleziona_e_modifica`).
+            - 🚀 **App Snella & Veloce**: rimossa Health Connect per azzerare complessità e concentrare l'app al 100% sulla gestione allenamenti e Gemini AI.
+            - 🔑 **Firma Permanente RSA-2048**: aggiornamento in-place automatico (zero disinstallazioni).
             - 🛡️ **100% Play Protect Clean**.
           files: garmin-ai-coach-release.apk
         env:
