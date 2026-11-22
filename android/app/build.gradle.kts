@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "it.franco.garmincoach"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "it.franco.garmincoach"
