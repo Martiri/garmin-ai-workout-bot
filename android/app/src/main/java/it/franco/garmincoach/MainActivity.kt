@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.franco.garmincoach.data.GarminApiClient
 import it.franco.garmincoach.data.GeminiApiClient
+import it.franco.garmincoach.ui.screens.DriveSyncScreen
 import it.franco.garmincoach.ui.screens.ScannerScreen
 import it.franco.garmincoach.ui.screens.WorkoutScreen
 import it.franco.garmincoach.ui.theme.*
@@ -120,6 +121,19 @@ fun MainAppScaffold(
                         unselectedTextColor = TextSecondary
                     )
                 )
+                NavigationBarItem(
+                    selected = selectedTab == 2,
+                    onClick = { selectedTab = 2 },
+                    icon = { Icon(Icons.Default.CloudSync, contentDescription = "Drive Sync") },
+                    label = { Text("Drive Sync", fontSize = 12.sp) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = DarkBackground,
+                        selectedTextColor = GarminCyan,
+                        indicatorColor = GarminCyan,
+                        unselectedIconColor = TextSecondary,
+                        unselectedTextColor = TextSecondary
+                    )
+                )
             }
         }
     ) { innerPadding ->
@@ -143,6 +157,7 @@ fun MainAppScaffold(
                     initialPrompt = chatInitialPrompt,
                     onInitialPromptConsumed = { chatInitialPrompt = null }
                 )
+                2 -> DriveSyncScreen()
             }
         }
     }

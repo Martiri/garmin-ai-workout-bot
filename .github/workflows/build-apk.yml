@@ -60,6 +60,11 @@ jobs:
               -dname "CN=Franco, OU=GarminAI, O=Personal, L=Bologna, ST=BO, C=IT"
           fi
           chmod 600 android/app/keystore/release-key.jks
+          echo "=== Keystore Public Certificate Fingerprints (for Google Cloud OAuth Android Client) ==="
+          keytool -list -v \
+            -keystore android/app/keystore/release-key.jks \
+            -alias appkey \
+            -storepass "garmin_coach_release_2026" | grep -E "SHA1:|SHA256:"
 
       - name: Setup Gradle with Cache
         uses: gradle/actions/setup-gradle@v4
@@ -69,12 +74,22 @@ jobs:
       - name: Grant Execute Permission for Gradlew
         run: chmod +x android/gradlew
 
+      - name: Run Android JVM Unit Tests
+        working-directory: android
+        env:
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          APP_SYNC_SECRET: ${{ secrets.APP_SYNC_SECRET }}
+        run: |
+          ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
       - name: Build Signed Release APK
         working-directory: android
         env:
           KEYSTORE_PASSWORD: "garmin_coach_release_2026"
           KEY_ALIAS: "appkey"
           KEY_PASSWORD: "garmin_coach_release_2026"
+          GOOGLE_WEB_CLIENT_ID: ${{ secrets.GOOGLE_WEB_CLIENT_ID }}
+          APP_SYNC_SECRET: ${{ secrets.APP_SYNC_SECRET }}
         run: |
           ./gradlew assembleRelease --no-daemon --stacktrace
 
@@ -100,15 +115,12 @@ jobs:
           APK_VERSIONED="android/app/build/outputs/apk/release/Garmin_AI_Coach_v${VERSION}.apk"
           APK_GENERIC="garmin-ai-coach-release.apk"
           cat << EOF > release_notes.md
-          ### Garmin AI Coach ${TAG} — Native Jetpack Compose (Xiaomi POCO F7 & Play Protect Clean)
-          - ⚖️ **Tasto 'Sincronizza Nuovi Pesi da Garmin'**: scansiona le ultime sessioni svolte sull'orologio ed estrae i carichi (kg) effettivamente registrati.
-          - 💾 **Tasto 'Carica Nuovi Pesi su Schede Garmin'**: applica istantaneamente i carichi registrati alle schede su Garmin Connect (per tutte le sedute A, B, C o per la seduta selezionata).
-          - 📋 **Card Carichi Interattiva**: mostra i carichi reali dal database Garmin con filtri per Seduta (A Lunedì, B Mercoledì, C Venerdì) e data dell'ultimo allenamento.
-          - 🏋️ **Caricamento Rapido Settimane W1–W8 e W1–W9**: integrato con API backend.
-          - 💬 **Assistente AI con Cronologia Persistente & Tasto Carica nelle Bolle**.
-          - ⚡ **120Hz AMOLED Lock**: ottimizzazione nativa per Xiaomi POCO F7 (Android 16 / HyperOS 3).
-          - 🔑 **Firma Permanente RSA-2048**: aggiornamento in-place automatico senza disinstallazione.
-          - 🛡️ **100% Play Protect Clean**: zero permessi invasivi, zero falsi positivi.
+          ### Garmin AI Coach ${TAG} — Morning Drive Briefing & WorkManager (Xiaomi POCO F7)
+          - ⏰ **Sync Automatico Mattutino (06:00)**: modulo `WorkManager` giornaliero che raccoglie recupero Garmin + Health Connect (opzionale) + attività svolte e stato settimana.
+          - ☁️ **Google Drive Briefing (`drive.file`)**: carica e sovrascrive in-place `GarminAICoach/garmin_coach_briefing.json` con refresh silenzioso OAuth 2.0 in background.
+          - 🚀 **Nuova Tab `Drive Sync`**: collegamento Google Drive, permessi Health Connect in sola lettura, pulsante manuale **"Sincronizza ora su Drive"**, log esito/errori e anteprima JSON.
+          - ⚖️ **Tasto 'Sincronizza Nuovi Pesi da Garmin' & Carichi A/B/C**: inclusi con persistenza stato settimana corrente.
+          - ⚡ **120Hz AMOLED Lock & Firma Permanente RSA-2048**: aggiornamento in-place per Xiaomi POCO F7 (Android 16 / HyperOS 3).
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then

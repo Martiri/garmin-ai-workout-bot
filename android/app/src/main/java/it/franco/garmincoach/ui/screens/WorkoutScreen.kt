@@ -14,12 +14,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.franco.garmincoach.data.GarminApiClient
+import it.franco.garmincoach.sync.SyncStateStore
 import it.franco.garmincoach.ui.theme.*
 import kotlinx.coroutines.launch
+import java.time.OffsetDateTime
+import java.time.format.DateTimeFormatter
 
 @Composable
 fun WorkoutScreen(
@@ -27,14 +31,26 @@ fun WorkoutScreen(
     onEditWithAi: ((workoutName: String, workoutId: Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val syncStore = remember { SyncStateStore(context) }
+    val initialPlanState = remember { syncStore.getWeeklyPlanState() }
+
     val coroutineScope = rememberCoroutineScope()
     var workouts by remember { mutableStateOf<List<GarminApiClient.WorkoutItemModel>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf("") }
-    var selectedWeek by remember { mutableIntStateOf(1) }
-    var selectedPlan by remember { mutableStateOf("PALESTRA") } // PALESTRA o VOLPE
-    var selectedSeduta by remember { mutableStateOf("ALL") } // ALL, A, B, C
+    var selectedWeek by remember { mutableIntStateOf(initialPlanState.week) }
+    var selectedPlan by remember { mutableStateOf(initialPlanState.plan) } // PALESTRA o VOLPE
+    var selectedSeduta by remember { mutableStateOf(initialPlanState.seduta) } // ALL, A, B, C
     var isApplyingWeek by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectedPlan, selectedWeek, selectedSeduta) {
+        val clampedWeek = if (selectedPlan == "PALESTRA") selectedWeek.coerceIn(1, 8) else selectedWeek.coerceIn(1, 9)
+        if (clampedWeek != selectedWeek) {
+            selectedWeek = clampedWeek
+        }
+        syncStore.saveWeeklyPlanSelection(selectedPlan, clampedWeek, selectedSeduta)
+    }
 
     var workoutToDelete by remember { mutableStateOf<GarminApiClient.WorkoutItemModel?>(null) }
     var isDeleting by remember { mutableStateOf(false) }
@@ -257,6 +273,12 @@ fun WorkoutScreen(
                                     if (res.isSuccess) {
                                         val info = res.getOrThrow()
                                         statusMessage = info.message
+                                        syncStore.markWeeklyPlanAppliedNow(
+                                            plan = selectedPlan,
+                                            week = selectedWeek,
+                                            seduta = if (selectedPlan == "PALESTRA") selectedSeduta else "VOLPE",
+                                            isoTimestamp = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                                        )
                                         refreshWorkouts()
                                     } else {
                                         statusMessage = "❌ Errore: ${res.exceptionOrNull()?.localizedMessage ?: "Connessione fallita"}"

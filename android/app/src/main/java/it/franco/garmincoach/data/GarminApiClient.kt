@@ -21,6 +21,11 @@ class GarminApiClient(private val context: Context) {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
+    private val briefingHttpClient = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .build()
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     // Endpoint Vercel / Cloud Sync per ottenere sessione sempre fresca o operare direttamente
@@ -272,11 +277,21 @@ class GarminApiClient(private val context: Context) {
             awakeSeconds = json.optLong("awake_seconds", 0L),
             avgRespiration = json.optDouble("avg_respiration", 0.0),
             hrvRmssd = json.optDouble("hrv_rmssd", 0.0),
+            hrvStatus = json.optString("hrv_status", ""),
             restingHrBpm = json.optLong("resting_hr", 0L),
             vo2Max = json.optDouble("vo2_max", 0.0),
             steps = json.optLong("steps", 0L),
             activeCalories = json.optDouble("active_calories", 0.0),
             distanceMeters = json.optDouble("distance_meters", 0.0),
+            bodyBatteryHigh = json.optInt("body_battery_high", 0),
+            bodyBatteryLow = json.optInt("body_battery_low", 0),
+            bodyBatteryCurrent = json.optInt("body_battery_current", 0),
+            avgStress = json.optInt("avg_stress", 0),
+            maxStress = json.optInt("max_stress", 0),
+            minHr = json.optInt("min_hr", 0),
+            maxHr = json.optInt("max_hr", 0),
+            moderateIntensityMin = json.optInt("moderate_intensity_min", 0),
+            vigorousIntensityMin = json.optInt("vigorous_intensity_min", 0),
             sleepLevels = levelsList,
             heartRateSamples = hrList
         )
@@ -301,13 +316,17 @@ class GarminApiClient(private val context: Context) {
         }
     }
 
-    suspend fun fetchWellnessHistory(days: Int = 7): Result<List<DailyWellnessData>> = withContext(Dispatchers.IO) {
+    suspend fun fetchWellnessHistory(
+        days: Int = 7,
+        compact: Boolean = false
+    ): Result<List<DailyWellnessData>> = withContext(Dispatchers.IO) {
         try {
+            val compactParam = if (compact) "&compact=1" else ""
             val req = Request.Builder()
-                .url("$baseUrl/api/wellness?days=$days")
+                .url("$baseUrl/api/wellness?days=$days$compactParam")
                 .get()
                 .build()
-            val resp = httpClient.newCall(req).execute()
+            val resp = briefingHttpClient.newCall(req).execute()
             val body = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
                 return@withContext Result.failure(IOException("Errore fetch wellness history: ${resp.code}"))
@@ -317,6 +336,48 @@ class GarminApiClient(private val context: Context) {
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
                 list.add(parseWellnessJson(obj, ""))
+            }
+            Result.success(list)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getRecentActivities(
+        days: Int = 7,
+        limit: Int = 15
+    ): Result<List<RecentActivityModel>> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url("$baseUrl/api/activities?days=$days&limit=$limit")
+                .get()
+                .build()
+            val resp = briefingHttpClient.newCall(req).execute()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Errore fetch activities: ${resp.code}"))
+            }
+            val arr = JSONArray(body)
+            val list = mutableListOf<RecentActivityModel>()
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                list.add(
+                    RecentActivityModel(
+                        activityId = obj.optLong("activity_id", 0L),
+                        name = obj.optString("name", ""),
+                        sportType = obj.optString("sport_type", ""),
+                        startLocal = obj.optString("start_local", ""),
+                        date = obj.optString("date", ""),
+                        durationSeconds = obj.optInt("duration_seconds", 0),
+                        distanceMeters = obj.optDouble("distance_meters", 0.0),
+                        calories = obj.optDouble("calories", 0.0),
+                        avgHr = obj.optInt("avg_hr", 0),
+                        maxHr = obj.optInt("max_hr", 0),
+                        aerobicTe = obj.optDouble("aerobic_te", 0.0),
+                        anaerobicTe = obj.optDouble("anaerobic_te", 0.0),
+                        trainingLoad = obj.optDouble("training_load", 0.0)
+                    )
+                )
             }
             Result.success(list)
         } catch (e: Exception) {
@@ -480,12 +541,38 @@ class GarminApiClient(private val context: Context) {
         val awakeSeconds: Long,
         val avgRespiration: Double,
         val hrvRmssd: Double,
+        val hrvStatus: String = "",
         val restingHrBpm: Long,
         val vo2Max: Double,
         val steps: Long,
         val activeCalories: Double,
         val distanceMeters: Double,
+        val bodyBatteryHigh: Int = 0,
+        val bodyBatteryLow: Int = 0,
+        val bodyBatteryCurrent: Int = 0,
+        val avgStress: Int = 0,
+        val maxStress: Int = 0,
+        val minHr: Int = 0,
+        val maxHr: Int = 0,
+        val moderateIntensityMin: Int = 0,
+        val vigorousIntensityMin: Int = 0,
         val sleepLevels: List<SleepLevelItem> = emptyList(),
         val heartRateSamples: List<HeartRateSample> = emptyList()
+    )
+
+    data class RecentActivityModel(
+        val activityId: Long,
+        val name: String,
+        val sportType: String,
+        val startLocal: String,
+        val date: String,
+        val durationSeconds: Int,
+        val distanceMeters: Double,
+        val calories: Double,
+        val avgHr: Int,
+        val maxHr: Int,
+        val aerobicTe: Double,
+        val anaerobicTe: Double,
+        val trainingLoad: Double
     )
 }

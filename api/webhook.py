@@ -5,18 +5,25 @@ Compatibile con l'infrastruttura Python Serverless di Vercel.
 from __future__ import annotations
 
 import base64
+import datetime
+import hmac
 import json
 import logging
 import os
 import sys
+import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+import requests
+
 # Configura path per trovare garmin_core
 BASE_DIR = Path(__file__).resolve().parent.parent
-if str(BASE_DIR) not in sys.path:
-    sys.path.insert(0, str(BASE_DIR))
+PROJECT_DIR = Path(__file__).resolve().parent
+for _p in (str(PROJECT_DIR), str(BASE_DIR)):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from garmin_core.ai_parser import GarminAIParser
 from garmin_core.coach_plan import (
@@ -32,13 +39,103 @@ from garmin_core.weight_tracker import (
     apply_weights_to_garmin,
     scan_and_sync_recent_activities,
 )
+from garmin_core.workout_schema import WorkoutProposal
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("vercel_api")
 
+GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token"
 
-def _extract_garmin_day_wellness(client: Any, req_date: str) -> dict:
-    import datetime
+
+def _verify_app_sync_secret(environ: dict) -> bool:
+    """Verifica l'header opzionale X-App-Secret se APP_SYNC_SECRET è configurato."""
+    expected = os.environ.get("APP_SYNC_SECRET", "").strip()
+    if not expected:
+        return True
+    provided = str(environ.get("HTTP_X_APP_SECRET", "") or "").strip()
+    return hmac.compare_digest(provided, expected)
+
+
+def _handle_google_oauth_token_flow(
+    environ: dict,
+    request_body: bytes,
+    start_response: Any,
+    grant_type: str,
+) -> list[bytes]:
+    """Gestisce exchange (authorization_code) e refresh (refresh_token) stateless per Google Drive."""
+    json_headers = [("Content-Type", "application/json; charset=utf-8")]
+    if not _verify_app_sync_secret(environ):
+        start_response("401 Unauthorized", json_headers)
+        return [json.dumps({"error": "unauthorized", "error_description": "Invalid X-App-Secret"}).encode("utf-8")]
+
+    try:
+        req_data = json.loads(request_body.decode("utf-8")) if request_body else {}
+    except Exception:
+        start_response("400 Bad Request", json_headers)
+        return [json.dumps({"error": "invalid_request", "error_description": "Invalid JSON body"}).encode("utf-8")]
+
+    if grant_type == "authorization_code":
+        token_param_key = "code"
+        token_param_val = str(req_data.get("server_auth_code") or "").strip()
+        missing_msg = "Parametro server_auth_code mancante"
+    else:
+        token_param_key = "refresh_token"
+        token_param_val = str(req_data.get("refresh_token") or "").strip()
+        missing_msg = "Parametro refresh_token mancante"
+
+    if not token_param_val:
+        start_response("400 Bad Request", json_headers)
+        return [json.dumps({"error": "invalid_request", "error_description": missing_msg}).encode("utf-8")]
+
+    client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    client_secret = os.environ.get("GOOGLE_CLIENT_SECRET", "").strip()
+    if not client_id or not client_secret:
+        start_response("503 Service Unavailable", json_headers)
+        return [json.dumps({
+            "error": "oauth_not_configured",
+            "error_description": "GOOGLE_CLIENT_ID o GOOGLE_CLIENT_SECRET non configurati su Vercel",
+        }).encode("utf-8")]
+
+    try:
+        resp = requests.post(
+            GOOGLE_OAUTH_TOKEN_URL,
+            data={
+                token_param_key: token_param_val,
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "grant_type": grant_type,
+            },
+            timeout=15,
+        )
+        try:
+            resp_json = resp.json()
+        except Exception:
+            resp_json = {}
+
+        if resp.status_code != 200:
+            err_code = resp_json.get("error") or "oauth_error"
+            err_desc = resp_json.get("error_description") or resp.text or f"HTTP {resp.status_code}"
+            start_response("401 Unauthorized", json_headers)
+            return [json.dumps({"error": err_code, "error_description": err_desc}).encode("utf-8")]
+
+        payload: dict[str, Any] = {
+            "access_token": resp_json.get("access_token", ""),
+            "expires_in": int(resp_json.get("expires_in", 3600) or 3600),
+            "token_type": resp_json.get("token_type", "Bearer"),
+        }
+        if grant_type == "authorization_code":
+            payload["refresh_token"] = resp_json.get("refresh_token", "")
+            payload["scope"] = resp_json.get("scope", "")
+
+        start_response("200 OK", json_headers)
+        return [json.dumps(payload).encode("utf-8")]
+    except requests.RequestException as e:
+        logger.exception(f"Errore rete verso Google OAuth ({grant_type})")
+        start_response("502 Bad Gateway", json_headers)
+        return [json.dumps({"error": "upstream_network_error", "error_description": str(e)}).encode("utf-8")]
+
+
+def _extract_garmin_day_wellness(client: Any, req_date: str, compact: bool = False) -> dict:
     sleep_score = 0
     sleep_dur = 0
     sleep_start = 0
@@ -52,9 +149,9 @@ def _extract_garmin_day_wellness(client: Any, req_date: str) -> dict:
     hr_samples = []
 
     try:
-        sleep_raw = client.get_sleep_data(req_date)
-        dto = sleep_raw.get("dailySleepDTO", {})
-        sleep_score = dto.get("sleepScores", {}).get("overall", {}).get("value") or 0
+        sleep_raw = client.get_sleep_data(req_date) or {}
+        dto = sleep_raw.get("dailySleepDTO", {}) or {}
+        sleep_score = (dto.get("sleepScores") or {}).get("overall", {}).get("value") or 0
         sleep_dur = dto.get("sleepTimeSeconds") or 0
         sleep_start = (dto.get("sleepStartTimestampGMT") or 0) // 1000
         sleep_end = (dto.get("sleepEndTimestampGMT") or 0) // 1000
@@ -64,43 +161,47 @@ def _extract_garmin_day_wellness(client: Any, req_date: str) -> dict:
         awake_sec = dto.get("awakeSleepSeconds") or 0
         avg_resp = float(dto.get("averageRespirationValue") or 0.0)
 
-        # Fasi dettagliate (sleepLevels)
-        for lvl in sleep_raw.get("sleepLevels", []):
-            s_iso = lvl.get("startGMT")
-            e_iso = lvl.get("endGMT")
-            act = lvl.get("activityLevel")
-            stage_str = "light"
-            if act == 0.0: stage_str = "deep"
-            elif act == 2.0: stage_str = "rem"
-            elif act == 3.0: stage_str = "awake"
-            if s_iso and e_iso:
-                try:
-                    s_dt = datetime.datetime.fromisoformat(s_iso).replace(tzinfo=datetime.timezone.utc)
-                    e_dt = datetime.datetime.fromisoformat(e_iso).replace(tzinfo=datetime.timezone.utc)
-                    sleep_levels.append({
-                        "stage": stage_str,
-                        "start_epoch": int(s_dt.timestamp()),
-                        "end_epoch": int(e_dt.timestamp())
-                    })
-                except Exception:
-                    pass
+        if not compact:
+            # Fasi dettagliate (sleepLevels)
+            for lvl in sleep_raw.get("sleepLevels", []) or []:
+                s_iso = lvl.get("startGMT")
+                e_iso = lvl.get("endGMT")
+                act = lvl.get("activityLevel")
+                stage_str = "light"
+                if act == 0.0: stage_str = "deep"
+                elif act == 2.0: stage_str = "rem"
+                elif act == 3.0: stage_str = "awake"
+                if s_iso and e_iso:
+                    try:
+                        s_dt = datetime.datetime.fromisoformat(s_iso).replace(tzinfo=datetime.timezone.utc)
+                        e_dt = datetime.datetime.fromisoformat(e_iso).replace(tzinfo=datetime.timezone.utc)
+                        sleep_levels.append({
+                            "stage": stage_str,
+                            "start_epoch": int(s_dt.timestamp()),
+                            "end_epoch": int(e_dt.timestamp())
+                        })
+                    except Exception:
+                        pass
 
-        # Campioni cardiaci notturni (sleepHeartRate)
-        for hr in sleep_raw.get("sleepHeartRate", []):
-            val = hr.get("value")
-            ms = hr.get("startGMT")
-            if val and ms:
-                hr_samples.append({
-                    "epoch": ms // 1000,
-                    "bpm": int(val)
-                })
+            # Campioni cardiaci notturni (sleepHeartRate)
+            for hr in sleep_raw.get("sleepHeartRate", []) or []:
+                val = hr.get("value")
+                ms = hr.get("startGMT")
+                if val and ms:
+                    hr_samples.append({
+                        "epoch": ms // 1000,
+                        "bpm": int(val)
+                    })
     except Exception as e_s:
         logger.warning(f"Errore lettura sonno Garmin ({req_date}): {e_s}")
 
     hrv_val = 0.0
+    hrv_status = ""
     try:
-        hrv_raw = client.get_hrv_data(req_date)
-        hrv_val = float(hrv_raw.get("hrvSummary", {}).get("lastNightAvg") or 0.0)
+        hrv_raw = client.get_hrv_data(req_date) or {}
+        hrv_summary = hrv_raw.get("hrvSummary") or {}
+        hrv_val = float(hrv_summary.get("lastNightAvg") or 0.0)
+        hrv_status = str(hrv_summary.get("status") or "")
     except Exception as e_h:
         logger.warning(f"Errore lettura HRV Garmin ({req_date}): {e_h}")
 
@@ -108,12 +209,30 @@ def _extract_garmin_day_wellness(client: Any, req_date: str) -> dict:
     act_kcal = 0.0
     dist_m = 0.0
     rhr = 0
+    bb_high = 0
+    bb_low = 0
+    bb_current = 0
+    avg_stress = 0
+    max_stress = 0
+    min_hr = 0
+    max_hr = 0
+    mod_min = 0
+    vig_min = 0
     try:
-        stats = client.get_user_summary(req_date)
+        stats = client.get_user_summary(req_date) or {}
         steps = stats.get("totalSteps") or 0
         act_kcal = float(stats.get("activeKilocalories") or 0.0)
         dist_m = float(stats.get("totalDistanceMeters") or 0.0)
         rhr = stats.get("restingHeartRate") or 0
+        bb_high = stats.get("bodyBatteryHighestValue") or 0
+        bb_low = stats.get("bodyBatteryLowestValue") or 0
+        bb_current = stats.get("bodyBatteryMostRecentValue") or 0
+        avg_stress = stats.get("averageStressLevel") or 0
+        max_stress = stats.get("maxStressLevel") or 0
+        min_hr = stats.get("minHeartRate") or 0
+        max_hr = stats.get("maxHeartRate") or 0
+        mod_min = stats.get("moderateIntensityMinutes") or 0
+        vig_min = stats.get("vigorousIntensityMinutes") or 0
     except Exception as e_st:
         logger.warning(f"Errore lettura stats Garmin ({req_date}): {e_st}")
 
@@ -129,11 +248,21 @@ def _extract_garmin_day_wellness(client: Any, req_date: str) -> dict:
         "awake_seconds": awake_sec,
         "avg_respiration": avg_resp,
         "hrv_rmssd": hrv_val,
+        "hrv_status": hrv_status,
         "resting_hr": rhr,
         "vo2_max": 0.0,
         "steps": steps,
         "active_calories": act_kcal,
         "distance_meters": dist_m,
+        "body_battery_high": bb_high,
+        "body_battery_low": bb_low,
+        "body_battery_current": bb_current,
+        "avg_stress": avg_stress,
+        "max_stress": max_stress,
+        "min_hr": min_hr,
+        "max_hr": max_hr,
+        "moderate_intensity_min": mod_min,
+        "vigorous_intensity_min": vig_min,
         "sleep_levels": sleep_levels,
         "heart_rate_samples": hr_samples,
     }
@@ -176,30 +305,81 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
 
         if path.endswith("/api/wellness"):
             try:
-                import datetime
                 qs = environ.get("QUERY_STRING", "")
                 parsed_qs = urllib.parse.parse_qs(qs)
                 req_date = parsed_qs.get("date", [datetime.date.today().isoformat()])[0]
                 days_param = int(parsed_qs.get("days", [1])[0])
+                compact = parsed_qs.get("compact", ["0"])[0].lower() in ("1", "true", "yes")
 
                 mgr = GarminWorkoutManager()
                 client = mgr.connect()
 
                 if days_param > 1:
                     base_d = datetime.date.fromisoformat(req_date)
-                    history_list = []
-                    for i in range(min(days_param, 14)):
-                        cur_d_str = (base_d - datetime.timedelta(days=i)).isoformat()
-                        day_res = _extract_garmin_day_wellness(client, cur_d_str)
-                        history_list.append(day_res)
+                    dates = [
+                        (base_d - datetime.timedelta(days=i)).isoformat()
+                        for i in range(min(days_param, 14))
+                    ]
+                    with ThreadPoolExecutor(max_workers=4) as executor:
+                        history_list = list(
+                            executor.map(
+                                lambda d: _extract_garmin_day_wellness(client, d, compact=compact),
+                                dates,
+                            )
+                        )
                     start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
                     return [json.dumps(history_list).encode("utf-8")]
                 else:
-                    wellness_payload = _extract_garmin_day_wellness(client, req_date)
+                    wellness_payload = _extract_garmin_day_wellness(client, req_date, compact=compact)
                     start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
                     return [json.dumps(wellness_payload).encode("utf-8")]
             except Exception as e:
                 logger.exception("Errore GET /api/wellness")
+                start_response("500 Internal Server Error", [("Content-Type", "application/json")])
+                return [json.dumps({"error": str(e)}).encode("utf-8")]
+
+        if path.endswith("/api/activities"):
+            try:
+                qs = environ.get("QUERY_STRING", "")
+                parsed_qs = urllib.parse.parse_qs(qs)
+                days_param = max(0, min(int(parsed_qs.get("days", [7])[0]), 30))
+                limit_param = max(1, min(int(parsed_qs.get("limit", [15])[0]), 30))
+
+                mgr = GarminWorkoutManager()
+                client = mgr.connect()
+                raw_acts = client.get_activities(0, limit_param) or []
+
+                cutoff_date = (
+                    (datetime.date.today() - datetime.timedelta(days=days_param)).isoformat()
+                    if days_param > 0
+                    else ""
+                )
+                activities_out: list[dict[str, Any]] = []
+                for act in raw_acts:
+                    start_local = str(act.get("startTimeLocal") or "")
+                    act_date = start_local[:10] if len(start_local) >= 10 else ""
+                    if cutoff_date and act_date and act_date < cutoff_date:
+                        continue
+                    activities_out.append({
+                        "activity_id": act.get("activityId") or 0,
+                        "name": act.get("activityName") or "",
+                        "sport_type": (act.get("activityType") or {}).get("typeKey") or "",
+                        "start_local": start_local,
+                        "date": act_date,
+                        "duration_seconds": int(round(float(act.get("duration") or 0.0))),
+                        "distance_meters": float(act.get("distance") or 0.0),
+                        "calories": float(act.get("calories") or 0.0),
+                        "avg_hr": int(round(float(act.get("averageHR") or 0))),
+                        "max_hr": int(round(float(act.get("maxHR") or 0))),
+                        "aerobic_te": float(act.get("aerobicTrainingEffect") or 0.0),
+                        "anaerobic_te": float(act.get("anaerobicTrainingEffect") or 0.0),
+                        "training_load": float(act.get("activityTrainingLoad") or 0.0),
+                    })
+
+                start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+                return [json.dumps(activities_out).encode("utf-8")]
+            except Exception as e:
+                logger.exception("Errore GET /api/activities")
                 start_response("500 Internal Server Error", [("Content-Type", "application/json")])
                 return [json.dumps({"error": str(e)}).encode("utf-8")]
 
@@ -453,6 +633,12 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
             logger.exception("Errore POST /api/ai_chat")
             start_response("500 Internal Server Error", [("Content-Type", "application/json")])
             return [json.dumps({"error": str(e)}).encode("utf-8")]
+
+    if path.endswith("/api/google_oauth/exchange"):
+        return _handle_google_oauth_token_flow(environ, request_body, start_response, "authorization_code")
+
+    if path.endswith("/api/google_oauth/refresh"):
+        return _handle_google_oauth_token_flow(environ, request_body, start_response, "refresh_token")
 
     start_response("404 Not Found", [("Content-Type", "application/json")])
     return [b'{"error": "Endpoint not found"}']

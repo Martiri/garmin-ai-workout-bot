@@ -1,0 +1,144 @@
+package it.franco.garmincoach.sync
+
+import it.franco.garmincoach.data.GarminApiClient
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+class BriefingAggregatorTest {
+
+    @Test
+    fun `merges garmin primary with health connect fallback and keeps compact json`() {
+        val garminDayToday = GarminApiClient.DailyWellnessData(
+            date = "2026-11-22",
+            sleepScore = 84,
+            sleepDurationSeconds = 27000L, // 7.5h
+            sleepStartEpoch = 1L,
+            sleepEndEpoch = 2L,
+            deepSleepSeconds = 5400L,
+            lightSleepSeconds = 16200L,
+            remSleepSeconds = 5400L,
+            awakeSeconds = 300L,
+            avgRespiration = 14.3,
+            hrvRmssd = 0.0, // mancante su Garmin -> fallback su HC
+            hrvStatus = "BALANCED",
+            restingHrBpm = 49L,
+            vo2Max = 0.0,
+            steps = 9200L,
+            activeCalories = 540.0,
+            distanceMeters = 7100.0,
+            bodyBatteryHigh = 91,
+            bodyBatteryLow = 32,
+            bodyBatteryCurrent = 77,
+            avgStress = 23,
+            maxStress = 64,
+            sleepLevels = listOf(GarminApiClient.SleepLevelItem("deep", 1L, 2L)),
+            heartRateSamples = listOf(GarminApiClient.HeartRateSample(1L, 52))
+        )
+
+        val hcToday = HealthConnectReader.DailyHealthConnectRecovery(
+            date = "2026-11-22",
+            sleepDurationSeconds = 25200L, // Garmin vince su sleepDurationSeconds
+            hrvRmssdMs = 62.4, // HC colma HRV mancante
+            restingHrBpm = 51L
+        )
+        val hcYesterday = HealthConnectReader.DailyHealthConnectRecovery(
+            date = "2026-11-21",
+            sleepDurationSeconds = 28800L, // 8.0h solo HC
+            hrvRmssdMs = 58.0,
+            restingHrBpm = 50L
+        )
+
+        val workouts = listOf(
+            GarminApiClient.WorkoutItemModel(10L, "Seduta A W3 Forza", "strength_training", "2026-11-20T10:00:00"),
+            GarminApiClient.WorkoutItemModel(11L, "Volpe W3 4x400m", "running", "2026-11-20T10:05:00")
+        )
+        val activities = listOf(
+            GarminApiClient.RecentActivityModel(
+                activityId = 501L,
+                name = "Seduta A W3",
+                sportType = "strength_training",
+                startLocal = "2026-11-21 18:15:00",
+                date = "2026-11-21",
+                durationSeconds = 3600,
+                distanceMeters = 0.0,
+                calories = 420.0,
+                avgHr = 124,
+                maxHr = 156,
+                aerobicTe = 2.4,
+                anaerobicTe = 0.8,
+                trainingLoad = 51.0
+            )
+        )
+
+        val jsonStr = BriefingAggregator.buildBriefingJson(
+            BriefingAggregator.BriefingInput(
+                trigger = DriveSyncScheduler.TRIGGER_AUTO_0600,
+                generatedAt = ZonedDateTime.of(2026, 11, 22, 6, 0, 5, 0, ZoneId.of("Europe/Rome")),
+                wellnessDays = listOf(garminDayToday),
+                wellnessOk = true,
+                healthConnectResult = HealthConnectReader.HealthConnectReadResult(
+                    status = "ok",
+                    dailyByDate = mapOf("2026-11-22" to hcToday, "2026-11-21" to hcYesterday)
+                ),
+                recentActivities = activities,
+                activitiesOk = true,
+                plannedWorkouts = workouts,
+                workoutsOk = true,
+                weightsResponse = GarminApiClient.WeightsResponse(
+                    lastSyncedAt = "2026-11-21T19:30:00",
+                    items = listOf(
+                        GarminApiClient.WeightItemModel("Squat", 70.0, "A", "2026-11-21")
+                    )
+                ),
+                weightsOk = true,
+                weeklyPlanState = SyncStateStore.WeeklyPlanState("PALESTRA", 3, "ALL", "2026-11-18T09:00:00+01:00")
+            )
+        )
+
+        assertFalse(jsonStr.contains("sleep_levels"))
+        assertFalse(jsonStr.contains("heart_rate_samples"))
+
+        val root = JSONObject(jsonStr)
+        assertEquals(1, root.getInt("schema_version"))
+        assertEquals("AUTO_0600", root.getString("trigger"))
+
+        val weekly = root.getJSONObject("weekly_plan_state")
+        assertEquals("PALESTRA", weekly.getString("active_plan"))
+        assertEquals(3, weekly.getInt("active_week"))
+        assertEquals("W3", weekly.getJSONArray("inferred_weeks_from_garmin").getString(0))
+        assertEquals(2, weekly.getJSONArray("planned_workouts").length())
+
+        val recovery = root.getJSONObject("recovery_7d")
+        val daily = recovery.getJSONArray("daily")
+        assertEquals(2, daily.length())
+
+        val todayObj = daily.getJSONObject(0)
+        assertEquals("2026-11-22", todayObj.getString("date"))
+        assertEquals("garmin+hc", todayObj.getString("source"))
+        assertEquals(7.5, todayObj.getDouble("sleep_hours"), 0.01)
+        assertEquals(62.4, todayObj.getDouble("hrv_rmssd_ms"), 0.01)
+        assertEquals(49L, todayObj.getLong("resting_hr_bpm"))
+        assertEquals(91, todayObj.getInt("body_battery_high"))
+
+        val yestObj = daily.getJSONObject(1)
+        assertEquals("2026-11-21", yestObj.getString("date"))
+        assertEquals("health_connect", yestObj.getString("source"))
+        assertEquals(8.0, yestObj.getDouble("sleep_hours"), 0.01)
+
+        val avg = recovery.getJSONObject("averages")
+        assertEquals(7.75, avg.getDouble("sleep_hours"), 0.01)
+        assertEquals(60.2, avg.getDouble("hrv_rmssd_ms"), 0.01)
+
+        val acts = root.getJSONArray("recent_activities_7d")
+        assertEquals(1, acts.length())
+        assertEquals(60.0, acts.getJSONObject(0).getDouble("duration_min"), 0.01)
+
+        val weights = root.getJSONObject("strength_weights")
+        assertTrue(weights.getJSONArray("items").length() == 1)
+    }
+}

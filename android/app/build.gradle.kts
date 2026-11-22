@@ -12,10 +12,15 @@ android {
         applicationId = "it.franco.garmincoach"
         minSdk = 28
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val googleWebClientId = (System.getenv("GOOGLE_WEB_CLIENT_ID") ?: "").replace("\"", "")
+        val appSyncSecret = (System.getenv("APP_SYNC_SECRET") ?: "").replace("\"", "")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
+        buildConfigField("String", "APP_SYNC_SECRET", "\"$appSyncSecret\"")
     }
 
     signingConfigs {
@@ -58,6 +63,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -76,10 +82,23 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
 
+    // WorkManager per sync mattutino alle 06:00
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
+
+    // Health Connect (sola lettura opzionale + background Android 15/16)
+    implementation("androidx.health.connect:connect-client:1.1.0")
+
+    // Google Play Services Identity AuthorizationClient (OAuth2 drive.file)
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+
     // Networking e sicurezza locale
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
