@@ -431,6 +431,36 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 start_response("500 Internal Server Error", [("Content-Type", "application/json")])
                 return [json.dumps({"error": str(e)}).encode("utf-8")]
 
+        if path.endswith("/privacy"):
+            html = (
+                "<!doctype html><html lang='it'><head><meta charset='utf-8'>"
+                "<title>Privacy Policy - Garmin AI Coach</title></head>"
+                "<body style='font-family:sans-serif;max-width:720px;margin:40px auto;padding:0 16px;line-height:1.6'>"
+                "<h1>Privacy Policy — Garmin AI Coach</h1>"
+                "<p>L'applicazione <strong>Garmin AI Coach</strong> (<code>it.franco.garmincoach</code>) è uno strumento ad uso personale.</p>"
+                "<ul>"
+                "<li><strong>Dati raccolti</strong>: statistiche di recupero (sonno, HRV, frequenza cardiaca a riposo) e allenamenti provenienti dal tuo account Garmin Connect e, se autorizzato dall'utente, in sola lettura da Android Health Connect.</li>"
+                "<li><strong>Google Drive (scope <code>drive.file</code>)</strong>: utilizzato esclusivamente per creare e aggiornare il file <code>GarminAICoach/garmin_coach_briefing.json</code> nel tuo Google Drive personale.</li>"
+                "<li><strong>Condivisione</strong>: nessun dato viene venduto, ceduto o condiviso con terze parti.</li>"
+                "</ul>"
+                "<p>Contatto: francesco05.martiri@gmail.com</p></body></html>"
+            )
+            start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
+            return [html.encode("utf-8")]
+
+        if path.endswith("/terms"):
+            html = (
+                "<!doctype html><html lang='it'><head><meta charset='utf-8'>"
+                "<title>Termini di Servizio - Garmin AI Coach</title></head>"
+                "<body style='font-family:sans-serif;max-width:720px;margin:40px auto;padding:0 16px;line-height:1.6'>"
+                "<h1>Termini di Servizio — Garmin AI Coach</h1>"
+                "<p><strong>Garmin AI Coach</strong> è un'applicazione personale progettata per sincronizzare i tuoi allenamenti e generare il riepilogo giornaliero su Google Drive.</p>"
+                "<p>L'utente mantiene il pieno controllo dei propri token OAuth e può revocare l'accesso in qualsiasi momento dall'app o dalle impostazioni del proprio Account Google.</p>"
+                "<p>Contatto: francesco05.martiri@gmail.com</p></body></html>"
+            )
+            start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
+            return [html.encode("utf-8")]
+
         start_response("200 OK", [("Content-Type", "text/plain; charset=utf-8")])
         return [b"Garmin AI Workout Webhook Online (Vercel Serverless)"]
 
