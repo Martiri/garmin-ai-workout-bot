@@ -72,10 +72,14 @@ object BriefingAggregator {
 
         val resolvedPlan = if (state.appliedAtIso.isBlank() && plannedWorkouts.isNotEmpty()) {
             val hasVolpe = plannedWorkouts.any { it.workoutName.contains("volpe", ignoreCase = true) }
-            val hasSeduta = plannedWorkouts.any { it.workoutName.contains("seduta", ignoreCase = true) }
+            val hasStrength = plannedWorkouts.any {
+                it.sportType.equals("strength_training", ignoreCase = true) ||
+                    it.workoutName.contains("seduta", ignoreCase = true) ||
+                    it.workoutName.contains("coach", ignoreCase = true)
+            }
             when {
-                hasVolpe && !hasSeduta -> "VOLPE"
-                hasSeduta -> "PALESTRA"
+                hasVolpe && !hasStrength -> "VOLPE"
+                hasStrength && !hasVolpe -> "PALESTRA"
                 else -> state.plan
             }
         } else {
