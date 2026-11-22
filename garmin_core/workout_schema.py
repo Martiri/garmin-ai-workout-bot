@@ -154,7 +154,7 @@ class WorkoutItem(BaseModel):
     )
     hr_zone: int = Field(
         default=0,
-        description="Zona di frequenza cardiaca Garmin (1-5). Metti 0 se non c'è target cardio. ATTENZIONE: quando la scheda dice 'Zona 2', qui DEVI mettere 3 (Zona 3 Garmin)!"
+        description="Zona di frequenza cardiaca Garmin (1-5). Metti 0 se non c'è target cardio. Mappa direttamente la zona richiesta (es. 'Zona 2' -> 2)."
     )
     pace_min_per_km_fast: str = Field(
         default="",

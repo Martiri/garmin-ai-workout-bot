@@ -12,7 +12,7 @@ import kotlin.math.roundToLong
  * Aggregatore puro Kotlin (testabile su JVM) che combina:
  * - dati wellness Garmin (7gg) + fallback/integrazione Health Connect
  * - allenamenti svolti negli ultimi 7 giorni
- * - stato settimana attiva + schede programmate + carichi registrati
+ * - stato settimana attiva + schede programmate
  * in un JSON compatto (`garmin_coach_briefing.json`) ottimizzato per AI/Gemini.
  */
 object BriefingAggregator {
@@ -30,8 +30,6 @@ object BriefingAggregator {
         val activitiesOk: Boolean = false,
         val plannedWorkouts: List<GarminApiClient.WorkoutItemModel> = emptyList(),
         val workoutsOk: Boolean = false,
-        val weightsResponse: GarminApiClient.WeightsResponse? = null,
-        val weightsOk: Boolean = false,
         val weeklyPlanState: SyncStateStore.WeeklyPlanState
     )
 
@@ -46,14 +44,12 @@ object BriefingAggregator {
             .put("garmin_wellness", if (input.wellnessOk) "ok" else "error")
             .put("garmin_activities", if (input.activitiesOk) "ok" else "error")
             .put("garmin_workouts", if (input.workoutsOk) "ok" else "error")
-            .put("garmin_weights", if (input.weightsOk) "ok" else "error")
             .put("health_connect", input.healthConnectResult.status)
         root.put("sources", sources)
 
         root.put("weekly_plan_state", buildWeeklyPlanJson(input.weeklyPlanState, input.plannedWorkouts))
         root.put("recovery_7d", buildRecoveryJson(input.wellnessDays, input.healthConnectResult.dailyByDate))
         root.put("recent_activities_7d", buildActivitiesJson(input.recentActivities))
-        root.put("strength_weights", buildWeightsJson(input.weightsResponse))
 
         return root.toString()
     }
@@ -62,11 +58,29 @@ object BriefingAggregator {
         state: SyncStateStore.WeeklyPlanState,
         plannedWorkouts: List<GarminApiClient.WorkoutItemModel>
     ): JSONObject {
-        val inferredWeeks = plannedWorkouts
+        val inferredWeekNumbers = plannedWorkouts
             .mapNotNull { w ->
-                WEEK_REGEX.find(w.workoutName)?.groupValues?.getOrNull(1)?.let { "W$it" }
+                WEEK_REGEX.find(w.workoutName)?.groupValues?.getOrNull(1)?.toIntOrNull()
             }
             .distinct()
+
+        val resolvedWeek = when {
+            inferredWeekNumbers.size == 1 -> inferredWeekNumbers.first()
+            state.appliedAtIso.isBlank() && inferredWeekNumbers.isNotEmpty() -> inferredWeekNumbers.max()
+            else -> state.week
+        }
+
+        val resolvedPlan = if (state.appliedAtIso.isBlank() && plannedWorkouts.isNotEmpty()) {
+            val hasVolpe = plannedWorkouts.any { it.workoutName.contains("volpe", ignoreCase = true) }
+            val hasSeduta = plannedWorkouts.any { it.workoutName.contains("seduta", ignoreCase = true) }
+            when {
+                hasVolpe && !hasSeduta -> "VOLPE"
+                hasSeduta -> "PALESTRA"
+                else -> state.plan
+            }
+        } else {
+            state.plan
+        }
 
         val workoutsArr = JSONArray()
         for (w in plannedWorkouts) {
@@ -80,13 +94,13 @@ object BriefingAggregator {
         }
 
         val inferredArr = JSONArray()
-        inferredWeeks.forEach { inferredArr.put(it) }
+        inferredWeekNumbers.forEach { inferredArr.put("W$it") }
 
         return JSONObject()
-            .put("active_plan", state.plan)
-            .put("active_week", state.week)
-            .put("week_label", describeWeekLabel(state.plan, state.week))
-            .put("active_seduta", if (state.plan == "PALESTRA") state.seduta else "VOLPE")
+            .put("active_plan", resolvedPlan)
+            .put("active_week", resolvedWeek)
+            .put("week_label", describeWeekLabel(resolvedPlan, resolvedWeek))
+            .put("active_seduta", if (resolvedPlan == "PALESTRA") state.seduta else "VOLPE")
             .put("last_applied_at", state.appliedAtIso)
             .put("inferred_weeks_from_garmin", inferredArr)
             .put("planned_workouts", workoutsArr)
@@ -234,24 +248,6 @@ object BriefingAggregator {
             )
         }
         return arr
-    }
-
-    private fun buildWeightsJson(weightsResponse: GarminApiClient.WeightsResponse?): JSONObject {
-        val itemsArr = JSONArray()
-        if (weightsResponse != null) {
-            for (item in weightsResponse.items) {
-                itemsArr.put(
-                    JSONObject()
-                        .put("seduta", item.seduta ?: "")
-                        .put("exercise", item.exercise)
-                        .put("weight_kg", round1(item.weightKg))
-                        .put("date", item.date ?: "")
-                )
-            }
-        }
-        return JSONObject()
-            .put("last_synced_at", weightsResponse?.lastSyncedAt.orEmpty())
-            .put("items", itemsArr)
     }
 
     fun describeWeekLabel(plan: String, week: Int): String {

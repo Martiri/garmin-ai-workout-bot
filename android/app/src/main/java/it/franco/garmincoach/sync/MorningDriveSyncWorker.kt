@@ -43,13 +43,11 @@ class MorningDriveSyncWorker(
                 val wellnessDef = async { garminClient.fetchWellnessHistory(days = 7, compact = true) }
                 val activitiesDef = async { garminClient.getRecentActivities(days = 7, limit = 15) }
                 val workoutsDef = async { garminClient.getWorkouts() }
-                val weightsDef = async { garminClient.getWeights() }
                 val hcDef = async { hcReader.readRecentRecovery(days = 7, isBackground = isBackground) }
 
                 val wellnessRes = wellnessDef.await()
                 val activitiesRes = activitiesDef.await()
                 val workoutsRes = workoutsDef.await()
-                val weightsRes = weightsDef.await()
                 val hcRes = hcDef.await()
 
                 BriefingAggregator.BriefingInput(
@@ -61,8 +59,6 @@ class MorningDriveSyncWorker(
                     activitiesOk = activitiesRes.isSuccess,
                     plannedWorkouts = workoutsRes.getOrElse { emptyList() },
                     workoutsOk = workoutsRes.isSuccess,
-                    weightsResponse = weightsRes.getOrNull(),
-                    weightsOk = weightsRes.isSuccess,
                     weeklyPlanState = store.getWeeklyPlanState()
                 )
             }

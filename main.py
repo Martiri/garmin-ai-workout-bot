@@ -35,10 +35,6 @@ from garmin_core.coach_plan import (
     garmin_json_to_proposal,
 )
 from garmin_core.garmin_client import GarminWorkoutManager
-from garmin_core.weight_tracker import (
-    apply_weights_to_garmin,
-    scan_and_sync_recent_activities,
-)
 from garmin_core.workout_schema import WorkoutProposal
 
 logging.basicConfig(level=logging.INFO)
@@ -383,54 +379,6 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 start_response("500 Internal Server Error", [("Content-Type", "application/json")])
                 return [json.dumps({"error": str(e)}).encode("utf-8")]
 
-        if path.endswith("/api/weights"):
-            try:
-                from garmin_core.weight_tracker import load_saved_weights, get_exercise_display_name
-                saved = load_saved_weights()
-
-                display_list = []
-                by_seduta = saved.get("by_seduta", {})
-                for sed_key in ("A", "B", "C"):
-                    sed_info = by_seduta.get(sed_key, {})
-                    w_dict = sed_info.get("weights", {})
-                    s_date = sed_info.get("date", "")
-                    for k, kg in w_dict.items():
-                        cat = k.split(":")[0] if ":" in k else ""
-                        if kg <= 0.0 and cat in ("INDOOR_BIKE", "WARM_UP", "SHRUG", "CARDIO"):
-                            continue
-                        name = get_exercise_display_name(k)
-                        display_list.append({
-                            "exercise": name,
-                            "weight_kg": float(kg),
-                            "seduta": sed_key,
-                            "date": s_date
-                        })
-
-                if not display_list and saved.get("by_exercise"):
-                    for k, kg in saved["by_exercise"].items():
-                        cat = k.split(":")[0] if ":" in k else ""
-                        if kg <= 0.0 and cat in ("INDOOR_BIKE", "WARM_UP", "SHRUG", "CARDIO"):
-                            continue
-                        name = get_exercise_display_name(k)
-                        display_list.append({
-                            "exercise": name,
-                            "weight_kg": float(kg),
-                            "seduta": None,
-                            "date": ""
-                        })
-
-                payload = {
-                    "last_synced_at": saved.get("last_synced_at"),
-                    "by_seduta": by_seduta,
-                    "display_list": display_list
-                }
-                start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
-                return [json.dumps(payload).encode("utf-8")]
-            except Exception as e:
-                logger.exception("Errore GET /api/weights")
-                start_response("500 Internal Server Error", [("Content-Type", "application/json")])
-                return [json.dumps({"error": str(e)}).encode("utf-8")]
-
         if path.endswith("/privacy"):
             html = (
                 "<!doctype html><html lang='it'><head><meta charset='utf-8'>"
@@ -523,19 +471,15 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 msg = f"✅ Scheda '{w_name}' (W{week}: {v_info['label']}) caricata con successo su Garmin Connect!"
             else:
                 # PALESTRA
-                from garmin_core.weight_tracker import load_saved_weights
-                saved = load_saved_weights()
-                w_map = {k: v.get("weight_kg", 0.0) for k, v in saved.get("exercises", {}).items() if isinstance(v, dict)}
-
                 w_info = WEEK_CONFIG.get(week, WEEK_CONFIG[1])
                 if seduta == "ALL":
                     for s_letter in ("A", "B", "C"):
-                        prop = build_coach_workout(s_letter, week, weights_map=w_map)
+                        prop = build_coach_workout(s_letter, week)
                         res = mgr.upload_proposal(prop, replace_existing=replace_existing)
                         uploaded_workouts.append(res.get("workoutName", prop.workout_name))
                     msg = f"✅ Settimana W{week} ({w_info['label']}) completata: Sedute A, B e C caricate su Garmin Connect!"
                 else:
-                    prop = build_coach_workout(seduta, week, weights_map=w_map)
+                    prop = build_coach_workout(seduta, week)
                     res = mgr.upload_proposal(prop, replace_existing=replace_existing)
                     w_name = res.get("workoutName", prop.workout_name)
                     uploaded_workouts.append(w_name)
@@ -551,86 +495,6 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
         except Exception as e:
             logger.exception("Errore POST /api/apply_plan_week")
             start_response("500 Internal Server Error", [("Content-Type", "application/json; charset=utf-8")])
-            return [json.dumps({"status": "error", "message": str(e)}).encode("utf-8")]
-
-    if path.endswith("/api/sync_weights"):
-        try:
-            from garmin_core.weight_tracker import (
-                scan_and_sync_recent_activities,
-                load_saved_weights,
-                get_exercise_display_name,
-            )
-            mgr = GarminWorkoutManager()
-            results = scan_and_sync_recent_activities(mgr, max_activities=15, notify_telegram=False)
-            saved = load_saved_weights()
-
-            display_list = []
-            by_seduta = saved.get("by_seduta", {})
-            for sed_key in ("A", "B", "C"):
-                sed_info = by_seduta.get(sed_key, {})
-                w_dict = sed_info.get("weights", {})
-                s_date = sed_info.get("date", "")
-                for k, kg in w_dict.items():
-                    cat = k.split(":")[0] if ":" in k else ""
-                    if kg <= 0.0 and cat in ("INDOOR_BIKE", "WARM_UP", "SHRUG", "CARDIO"):
-                        continue
-                    name = get_exercise_display_name(k)
-                    display_list.append({
-                        "exercise": name,
-                        "weight_kg": float(kg),
-                        "seduta": sed_key,
-                        "date": s_date
-                    })
-
-            new_count = len(results)
-            msg = (
-                f"✅ Scansione completata: rilevati carichi per {new_count} allenamenti recenti!"
-                if new_count > 0
-                else "ℹ️ Nessuna nuova attività registrata. Carichi già aggiornati."
-            )
-
-            resp_payload = {
-                "status": "ok",
-                "message": msg,
-                "new_activities_count": new_count,
-                "display_list": display_list,
-                "last_synced_at": saved.get("last_synced_at")
-            }
-            start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
-            return [json.dumps(resp_payload).encode("utf-8")]
-        except Exception as e:
-            logger.exception("Errore POST /api/sync_weights")
-            start_response("500 Internal Server Error", [("Content-Type", "application/json")])
-            return [json.dumps({"status": "error", "message": str(e)}).encode("utf-8")]
-
-    if path.endswith("/api/apply_weights"):
-        try:
-            from garmin_core.weight_tracker import apply_weights_to_garmin
-            req_data = json.loads(request_body.decode("utf-8")) if request_body else {}
-            seduta = req_data.get("seduta", "ALL").upper()
-            week = int(req_data.get("week", 0))
-
-            mgr = GarminWorkoutManager()
-            applied_names = []
-
-            if seduta == "ALL":
-                for s_letter in ("A", "B", "C"):
-                    res = apply_weights_to_garmin(mgr, seduta=s_letter, week=(week if week > 0 else None))
-                    applied_names.append(res.get("workout_name", f"Seduta {s_letter}"))
-            else:
-                res = apply_weights_to_garmin(mgr, seduta=seduta, week=(week if week > 0 else None))
-                applied_names.append(res.get("workout_name", f"Seduta {seduta}"))
-
-            resp_payload = {
-                "status": "ok",
-                "message": f"🎉 Carichi applicati su Garmin Connect per: {', '.join(applied_names)}!",
-                "workouts": applied_names
-            }
-            start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
-            return [json.dumps(resp_payload).encode("utf-8")]
-        except Exception as e:
-            logger.exception("Errore POST /api/apply_weights")
-            start_response("500 Internal Server Error", [("Content-Type", "application/json")])
             return [json.dumps({"status": "error", "message": str(e)}).encode("utf-8")]
 
     if path.endswith("/api/ai_chat"):

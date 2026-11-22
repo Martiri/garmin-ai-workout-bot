@@ -372,13 +372,6 @@ fun ScannerScreen(
                 )
                 SuggestionChip(
                     onClick = {
-                        inputText = "Applica automaticamente i carichi registrati durante l'ultimo allenamento alle rispettive serie e ripetute."
-                        showQuickCommands = false
-                    },
-                    label = { Text("⚖️ /pesi_automatici", fontSize = 12.sp, color = GarminCyan) }
-                )
-                SuggestionChip(
-                    onClick = {
                         inputText = "Modifica il tempo di recupero tra le serie impostandolo a 90 secondi."
                         showQuickCommands = false
                     },

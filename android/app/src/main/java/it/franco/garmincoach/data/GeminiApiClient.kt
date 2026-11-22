@@ -89,7 +89,7 @@ class GeminiApiClient(private val context: Context) {
                     Regole fisse:
                     1. Riscaldamento in palestra: Cyclette a tempo (5 min), Mobilità Generale e Specifica SEMPRE con Tasto LAP (use_lap_button=true, duration=0).
                     2. Corsa: dopo il riscaldamento continuo (10 min), inserisci sempre 'Tecnica di corsa e attivazione' con Tasto LAP prima delle ripetute.
-                    3. Z2 cardiaca -> imposta sempre Zona 3 Garmin.
+                    3. Z2 cardiaca -> imposta Zona 2 Garmin (mappatura diretta 1:1 tra zona richiesta e zona Garmin).
                     4. Rispondi in italiano con tono chiaro, incoraggiante e preciso."""
                 )
             )

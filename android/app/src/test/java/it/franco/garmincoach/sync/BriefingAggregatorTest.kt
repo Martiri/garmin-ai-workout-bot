@@ -4,7 +4,6 @@ import it.franco.garmincoach.data.GarminApiClient
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -89,19 +88,13 @@ class BriefingAggregatorTest {
                 activitiesOk = true,
                 plannedWorkouts = workouts,
                 workoutsOk = true,
-                weightsResponse = GarminApiClient.WeightsResponse(
-                    lastSyncedAt = "2026-11-21T19:30:00",
-                    items = listOf(
-                        GarminApiClient.WeightItemModel("Squat", 70.0, "A", "2026-11-21")
-                    )
-                ),
-                weightsOk = true,
                 weeklyPlanState = SyncStateStore.WeeklyPlanState("PALESTRA", 3, "ALL", "2026-11-18T09:00:00+01:00")
             )
         )
 
         assertFalse(jsonStr.contains("sleep_levels"))
         assertFalse(jsonStr.contains("heart_rate_samples"))
+        assertFalse(jsonStr.contains("strength_weights"))
 
         val root = JSONObject(jsonStr)
         assertEquals(1, root.getInt("schema_version"))
@@ -137,8 +130,28 @@ class BriefingAggregatorTest {
         val acts = root.getJSONArray("recent_activities_7d")
         assertEquals(1, acts.length())
         assertEquals(60.0, acts.getJSONObject(0).getDouble("duration_min"), 0.01)
+    }
 
-        val weights = root.getJSONObject("strength_weights")
-        assertTrue(weights.getJSONArray("items").length() == 1)
+    @Test
+    fun `reconciles active_week from garmin workouts when local store defaulted to week 1`() {
+        val workouts = listOf(
+            GarminApiClient.WorkoutItemModel(21L, "Coach Lunedì A (W3)", "strength_training", "2026-11-21T10:00:00"),
+            GarminApiClient.WorkoutItemModel(22L, "Corsa e traino Volpe (W3)", "running", "2026-11-21T10:05:00")
+        )
+
+        val jsonStr = BriefingAggregator.buildBriefingJson(
+            BriefingAggregator.BriefingInput(
+                trigger = DriveSyncScheduler.TRIGGER_MANUAL,
+                generatedAt = ZonedDateTime.of(2026, 11, 22, 18, 0, 0, 0, ZoneId.of("Europe/Rome")),
+                plannedWorkouts = workouts,
+                workoutsOk = true,
+                weeklyPlanState = SyncStateStore.WeeklyPlanState("PALESTRA", 1, "ALL", "")
+            )
+        )
+
+        val root = JSONObject(jsonStr)
+        val weekly = root.getJSONObject("weekly_plan_state")
+        assertEquals(3, weekly.getInt("active_week"))
+        assertEquals("W3 - Carico Consolidamento (2x12-15 RPE 5-6)", weekly.getString("week_label"))
     }
 }
