@@ -66,8 +66,12 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
     val periodicWorkInfos by workManager
         .getWorkInfosForUniqueWorkFlow(DriveSyncScheduler.UNIQUE_PERIODIC_WORK_NAME)
         .collectAsState(initial = emptyList())
+    val wakePollWorkInfos by workManager
+        .getWorkInfosForUniqueWorkFlow(DriveSyncScheduler.UNIQUE_WAKE_POLL_WORK_NAME)
+        .collectAsState(initial = emptyList())
 
     val manualWorkState = manualWorkInfos.firstOrNull()?.state
+    val wakePollWorkState = wakePollWorkInfos.firstOrNull()?.state
     val isManualRunning = manualWorkState == WorkInfo.State.RUNNING ||
         manualWorkState == WorkInfo.State.ENQUEUED ||
         snapshot.status == SyncStateStore.SyncStatus.RUNNING
@@ -83,8 +87,8 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
         refreshLocalState()
     }
 
-    LaunchedEffect(manualWorkState) {
-        if (manualWorkState != null) {
+    LaunchedEffect(manualWorkState, wakePollWorkState) {
+        if (manualWorkState != null || wakePollWorkState != null) {
             snapshot = store.getSnapshot()
         }
     }
@@ -361,10 +365,16 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            val periodicLabel = when (periodicWorkInfos.firstOrNull()?.state) {
-                                WorkInfo.State.ENQUEUED -> "Attivo • finestra 06:00–06:30"
-                                WorkInfo.State.RUNNING -> "In esecuzione ora..."
-                                else -> if (snapshot.dailySyncEnabled) "Pianificazione attiva" else "Disattivato"
+                            val periodicLabel = when {
+                                wakePollWorkState == WorkInfo.State.ENQUEUED ->
+                                    "In attesa del risveglio • controllo ogni 20 min"
+                                wakePollWorkState == WorkInfo.State.RUNNING ||
+                                    periodicWorkInfos.firstOrNull()?.state == WorkInfo.State.RUNNING ->
+                                    "Controllo risveglio / sync in corso..."
+                                periodicWorkInfos.firstOrNull()?.state == WorkInfo.State.ENQUEUED ->
+                                    "Attivo dalle 06:00 • controllo risveglio ogni 20 min"
+                                snapshot.dailySyncEnabled -> "Pianificazione attiva dalle 06:00"
+                                else -> "Disattivato"
                             }
                             Text(
                                 text = periodicLabel,
@@ -446,6 +456,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                     val statusColor = when (snapshot.status) {
                         SyncStateStore.SyncStatus.SUCCESS -> GarminGreen
                         SyncStateStore.SyncStatus.RUNNING -> GarminCyan
+                        SyncStateStore.SyncStatus.WAITING_WAKEUP -> GarminOrange
                         SyncStateStore.SyncStatus.NEVER -> TextSecondary
                         SyncStateStore.SyncStatus.ERROR_AUTH,
                         SyncStateStore.SyncStatus.ERROR_PERMISSIONS,
@@ -465,6 +476,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                                     imageVector = when (snapshot.status) {
                                         SyncStateStore.SyncStatus.SUCCESS -> Icons.Default.CheckCircle
                                         SyncStateStore.SyncStatus.RUNNING -> Icons.Default.Sync
+                                        SyncStateStore.SyncStatus.WAITING_WAKEUP,
                                         SyncStateStore.SyncStatus.NEVER -> Icons.Default.Schedule
                                         else -> Icons.Default.ErrorOutline
                                     },
@@ -498,7 +510,11 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                             }
 
                             if (snapshot.lastTrigger.isNotBlank()) {
-                                val trigLabel = if (snapshot.lastTrigger == DriveSyncScheduler.TRIGGER_MANUAL) "Manuale" else "Automatico 06:00"
+                                val trigLabel = when (snapshot.lastTrigger) {
+                                    DriveSyncScheduler.TRIGGER_MANUAL -> "Manuale"
+                                    DriveSyncScheduler.TRIGGER_AUTO_WAKE_POLL -> "Automatico (controllo risveglio 20 min)"
+                                    else -> "Automatico 06:00"
+                                }
                                 Text(
                                     text = "Origine: $trigLabel",
                                     color = TextSecondary,

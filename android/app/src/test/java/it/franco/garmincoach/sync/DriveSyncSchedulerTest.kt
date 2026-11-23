@@ -1,6 +1,8 @@
 package it.franco.garmincoach.sync
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Duration
 import java.time.ZoneId
@@ -9,6 +11,34 @@ import java.time.ZonedDateTime
 class DriveSyncSchedulerTest {
 
     private val romeZone: ZoneId = ZoneId.of("Europe/Rome")
+
+    @Test
+    fun `wake poll waits every 20 min before noon when today sleep is missing`() {
+        val sixFifteen = ZonedDateTime.of(2026, 11, 23, 6, 15, 0, 0, romeZone)
+        assertTrue(DriveSyncScheduler.shouldContinueWaitingForWakeup(sixFifteen, hasTodaySleepData = false, pollAttempt = 0))
+        assertTrue(DriveSyncScheduler.shouldContinueWaitingForWakeup(sixFifteen, hasTodaySleepData = false, pollAttempt = 5))
+    }
+
+    @Test
+    fun `wake poll stops immediately once today sleep data is available`() {
+        val sevenMorning = ZonedDateTime.of(2026, 11, 23, 7, 0, 0, 0, romeZone)
+        assertFalse(DriveSyncScheduler.shouldContinueWaitingForWakeup(sevenMorning, hasTodaySleepData = true, pollAttempt = 2))
+    }
+
+    @Test
+    fun `wake poll stops at noon cutoff or max attempts`() {
+        val noon = ZonedDateTime.of(2026, 11, 23, 12, 0, 0, 0, romeZone)
+        assertFalse(DriveSyncScheduler.shouldContinueWaitingForWakeup(noon, hasTodaySleepData = false, pollAttempt = 3))
+
+        val eightMorning = ZonedDateTime.of(2026, 11, 23, 8, 0, 0, 0, romeZone)
+        assertFalse(
+            DriveSyncScheduler.shouldContinueWaitingForWakeup(
+                eightMorning,
+                hasTodaySleepData = false,
+                pollAttempt = DriveSyncScheduler.MAX_WAKE_POLL_ATTEMPTS
+            )
+        )
+    }
 
     @Test
     fun `delay before 0600 points to same day at 0600`() {

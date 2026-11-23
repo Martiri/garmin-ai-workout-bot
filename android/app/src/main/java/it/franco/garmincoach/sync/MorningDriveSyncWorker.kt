@@ -8,11 +8,14 @@ import it.franco.garmincoach.data.GarminApiClient
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import java.io.IOException
+import java.time.LocalDate
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 
 /**
- * Worker di sincronizzazione mattutina (06:00) e manuale on-demand.
- * Raccoglie dati Garmin + Health Connect (opzionale), genera `garmin_coach_briefing.json`
- * e lo carica/sovrascrive su Google Drive (`GarminAICoach/garmin_coach_briefing.json`).
+ * Worker di sincronizzazione mattutina (dalle 06:00 con controllo risveglio ogni 20 min)
+ * e manuale on-demand. Raccoglie dati Garmin + Health Connect (opzionale), genera
+ * `garmin_coach_briefing.json` e lo carica/sovrascrive su Google Drive.
  */
 class MorningDriveSyncWorker(
     appContext: Context,
@@ -22,7 +25,13 @@ class MorningDriveSyncWorker(
     override suspend fun doWork(): Result {
         val trigger = inputData.getString(DriveSyncScheduler.KEY_TRIGGER)
             ?: DriveSyncScheduler.TRIGGER_AUTO_0600
-        val isBackground = trigger != DriveSyncScheduler.TRIGGER_MANUAL
+        val pollAttempt = inputData.getInt(DriveSyncScheduler.KEY_WAKE_POLL_ATTEMPT, 0)
+        val isManual = trigger == DriveSyncScheduler.TRIGGER_MANUAL
+        val isBackground = !isManual
+
+        val nowZoned = ZonedDateTime.now()
+        val todayDate = nowZoned.toLocalDate()
+        val todayStr = todayDate.format(DateTimeFormatter.ISO_LOCAL_DATE)
 
         val store = SyncStateStore(applicationContext)
         val authManager = GoogleDriveAuthManager(applicationContext, store)
@@ -30,13 +39,46 @@ class MorningDriveSyncWorker(
         val garminClient = GarminApiClient(applicationContext)
         val hcReader = HealthConnectReader(applicationContext)
 
-        store.markSyncRunning(trigger)
-
         if (!store.hasRefreshToken()) {
             val msg = "Account Google Drive non collegato. Apri la scheda Drive Sync per autorizzare."
             store.recordSyncFailure(SyncStateStore.SyncStatus.ERROR_AUTH, trigger, msg)
             return Result.failure(workDataOf(KEY_ERROR to msg))
         }
+
+        // Controllo risveglio leggero in background prima di scaricare tutti i 7 giorni e aggiornare Drive
+        if (isBackground) {
+            if (store.getLastCompletedWakeSyncDate() == todayStr) {
+                DriveSyncScheduler.cancelWakePollCheck(applicationContext)
+                return Result.success()
+            }
+
+            val todayWellnessRes = garminClient.fetchDailyWellness(date = todayDate, compact = true)
+            val todayGarmin = todayWellnessRes.getOrNull()
+            val hasGarminSleep = todayGarmin != null &&
+                (todayGarmin.sleepScore > 0 || todayGarmin.sleepDurationSeconds > 0L)
+
+            val hasHcSleep = if (!hasGarminSleep) {
+                val hcCheck = hcReader.readRecentRecovery(days = 1, isBackground = true)
+                (hcCheck.dailyByDate[todayStr]?.sleepDurationSeconds ?: 0L) > 0L
+            } else {
+                false
+            }
+
+            val hasTodaySleepData = hasGarminSleep || hasHcSleep
+            if (DriveSyncScheduler.shouldContinueWaitingForWakeup(nowZoned, hasTodaySleepData, pollAttempt)) {
+                val nextAttempt = pollAttempt + 1
+                val waitMsg = if (todayWellnessRes.isFailure) {
+                    "⏳ Controllo risveglio ($todayStr) non riuscito (${todayWellnessRes.exceptionOrNull()?.localizedMessage ?: "rete"}). Nuovo controllo tra ${DriveSyncScheduler.WAKE_POLL_INTERVAL_MINUTES} min (tentativo $nextAttempt/${DriveSyncScheduler.MAX_WAKE_POLL_ATTEMPTS})."
+                } else {
+                    "⏳ Sonno di oggi ($todayStr) non ancora pubblicato su Garmin Connect. Nuovo controllo tra ${DriveSyncScheduler.WAKE_POLL_INTERVAL_MINUTES} min (tentativo $nextAttempt/${DriveSyncScheduler.MAX_WAKE_POLL_ATTEMPTS})."
+                }
+                store.recordWakePollWaiting(trigger, waitMsg)
+                DriveSyncScheduler.enqueueWakePollCheck(applicationContext, nextAttempt = nextAttempt)
+                return Result.success()
+            }
+        }
+
+        store.markSyncRunning(trigger)
 
         return try {
             val gathered = coroutineScope {
@@ -87,6 +129,15 @@ class MorningDriveSyncWorker(
                 hcStatus = gathered.healthConnectResult.status,
                 briefingPreview = briefingJson
             )
+
+            val hasTodaySleepInBriefing = gathered.wellnessDays.any {
+                it.date == todayStr && (it.sleepScore > 0 || it.sleepDurationSeconds > 0L)
+            } || (gathered.healthConnectResult.dailyByDate[todayStr]?.sleepDurationSeconds ?: 0L) > 0L
+
+            if (isBackground || hasTodaySleepInBriefing) {
+                store.setLastCompletedWakeSyncDate(todayStr)
+                DriveSyncScheduler.cancelWakePollCheck(applicationContext)
+            }
 
             Result.success(
                 workDataOf(

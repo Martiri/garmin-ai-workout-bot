@@ -191,11 +191,15 @@ class GarminApiClient(private val context: Context) {
         )
     }
 
-    suspend fun fetchDailyWellness(date: LocalDate = LocalDate.now()): Result<DailyWellnessData> = withContext(Dispatchers.IO) {
+    suspend fun fetchDailyWellness(
+        date: LocalDate = LocalDate.now(),
+        compact: Boolean = false
+    ): Result<DailyWellnessData> = withContext(Dispatchers.IO) {
         try {
             val dateStr = date.format(DateTimeFormatter.ISO_LOCAL_DATE)
+            val compactParam = if (compact) "&compact=1" else ""
             val req = Request.Builder()
-                .url("$baseUrl/api/wellness?date=$dateStr")
+                .url("$baseUrl/api/wellness?date=$dateStr$compactParam")
                 .get()
                 .build()
             val resp = httpClient.newCall(req).execute()

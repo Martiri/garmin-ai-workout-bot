@@ -18,6 +18,7 @@ class SyncStateStore(context: Context) {
     enum class SyncStatus(val label: String) {
         NEVER("Mai sincronizzato"),
         RUNNING("Sincronizzazione in corso..."),
+        WAITING_WAKEUP("In attesa del risveglio (sonno Garmin)"),
         SUCCESS("Sincronizzazione completata"),
         ERROR_AUTH("Autenticazione Google richiesta"),
         ERROR_PERMISSIONS("Permessi mancanti"),
@@ -188,6 +189,21 @@ class SyncStateStore(context: Context) {
         statePrefs.edit().putString(KEY_LAST_SCHEDULED_TZ, tzId).apply()
     }
 
+    fun getLastCompletedWakeSyncDate(): String = statePrefs.getString(KEY_LAST_WAKE_SYNC_DATE, "").orEmpty()
+
+    fun setLastCompletedWakeSyncDate(isoDate: String) {
+        statePrefs.edit().putString(KEY_LAST_WAKE_SYNC_DATE, isoDate).apply()
+    }
+
+    fun recordWakePollWaiting(trigger: String, message: String) {
+        statePrefs.edit()
+            .putString(KEY_LAST_SYNC_STATUS, SyncStatus.WAITING_WAKEUP.name)
+            .putLong(KEY_LAST_SYNC_EPOCH, System.currentTimeMillis())
+            .putString(KEY_LAST_SYNC_TRIGGER, trigger)
+            .putString(KEY_LAST_SYNC_MESSAGE, message)
+            .apply()
+    }
+
     fun markSyncRunning(trigger: String) {
         statePrefs.edit()
             .putString(KEY_LAST_SYNC_STATUS, SyncStatus.RUNNING.name)
@@ -301,6 +317,7 @@ class SyncStateStore(context: Context) {
 
         private const val KEY_DAILY_SYNC_ENABLED = "daily_sync_enabled"
         private const val KEY_LAST_SCHEDULED_TZ = "last_scheduled_tz_id"
+        private const val KEY_LAST_WAKE_SYNC_DATE = "last_completed_wake_sync_date"
         private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
         private const val KEY_LAST_SYNC_EPOCH = "last_sync_epoch_ms"
         private const val KEY_LAST_SUCCESS_EPOCH = "last_success_epoch_ms"
