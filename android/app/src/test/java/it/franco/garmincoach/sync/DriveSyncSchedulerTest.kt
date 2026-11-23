@@ -41,6 +41,17 @@ class DriveSyncSchedulerTest {
     }
 
     @Test
+    fun `quiet night hours and periodic delay behave as expected`() {
+        val threeAm = ZonedDateTime.of(2026, 11, 23, 3, 30, 0, 0, romeZone)
+        assertTrue(DriveSyncScheduler.isQuietNightHours(threeAm))
+        assertEquals(Duration.ofMinutes(150), DriveSyncScheduler.calculateInitialDelayForPeriodicSync(threeAm))
+
+        val twoPm = ZonedDateTime.of(2026, 11, 23, 14, 0, 0, 0, romeZone)
+        assertFalse(DriveSyncScheduler.isQuietNightHours(twoPm))
+        assertEquals(Duration.ZERO, DriveSyncScheduler.calculateInitialDelayForPeriodicSync(twoPm))
+    }
+
+    @Test
     fun `delay before 0600 points to same day at 0600`() {
         val now = ZonedDateTime.of(2026, 11, 22, 4, 30, 0, 0, romeZone)
         val delay = DriveSyncScheduler.calculateInitialDelayToSixAm(now)

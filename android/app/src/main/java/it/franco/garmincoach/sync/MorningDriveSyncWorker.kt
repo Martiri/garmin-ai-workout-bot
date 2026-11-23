@@ -45,36 +45,37 @@ class MorningDriveSyncWorker(
             return Result.failure(workDataOf(KEY_ERROR to msg))
         }
 
-        // Controllo risveglio leggero in background prima di scaricare tutti i 7 giorni e aggiornare Drive
+        // Fascia notturna e controllo risveglio in background prima dell'aggiornamento Drive
         if (isBackground) {
-            if (store.getLastCompletedWakeSyncDate() == todayStr) {
-                DriveSyncScheduler.cancelWakePollCheck(applicationContext)
+            if (DriveSyncScheduler.isQuietNightHours(nowZoned)) {
                 return Result.success()
             }
 
-            val todayWellnessRes = garminClient.fetchDailyWellness(date = todayDate, compact = true)
-            val todayGarmin = todayWellnessRes.getOrNull()
-            val hasGarminSleep = todayGarmin != null &&
-                (todayGarmin.sleepScore > 0 || todayGarmin.sleepDurationSeconds > 0L)
+            if (store.getLastCompletedWakeSyncDate() != todayStr) {
+                val todayWellnessRes = garminClient.fetchDailyWellness(date = todayDate, compact = true)
+                val todayGarmin = todayWellnessRes.getOrNull()
+                val hasGarminSleep = todayGarmin != null &&
+                    (todayGarmin.sleepScore > 0 || todayGarmin.sleepDurationSeconds > 0L)
 
-            val hasHcSleep = if (!hasGarminSleep) {
-                val hcCheck = hcReader.readRecentRecovery(days = 1, isBackground = true)
-                (hcCheck.dailyByDate[todayStr]?.sleepDurationSeconds ?: 0L) > 0L
-            } else {
-                false
-            }
-
-            val hasTodaySleepData = hasGarminSleep || hasHcSleep
-            if (DriveSyncScheduler.shouldContinueWaitingForWakeup(nowZoned, hasTodaySleepData, pollAttempt)) {
-                val nextAttempt = pollAttempt + 1
-                val waitMsg = if (todayWellnessRes.isFailure) {
-                    "⏳ Controllo risveglio ($todayStr) non riuscito (${todayWellnessRes.exceptionOrNull()?.localizedMessage ?: "rete"}). Nuovo controllo tra ${DriveSyncScheduler.WAKE_POLL_INTERVAL_MINUTES} min (tentativo $nextAttempt/${DriveSyncScheduler.MAX_WAKE_POLL_ATTEMPTS})."
+                val hasHcSleep = if (!hasGarminSleep) {
+                    val hcCheck = hcReader.readRecentRecovery(days = 1, isBackground = true)
+                    (hcCheck.dailyByDate[todayStr]?.sleepDurationSeconds ?: 0L) > 0L
                 } else {
-                    "⏳ Sonno di oggi ($todayStr) non ancora pubblicato su Garmin Connect. Nuovo controllo tra ${DriveSyncScheduler.WAKE_POLL_INTERVAL_MINUTES} min (tentativo $nextAttempt/${DriveSyncScheduler.MAX_WAKE_POLL_ATTEMPTS})."
+                    false
                 }
-                store.recordWakePollWaiting(trigger, waitMsg)
-                DriveSyncScheduler.enqueueWakePollCheck(applicationContext, nextAttempt = nextAttempt)
-                return Result.success()
+
+                val hasTodaySleepData = hasGarminSleep || hasHcSleep
+                if (DriveSyncScheduler.shouldContinueWaitingForWakeup(nowZoned, hasTodaySleepData, pollAttempt)) {
+                    val nextAttempt = pollAttempt + 1
+                    val waitMsg = if (todayWellnessRes.isFailure) {
+                        "⏳ Controllo risveglio ($todayStr) non riuscito (${todayWellnessRes.exceptionOrNull()?.localizedMessage ?: "rete"}). Nuovo controllo tra ${DriveSyncScheduler.WAKE_POLL_INTERVAL_MINUTES} min (tentativo $nextAttempt/${DriveSyncScheduler.MAX_WAKE_POLL_ATTEMPTS})."
+                    } else {
+                        "⏳ Sonno di oggi ($todayStr) non ancora pubblicato su Garmin Connect. Nuovo controllo tra ${DriveSyncScheduler.WAKE_POLL_INTERVAL_MINUTES} min (tentativo $nextAttempt/${DriveSyncScheduler.MAX_WAKE_POLL_ATTEMPTS})."
+                    }
+                    store.recordWakePollWaiting(trigger, waitMsg)
+                    DriveSyncScheduler.enqueueWakePollCheck(applicationContext, nextAttempt = nextAttempt)
+                    return Result.success()
+                }
             }
         }
 

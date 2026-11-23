@@ -152,7 +152,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                         fontWeight = FontWeight.Bold
                     )
                     Text(
-                        text = "Export automatico ogni mattina alle 06:00",
+                        text = "Dalle 06:00 al risveglio (ogni 20m) + ogni ora tutto il giorno",
                         color = TextSecondary,
                         fontSize = 13.sp
                     )
@@ -360,7 +360,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "⏰ Sync Mattutino (06:00)",
+                                text = "⏰ Sync Automatico (Risveglio + Ogni Ora)",
                                 color = TextPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -370,10 +370,10 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                                     "In attesa del risveglio • controllo ogni 20 min"
                                 wakePollWorkState == WorkInfo.State.RUNNING ||
                                     periodicWorkInfos.firstOrNull()?.state == WorkInfo.State.RUNNING ->
-                                    "Controllo risveglio / sync in corso..."
-                                periodicWorkInfos.firstOrNull()?.state == WorkInfo.State.ENQUEUED ->
-                                    "Attivo dalle 06:00 • controllo risveglio ogni 20 min"
-                                snapshot.dailySyncEnabled -> "Pianificazione attiva dalle 06:00"
+                                    "Controllo / sync in corso..."
+                                periodicWorkInfos.firstOrNull()?.state == WorkInfo.State.ENQUEUED ||
+                                    snapshot.dailySyncEnabled ->
+                                    "Attivo • ogni 20 min al risveglio, poi ogni ora (06:00–24:00)"
                                 else -> "Disattivato"
                             }
                             Text(
@@ -513,6 +513,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                                 val trigLabel = when (snapshot.lastTrigger) {
                                     DriveSyncScheduler.TRIGGER_MANUAL -> "Manuale"
                                     DriveSyncScheduler.TRIGGER_AUTO_WAKE_POLL -> "Automatico (controllo risveglio 20 min)"
+                                    DriveSyncScheduler.TRIGGER_AUTO_HOURLY -> "Automatico (orario)"
                                     else -> "Automatico 06:00"
                                 }
                                 Text(

@@ -18,9 +18,10 @@ import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 /**
- * Scheduler WorkManager per il briefing mattutino automatico dalle 06:00
- * (con controllo risveglio ogni 20 min finché Garmin pubblica i dati del sonno di oggi)
- * e per l'esecuzione manuale immediata ("Sincronizza ora su Drive").
+ * Scheduler WorkManager per la sincronizzazione automatica a doppia velocità:
+ * - Fascia notturna 00:00–05:59: pausa (quiet hours).
+ * - Dalle 06:00 fino al risveglio: controllo leggero ogni 20 minuti finché Garmin pubblica i dati sonno.
+ * - Resto della giornata (06:00–23:59): aggiornamento automatico ogni 1 ora con nuovi allenamenti/stress/Body Battery.
  */
 object DriveSyncScheduler {
 
@@ -28,11 +29,18 @@ object DriveSyncScheduler {
     const val UNIQUE_WAKE_POLL_WORK_NAME = "garmin_coach_wake_poll_sync"
     const val UNIQUE_MANUAL_WORK_NAME = "garmin_coach_manual_drive_sync"
 
+    const val CURRENT_SCHEDULE_VERSION = 2
+
     const val KEY_TRIGGER = "sync_trigger"
     const val KEY_WAKE_POLL_ATTEMPT = "wake_poll_attempt"
     const val TRIGGER_AUTO_0600 = "AUTO_0600"
+    const val TRIGGER_AUTO_HOURLY = "AUTO_HOURLY"
     const val TRIGGER_AUTO_WAKE_POLL = "AUTO_WAKE_POLL"
     const val TRIGGER_MANUAL = "MANUAL"
+
+    const val HOURLY_REPEAT_HOURS = 1L
+    const val HOURLY_FLEX_MINUTES = 15L
+    const val QUIET_NIGHT_END_HOUR = 6
 
     const val WAKE_POLL_INTERVAL_MINUTES = 20L
     const val MAX_WAKE_POLL_ATTEMPTS = 18
@@ -52,6 +60,18 @@ object DriveSyncScheduler {
             now.toLocalDate().plusDays(1).atTime(TARGET_MORNING_TIME).atZone(now.zone)
         }
         return Duration.between(now, nextRun).coerceAtLeast(Duration.ofMinutes(1))
+    }
+
+    fun isQuietNightHours(now: ZonedDateTime): Boolean {
+        return now.toLocalTime().hour in 0 until QUIET_NIGHT_END_HOUR
+    }
+
+    fun calculateInitialDelayForPeriodicSync(now: ZonedDateTime): Duration {
+        return if (isQuietNightHours(now)) {
+            calculateInitialDelayToSixAm(now)
+        } else {
+            Duration.ZERO
+        }
     }
 
     /**
@@ -76,7 +96,8 @@ object DriveSyncScheduler {
         val currentTzId = ZoneId.systemDefault().id
         val tzChanged = store.getLastScheduledTzId().isNotBlank() &&
             store.getLastScheduledTzId() != currentTzId
-        scheduleDailyMorningSync(context, forceUpdate = tzChanged, store = store)
+        val needsUpgrade = store.getScheduleVersion() < CURRENT_SCHEDULE_VERSION
+        scheduleDailyMorningSync(context, forceUpdate = tzChanged || needsUpgrade, store = store)
     }
 
     fun scheduleDailyMorningSync(
@@ -85,23 +106,25 @@ object DriveSyncScheduler {
         store: SyncStateStore = SyncStateStore(context)
     ) {
         val now = ZonedDateTime.now()
-        val initialDelay = calculateInitialDelayToSixAm(now)
+        val initialDelay = calculateInitialDelayForPeriodicSync(now)
 
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
 
-        val request = PeriodicWorkRequestBuilder<MorningDriveSyncWorker>(
-            24,
+        val builder = PeriodicWorkRequestBuilder<MorningDriveSyncWorker>(
+            HOURLY_REPEAT_HOURS,
             TimeUnit.HOURS,
-            30,
+            HOURLY_FLEX_MINUTES,
             TimeUnit.MINUTES
         )
-            .setInitialDelay(initialDelay.toMillis(), TimeUnit.MILLISECONDS)
             .setConstraints(constraints)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
-            .setInputData(workDataOf(KEY_TRIGGER to TRIGGER_AUTO_0600))
-            .build()
+            .setInputData(workDataOf(KEY_TRIGGER to TRIGGER_AUTO_HOURLY))
+
+        if (initialDelay > Duration.ZERO) {
+            builder.setInitialDelay(initialDelay.toMillis(), TimeUnit.MILLISECONDS)
+        }
 
         val policy = if (forceUpdate) {
             ExistingPeriodicWorkPolicy.UPDATE
@@ -110,10 +133,11 @@ object DriveSyncScheduler {
         }
 
         WorkManager.getInstance(context.applicationContext)
-            .enqueueUniquePeriodicWork(UNIQUE_PERIODIC_WORK_NAME, policy, request)
+            .enqueueUniquePeriodicWork(UNIQUE_PERIODIC_WORK_NAME, policy, builder.build())
 
         store.setDailySyncEnabled(true)
         store.setLastScheduledTzId(now.zone.id)
+        store.setScheduleVersion(CURRENT_SCHEDULE_VERSION)
     }
 
     fun enqueueWakePollCheck(

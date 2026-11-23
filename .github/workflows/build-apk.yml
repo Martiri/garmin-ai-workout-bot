@@ -116,7 +116,7 @@ jobs:
           APK_GENERIC="garmin-ai-coach-release.apk"
           cat << EOF > release_notes.md
           ### Garmin AI Coach ${TAG} — Morning Drive Briefing & WorkManager (Xiaomi POCO F7)
-          - ⏰ **Rilevamento Risveglio dalle 06:00 (ogni 20 min)**: `WorkManager` controlla Garmin Connect ogni 20 minuti finché sono pubblicati i dati del sonno di oggi, poi carica subito il briefing completo su Drive (lasciando sempre attivo il pulsante manuale immediato).
+          - ⏰ **Sync Automatico a Doppia Velocità (`06:00–24:00`)**: dalle 06:00 controlla il risveglio ogni 20 minuti finché pubblica il sonno di oggi, poi aggiorna Drive automaticamente **ogni ora** per tutto il resto della giornata (pausa notturna `00:00–05:59`, pulsante manuale sempre immediato).
           - ☁️ **Google Drive Briefing (`drive.file`)**: carica e sovrascrive in-place `GarminAICoach/garmin_coach_briefing.json` con refresh silenzioso OAuth 2.0 in background.
           - 🚀 **Tab `Drive Sync`**: collegamento Google Drive, permessi Health Connect in sola lettura, pulsante manuale **"Sincronizza ora su Drive"**, stato risveglio/esito e anteprima JSON.
           - 🎯 **Zona 2 Garmin diretta (1:1)** & **Settimana attiva riconciliata automaticamente da Garmin Connect**.

@@ -189,6 +189,12 @@ class SyncStateStore(context: Context) {
         statePrefs.edit().putString(KEY_LAST_SCHEDULED_TZ, tzId).apply()
     }
 
+    fun getScheduleVersion(): Int = statePrefs.getInt(KEY_SCHEDULE_VERSION, 1)
+
+    fun setScheduleVersion(version: Int) {
+        statePrefs.edit().putInt(KEY_SCHEDULE_VERSION, version).apply()
+    }
+
     fun getLastCompletedWakeSyncDate(): String = statePrefs.getString(KEY_LAST_WAKE_SYNC_DATE, "").orEmpty()
 
     fun setLastCompletedWakeSyncDate(isoDate: String) {
@@ -317,6 +323,7 @@ class SyncStateStore(context: Context) {
 
         private const val KEY_DAILY_SYNC_ENABLED = "daily_sync_enabled"
         private const val KEY_LAST_SCHEDULED_TZ = "last_scheduled_tz_id"
+        private const val KEY_SCHEDULE_VERSION = "schedule_version"
         private const val KEY_LAST_WAKE_SYNC_DATE = "last_completed_wake_sync_date"
         private const val KEY_LAST_SYNC_STATUS = "last_sync_status"
         private const val KEY_LAST_SYNC_EPOCH = "last_sync_epoch_ms"
