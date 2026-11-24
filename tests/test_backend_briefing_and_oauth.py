@@ -209,6 +209,137 @@ class BackendBriefingAndOAuthTest(unittest.TestCase):
             self.assertEqual(status, "503 Service Unavailable")
             self.assertEqual(data["error"], "oauth_not_configured")
 
+    def test_activities_extracts_running_dynamics_and_strength_sets(self):
+        today = datetime.date.today()
+        recent_str = (today - datetime.timedelta(days=1)).isoformat() + " 07:30:00"
+
+        fake_client = MagicMock()
+        fake_client.get_activities.return_value = [
+            {
+                "activityId": 201,
+                "activityName": "Corsa Aerobica Z2",
+                "activityType": {"typeKey": "running"},
+                "startTimeLocal": recent_str,
+                "duration": 2400.0,
+                "distance": 6000.0,
+                "calories": 380.0,
+                "averageHR": 148.0,
+                "maxHR": 165.0,
+                "aerobicTrainingEffect": 3.1,
+                "anaerobicTrainingEffect": 0.2,
+                "activityTrainingLoad": 68.0,
+                "averageSpeed": 2.5,  # 9.0 km/h -> 6:40 min/km
+                "avgGradeAdjustedSpeed": 2.6,
+                "averageRunningCadenceInStepsPerMinute": 168.5,
+                "avgStrideLength": 89.2,
+                "avgVerticalOscillation": 8.15,
+                "avgVerticalRatio": 9.12,
+                "avgGroundContactTime": 274.0,
+                "avgPower": 225.0,
+                "normPower": 232.0,
+                "hrTimeInZone_1": 120.0,
+                "hrTimeInZone_2": 1800.0,
+                "hrTimeInZone_3": 0.0,
+                "vO2MaxValue": 47.0,
+                "trainingEffectLabel": "AEROBIC_BASE",
+            },
+            {
+                "activityId": 202,
+                "activityName": "Seduta B W3",
+                "activityType": {"typeKey": "strength_training"},
+                "startTimeLocal": recent_str,
+                "duration": 3000.0,
+                "calories": 290.0,
+                "averageHR": 126.0,
+                "maxHR": 158.0,
+                "totalSets": 6,
+                "totalReps": 50,
+                "summarizedExerciseSets": [
+                    {
+                        "category": "BENCH_PRESS",
+                        "subCategory": "DUMBBELL_BENCH_PRESS",
+                        "sets": 2,
+                        "reps": 20,
+                        "maxWeight": 36000,
+                        "volume": 720000,
+                    }
+                ],
+            },
+        ]
+
+        def _fake_get_activity(act_id):
+            if act_id == 201:
+                return {
+                    "summaryDTO": {
+                        "beginPotentialStamina": 100.0,
+                        "endPotentialStamina": 74.0,
+                        "minAvailableStamina": 72.0,
+                    }
+                }
+            return {}
+
+        fake_client.get_activity.side_effect = _fake_get_activity
+        fake_client.get_activity_exercise_sets.return_value = {
+            "exerciseSets": [
+                {
+                    "setType": "ACTIVE",
+                    "repetitionCount": 10,
+                    "weight": 40000,
+                    "exercises": [{"category": "BENCH_PRESS", "name": "DUMBBELL_BENCH_PRESS"}],
+                },
+                {
+                    "setType": "REST",
+                    "repetitionCount": None,
+                    "weight": None,
+                    "exercises": [],
+                },
+                {
+                    "setType": "ACTIVE",
+                    "repetitionCount": 8,
+                    "weight": 42500,
+                    "exercises": [{"category": "BENCH_PRESS", "name": "DUMBBELL_BENCH_PRESS"}],
+                },
+            ]
+        }
+
+        fake_mgr = MagicMock()
+        fake_mgr.connect.return_value = fake_client
+
+        with patch.object(main, "GarminWorkoutManager", return_value=fake_mgr):
+            status, data = _call_wsgi("GET", "/api/activities", query="days=7&limit=15")
+
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(len(data), 2)
+
+        run_act = data[0]
+        dyn = run_act["dynamics"]
+        self.assertEqual(dyn["avg_cadence_spm"], 168.5)
+        self.assertEqual(dyn["avg_stride_length_cm"], 89.2)
+        self.assertEqual(dyn["avg_ground_contact_time_ms"], 274.0)
+        self.assertEqual(dyn["avg_pace_min_km"], "6:40")
+        self.assertEqual(dyn["stamina_start_pct"], 100.0)
+        self.assertEqual(dyn["stamina_end_pct"], 74.0)
+        self.assertEqual(dyn["stamina_min_pct"], 72.0)
+        self.assertEqual(dyn["hr_zones_min"], {"z1": 2.0, "z2": 30.0})
+        self.assertNotIn("z3", dyn["hr_zones_min"])
+
+        str_act = data[1]
+        self.assertEqual(len(str_act["strength_sets"]), 1)
+        ex = str_act["strength_sets"][0]
+        self.assertEqual(ex["exercise"], "DUMBBELL_BENCH_PRESS")
+        self.assertEqual(ex["sets"], 2)
+        self.assertEqual(ex["total_reps"], 18)
+        self.assertEqual(ex["max_weight_kg"], 42.5)
+        self.assertEqual(ex["volume_kg"], 740.0)
+        self.assertEqual(len(ex["details"]), 2)
+
+        # Fallback su summarizedExerciseSets se get_activity_exercise_sets fallisce
+        fake_client.get_activity_exercise_sets.side_effect = RuntimeError("API error")
+        with patch.object(main, "GarminWorkoutManager", return_value=fake_mgr):
+            status_fb, data_fb = _call_wsgi("GET", "/api/activities", query="days=7&limit=15")
+        self.assertEqual(status_fb, "200 OK")
+        self.assertEqual(data_fb[1]["strength_sets"][0]["max_weight_kg"], 36.0)
+
 
 if __name__ == "__main__":
     unittest.main()

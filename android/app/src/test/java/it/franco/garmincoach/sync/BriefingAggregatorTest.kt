@@ -154,4 +154,58 @@ class BriefingAggregatorTest {
         assertEquals(3, weekly.getInt("active_week"))
         assertEquals("W3 - Carico Consolidamento (2x12-15 RPE 5-6)", weekly.getString("week_label"))
     }
+
+    @Test
+    fun `includes sport dynamics and strength sets in recent activities`() {
+        val runActivity = GarminApiClient.RecentActivityModel(
+            activityId = 701L,
+            name = "Corsa Z2",
+            sportType = "running",
+            startLocal = "2026-11-24 07:30:00",
+            date = "2026-11-24",
+            durationSeconds = 2400,
+            distanceMeters = 6000.0,
+            calories = 380.0,
+            avgHr = 148,
+            maxHr = 165,
+            aerobicTe = 3.1,
+            anaerobicTe = 0.2,
+            trainingLoad = 68.0,
+            dynamicsJson = """{"avg_cadence_spm":168.5,"stamina_start_pct":100.0,"stamina_end_pct":74.0,"hr_zones_min":{"z2":30.0}}"""
+        )
+        val strengthActivity = GarminApiClient.RecentActivityModel(
+            activityId = 702L,
+            name = "Seduta C W3",
+            sportType = "strength_training",
+            startLocal = "2026-11-23 20:05:00",
+            date = "2026-11-23",
+            durationSeconds = 1800,
+            distanceMeters = 0.0,
+            calories = 210.0,
+            avgHr = 130,
+            maxHr = 162,
+            aerobicTe = 1.5,
+            anaerobicTe = 0.1,
+            trainingLoad = 18.0,
+            dynamicsJson = """{"total_sets":6,"total_reps":50}""",
+            strengthSetsJson = """[{"exercise":"LEG_CURL","category":"LEG_CURL","sets":2,"total_reps":23,"max_weight_kg":20.0,"volume_kg":460.0}]"""
+        )
+
+        val jsonStr = BriefingAggregator.buildBriefingJson(
+            BriefingAggregator.BriefingInput(
+                trigger = DriveSyncScheduler.TRIGGER_MANUAL,
+                generatedAt = ZonedDateTime.of(2026, 11, 24, 9, 0, 0, 0, ZoneId.of("Europe/Rome")),
+                recentActivities = listOf(runActivity, strengthActivity),
+                activitiesOk = true,
+                weeklyPlanState = SyncStateStore.WeeklyPlanState("PALESTRA", 3, "ALL", "")
+            )
+        )
+
+        val root = JSONObject(jsonStr)
+        val acts = root.getJSONArray("recent_activities_7d")
+        assertEquals(2, acts.length())
+        assertEquals(168.5, acts.getJSONObject(0).getJSONObject("dynamics").getDouble("avg_cadence_spm"), 0.01)
+        assertEquals(74.0, acts.getJSONObject(0).getJSONObject("dynamics").getDouble("stamina_end_pct"), 0.01)
+        assertEquals(20.0, acts.getJSONObject(1).getJSONArray("strength_sets").getJSONObject(0).getDouble("max_weight_kg"), 0.01)
+    }
 }

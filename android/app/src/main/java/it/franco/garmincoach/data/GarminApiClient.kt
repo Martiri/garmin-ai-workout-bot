@@ -23,7 +23,7 @@ class GarminApiClient(private val context: Context) {
 
     private val briefingHttpClient = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(45, TimeUnit.SECONDS)
+        .readTimeout(55, TimeUnit.SECONDS)
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -273,7 +273,9 @@ class GarminApiClient(private val context: Context) {
                         maxHr = obj.optInt("max_hr", 0),
                         aerobicTe = obj.optDouble("aerobic_te", 0.0),
                         anaerobicTe = obj.optDouble("anaerobic_te", 0.0),
-                        trainingLoad = obj.optDouble("training_load", 0.0)
+                        trainingLoad = obj.optDouble("training_load", 0.0),
+                        dynamicsJson = obj.optJSONObject("dynamics")?.toString().orEmpty(),
+                        strengthSetsJson = obj.optJSONArray("strength_sets")?.toString().orEmpty()
                     )
                 )
             }
@@ -471,6 +473,8 @@ class GarminApiClient(private val context: Context) {
         val maxHr: Int,
         val aerobicTe: Double,
         val anaerobicTe: Double,
-        val trainingLoad: Double
+        val trainingLoad: Double,
+        val dynamicsJson: String = "",
+        val strengthSetsJson: String = ""
     )
 }

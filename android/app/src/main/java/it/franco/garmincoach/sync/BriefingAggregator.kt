@@ -234,22 +234,36 @@ object BriefingAggregator {
     private fun buildActivitiesJson(activities: List<GarminApiClient.RecentActivityModel>): JSONArray {
         val arr = JSONArray()
         for (act in activities) {
-            arr.put(
-                JSONObject()
-                    .put("activity_id", act.activityId)
-                    .put("date", act.date)
-                    .put("start_local", act.startLocal)
-                    .put("name", act.name)
-                    .put("sport", act.sportType)
-                    .put("duration_min", round1(act.durationSeconds / 60.0))
-                    .put("distance_km", round2(act.distanceMeters / 1000.0))
-                    .put("avg_hr", act.avgHr)
-                    .put("max_hr", act.maxHr)
-                    .put("calories", act.calories.roundToInt())
-                    .put("aerobic_te", round1(act.aerobicTe))
-                    .put("anaerobic_te", round1(act.anaerobicTe))
-                    .put("training_load", round1(act.trainingLoad))
-            )
+            val obj = JSONObject()
+                .put("activity_id", act.activityId)
+                .put("date", act.date)
+                .put("start_local", act.startLocal)
+                .put("name", act.name)
+                .put("sport", act.sportType)
+                .put("duration_min", round1(act.durationSeconds / 60.0))
+                .put("distance_km", round2(act.distanceMeters / 1000.0))
+                .put("avg_hr", act.avgHr)
+                .put("max_hr", act.maxHr)
+                .put("calories", act.calories.roundToInt())
+                .put("aerobic_te", round1(act.aerobicTe))
+                .put("anaerobic_te", round1(act.anaerobicTe))
+                .put("training_load", round1(act.trainingLoad))
+
+            if (act.dynamicsJson.isNotBlank()) {
+                runCatching { JSONObject(act.dynamicsJson) }.getOrNull()?.let { dynObj ->
+                    if (dynObj.length() > 0) {
+                        obj.put("dynamics", dynObj)
+                    }
+                }
+            }
+            if (act.strengthSetsJson.isNotBlank()) {
+                runCatching { JSONArray(act.strengthSetsJson) }.getOrNull()?.let { setsArr ->
+                    if (setsArr.length() > 0) {
+                        obj.put("strength_sets", setsArr)
+                    }
+                }
+            }
+            arr.put(obj)
         }
         return arr
     }
