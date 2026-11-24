@@ -2,17 +2,20 @@ package it.franco.garmincoach.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val DarkBackground = Color(0xFF090D12)
-val DarkSurface = Color(0xFF131B24)
-val DarkCard = Color(0xFF1B2430)
-val DarkBorder = Color(0xFF2C394B)
+// Token semantici Tailwind Zinc Dark + superficie custom (Anti-AI)
+val BgBase = Color(0xFF09090B)
+val BgSurface = Color(0xFF121215)
+val BgHover = Color(0xFF18181B)
+val BgElevated = Color(0xFF27272A)
+val BorderSubtle = Color(0xFF27272A)
 
-val GarminCyan = Color(0xFF00B4D8)
-val GarminCyanGlow = Color(0xFF90E0EF)
-val GarminOrange = Color(0xFFFF7A00)
-val GarminGreen = Color(0xFF00E676)
-val GarminRed = Color(0xFFFF5252)
+val TextPrimary = Color(0xFFFAFAFA)
+val TextMuted = Color(0xFFA1A1AA)
+val TextSubtle = Color(0xFF71717A)
 
-val TextPrimary = Color(0xFFF1F5F9)
-val TextSecondary = Color(0xFF94A3B8)
-val TextMuted = Color(0xFF64748B)
+val Accent = Color(0xFF10B981)
+val OnAccent = Color(0xFF09090B)
+
+val Success = Color(0xFF10B981)
+val Warning = Color(0xFFF59E0B)
+val Danger = Color(0xFFEF4444)

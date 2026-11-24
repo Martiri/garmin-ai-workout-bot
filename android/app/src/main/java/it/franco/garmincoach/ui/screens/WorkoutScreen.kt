@@ -1,7 +1,7 @@
 package it.franco.garmincoach.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,13 +13,20 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.franco.garmincoach.data.GarminApiClient
 import it.franco.garmincoach.sync.SyncStateStore
+import it.franco.garmincoach.ui.components.BannerKind
+import it.franco.garmincoach.ui.components.BannerState
+import it.franco.garmincoach.ui.components.SkeletonBox
+import it.franco.garmincoach.ui.components.StatusBanner
+import it.franco.garmincoach.ui.components.WorkoutListSkeleton
 import it.franco.garmincoach.ui.theme.*
 import kotlinx.coroutines.launch
 import java.time.OffsetDateTime
@@ -32,13 +39,14 @@ fun WorkoutScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val syncStore = remember { SyncStateStore(context) }
     val initialPlanState = remember { syncStore.getWeeklyPlanState() }
 
     val coroutineScope = rememberCoroutineScope()
     var workouts by remember { mutableStateOf<List<GarminApiClient.WorkoutItemModel>>(emptyList()) }
     var isLoading by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf("") }
+    var statusBanner by remember { mutableStateOf<BannerState?>(null) }
     var selectedWeek by remember { mutableIntStateOf(initialPlanState.week) }
     var selectedPlan by remember { mutableStateOf(initialPlanState.plan) } // PALESTRA o VOLPE
     var selectedSeduta by remember { mutableStateOf(initialPlanState.seduta) } // ALL, A, B, C
@@ -73,9 +81,12 @@ fun WorkoutScreen(
                 if (inferredWeeks.size == 1 && inferredWeeks.first() != selectedWeek) {
                     selectedWeek = inferredWeeks.first()
                 }
-                statusMessage = "✅ Aggiornato con successo da Garmin Connect"
+                statusBanner = BannerState("Aggiornato con successo da Garmin Connect", BannerKind.SUCCESS)
             } else {
-                statusMessage = "⚠️ ${res.exceptionOrNull()?.localizedMessage ?: "Errore connessione"}"
+                statusBanner = BannerState(
+                    res.exceptionOrNull()?.localizedMessage ?: "Errore connessione",
+                    BannerKind.WARNING
+                )
             }
             isLoading = false
         }
@@ -88,9 +99,9 @@ fun WorkoutScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkBackground)
+            .background(BgBase)
             .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Spacer(modifier = Modifier.height(8.dp))
@@ -99,60 +110,63 @@ fun WorkoutScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "I Tuoi Allenamenti",
                         color = TextPrimary,
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = "Sincronizzati con Garmin Connect",
-                        color = TextSecondary,
+                        color = TextMuted,
                         fontSize = 13.sp
                     )
                 }
                 IconButton(
-                    onClick = { refreshWorkouts() },
-                    modifier = Modifier.background(DarkCard, RoundedCornerShape(12.dp))
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        refreshWorkouts()
+                    },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(BgSurface, RoundedCornerShape(12.dp))
                 ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Aggiorna", tint = GarminCyan)
+                    Icon(Icons.Default.Refresh, contentDescription = "Aggiorna", tint = Accent)
                 }
             }
         }
 
-        if (statusMessage.isNotBlank()) {
+        statusBanner?.let { banner ->
             item {
-                Surface(
-                    color = DarkCard,
-                    shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder)
-                ) {
-                    Text(
-                        text = statusMessage,
-                        color = if (statusMessage.startsWith("✅")) GarminGreen else GarminOrange,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(12.dp)
-                    )
-                }
+                StatusBanner(banner = banner)
             }
         }
 
         // Selettore Rapido Settimane
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = DarkSurface),
-                shape = RoundedCornerShape(16.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder),
+                colors = CardDefaults.cardColors(containerColor = BgSurface),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, BorderSubtle),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "📅 Cambio Rapido Settimana",
-                        color = TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.CalendarToday,
+                            contentDescription = null,
+                            tint = Accent,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "Cambio Rapido Settimana",
+                            color = TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                     Spacer(modifier = Modifier.height(10.dp))
 
                     Row(
@@ -161,48 +175,106 @@ fun WorkoutScreen(
                     ) {
                         FilterChip(
                             selected = selectedPlan == "PALESTRA",
-                            onClick = { selectedPlan = "PALESTRA" },
-                            label = { Text("🏋️ Palestra (W1–W8)") }
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedPlan = "PALESTRA"
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.FitnessCenter,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    "Palestra (W1-W8)",
+                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = BgHover,
+                                labelColor = TextMuted,
+                                iconColor = TextMuted,
+                                selectedContainerColor = Accent.copy(alpha = 0.16f),
+                                selectedLabelColor = Accent,
+                                selectedLeadingIconColor = Accent
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selectedPlan == "PALESTRA",
+                                borderColor = BorderSubtle,
+                                selectedBorderColor = Accent.copy(alpha = 0.5f)
+                            )
                         )
                         FilterChip(
                             selected = selectedPlan == "VOLPE",
-                            onClick = { selectedPlan = "VOLPE" },
-                            label = { Text("🏃 Corsa Volpe (W1–W9)") }
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedPlan = "VOLPE"
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.DirectionsRun,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    "Corsa Volpe (W1-W9)",
+                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = BgHover,
+                                labelColor = TextMuted,
+                                iconColor = TextMuted,
+                                selectedContainerColor = Accent.copy(alpha = 0.16f),
+                                selectedLabelColor = Accent,
+                                selectedLeadingIconColor = Accent
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selectedPlan == "VOLPE",
+                                borderColor = BorderSubtle,
+                                selectedBorderColor = Accent.copy(alpha = 0.5f)
+                            )
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
                     val weekInfoText = if (selectedPlan == "PALESTRA") {
                         when (selectedWeek) {
-                            1 -> "W1 - Carico Introduttivo (2×12–15 RPE 5)"
-                            2 -> "W2 - Scarico (-30/40%, 1–2×12–15 RPE 4–5)"
-                            3 -> "W3 - Carico Consolidamento (2×12–15 RPE 5–6)"
-                            4 -> "W4 - Scarico (Dissipare fatica, RPE 4–5)"
-                            5 -> "W5 - Carico Progressivo (3×12 RPE 6)"
-                            6 -> "W6 - Settimana Intermedia (2×12–15 RPE 5–6)"
-                            7 -> "W7 - Carico Principale (3×10–12 RPE 6–7)"
-                            else -> "W8 - Scarico e Rivalutazione (1–2×12–15)"
+                            1 -> "W1 - Carico Introduttivo (2x12-15 RPE 5)"
+                            2 -> "W2 - Scarico (-30/40%, 1-2x12-15 RPE 4-5)"
+                            3 -> "W3 - Carico Consolidamento (2x12-15 RPE 5-6)"
+                            4 -> "W4 - Scarico (Dissipare fatica, RPE 4-5)"
+                            5 -> "W5 - Carico Progressivo (3x12 RPE 6)"
+                            6 -> "W6 - Settimana Intermedia (2x12-15 RPE 5-6)"
+                            7 -> "W7 - Carico Principale (3x10-12 RPE 6-7)"
+                            else -> "W8 - Scarico e Rivalutazione (1-2x12-15)"
                         }
                     } else {
                         when (selectedWeek) {
-                            1 -> "W1 - 4×400m rec 90s (Aerobico)"
-                            2 -> "W2 - 3×600m rec 90s (Aerobico)"
-                            3 -> "W3 - 4×400m rec 90s (Mantenimento)"
-                            4 -> "W4 - 5×400m rec 90s (Volume Max)"
-                            5 -> "W5 - 4×400m rec 90s (Transizione)"
-                            6 -> "W6 - 🛷 Traino Slitta 30% PC (4×15m, 22.5 kg)"
-                            7 -> "W7 - 4×400m rec 90s (Scarico attivo)"
-                            8 -> "W8 - 🛷 Traino Slitta 35% PC (4×15m, 26.5 kg)"
-                            else -> "W9 - 4×400m rec 90s (Scarico finale)"
+                            1 -> "W1 - 4x400m rec 90s (Aerobico)"
+                            2 -> "W2 - 3x600m rec 90s (Aerobico)"
+                            3 -> "W3 - 4x400m rec 90s (Mantenimento)"
+                            4 -> "W4 - 5x400m rec 90s (Volume Max)"
+                            5 -> "W5 - 4x400m rec 90s (Transizione)"
+                            6 -> "W6 - Traino Slitta 30% PC (4x15m, 22.5 kg)"
+                            7 -> "W7 - 4x400m rec 90s (Scarico attivo)"
+                            8 -> "W8 - Traino Slitta 35% PC (4x15m, 26.5 kg)"
+                            else -> "W9 - 4x400m rec 90s (Scarico finale)"
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = weekInfoText,
-                        color = GarminCyan,
+                        color = Accent,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        style = TextStyle(fontFeatureSettings = "tnum")
                     )
 
                     Slider(
@@ -211,15 +283,16 @@ fun WorkoutScreen(
                         valueRange = 1f..(if (selectedPlan == "PALESTRA") 8f else 9f),
                         steps = if (selectedPlan == "PALESTRA") 6 else 7,
                         colors = SliderDefaults.colors(
-                            thumbColor = GarminCyan,
-                            activeTrackColor = GarminCyan
+                            thumbColor = Accent,
+                            activeTrackColor = Accent,
+                            inactiveTrackColor = BgElevated
                         )
                     )
 
                     if (selectedPlan == "PALESTRA") {
                         Text(
                             text = "Seduta:",
-                            color = TextSecondary,
+                            color = TextMuted,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -228,26 +301,35 @@ fun WorkoutScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            FilterChip(
-                                selected = selectedSeduta == "ALL",
-                                onClick = { selectedSeduta = "ALL" },
-                                label = { Text("Tutte (A+B+C)", fontSize = 11.sp) }
+                            val sedute = listOf(
+                                "ALL" to "Tutte (A+B+C)",
+                                "A" to "Lun A",
+                                "B" to "Mer B",
+                                "C" to "Ven C"
                             )
-                            FilterChip(
-                                selected = selectedSeduta == "A",
-                                onClick = { selectedSeduta = "A" },
-                                label = { Text("Lun A", fontSize = 11.sp) }
-                            )
-                            FilterChip(
-                                selected = selectedSeduta == "B",
-                                onClick = { selectedSeduta = "B" },
-                                label = { Text("Mer B", fontSize = 11.sp) }
-                            )
-                            FilterChip(
-                                selected = selectedSeduta == "C",
-                                onClick = { selectedSeduta = "C" },
-                                label = { Text("Ven C", fontSize = 11.sp) }
-                            )
+                            sedute.forEach { (code, label) ->
+                                val isSel = selectedSeduta == code
+                                FilterChip(
+                                    selected = isSel,
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        selectedSeduta = code
+                                    },
+                                    label = { Text(label, fontSize = 11.sp) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = BgHover,
+                                        labelColor = TextMuted,
+                                        selectedContainerColor = Accent.copy(alpha = 0.16f),
+                                        selectedLabelColor = Accent
+                                    ),
+                                    border = FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = isSel,
+                                        borderColor = BorderSubtle,
+                                        selectedBorderColor = Accent.copy(alpha = 0.5f)
+                                    )
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.height(10.dp))
                     }
@@ -255,8 +337,12 @@ fun WorkoutScreen(
                     Button(
                         onClick = {
                             if (!isApplyingWeek) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 isApplyingWeek = true
-                                statusMessage = "🚀 Caricamento W$selectedWeek su Garmin Connect in corso..."
+                                statusBanner = BannerState(
+                                    "Caricamento W$selectedWeek su Garmin Connect in corso...",
+                                    BannerKind.INFO
+                                )
                                 coroutineScope.launch {
                                     val res = garminClient.applyPlanWeek(
                                         plan = selectedPlan,
@@ -265,7 +351,7 @@ fun WorkoutScreen(
                                     )
                                     if (res.isSuccess) {
                                         val info = res.getOrThrow()
-                                        statusMessage = info.message
+                                        statusBanner = BannerState(info.message, BannerKind.SUCCESS)
                                         syncStore.markWeeklyPlanAppliedNow(
                                             plan = selectedPlan,
                                             week = selectedWeek,
@@ -274,7 +360,10 @@ fun WorkoutScreen(
                                         )
                                         refreshWorkouts()
                                     } else {
-                                        statusMessage = "❌ Errore: ${res.exceptionOrNull()?.localizedMessage ?: "Connessione fallita"}"
+                                        statusBanner = BannerState(
+                                            res.exceptionOrNull()?.localizedMessage ?: "Connessione fallita",
+                                            BannerKind.ERROR
+                                        )
                                     }
                                     isApplyingWeek = false
                                 }
@@ -282,37 +371,40 @@ fun WorkoutScreen(
                         },
                         enabled = !isApplyingWeek,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = GarminCyan,
-                            disabledContainerColor = GarminCyan.copy(alpha = 0.5f)
+                            containerColor = Accent,
+                            disabledContainerColor = Accent.copy(alpha = 0.45f)
                         ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                     ) {
                         if (isApplyingWeek) {
                             CircularProgressIndicator(
-                                color = DarkBackground,
-                                modifier = Modifier.size(20.dp),
+                                color = OnAccent,
+                                modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Invio in corso a Garmin...",
-                                color = DarkBackground,
-                                fontWeight = FontWeight.Bold
+                                color = OnAccent,
+                                fontWeight = FontWeight.SemiBold
                             )
                         } else {
-                            Icon(Icons.Default.Upload, contentDescription = null, tint = DarkBackground)
+                            Icon(Icons.Default.Upload, contentDescription = null, tint = OnAccent, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             val btnLabel = if (selectedPlan == "PALESTRA") {
-                                if (selectedSeduta == "ALL") "Carica Tutte e 3 le Sedute W$selectedWeek su Garmin"
-                                else "Carica Seduta $selectedSeduta W$selectedWeek su Garmin"
+                                if (selectedSeduta == "ALL") "Carica Tutte e 3 le Sedute W$selectedWeek"
+                                else "Carica Seduta $selectedSeduta W$selectedWeek"
                             } else {
-                                "Carica Tabella Volpe W$selectedWeek su Garmin"
+                                "Carica Tabella Volpe W$selectedWeek"
                             }
                             Text(
                                 text = btnLabel,
-                                color = DarkBackground,
-                                fontWeight = FontWeight.Bold
+                                color = OnAccent,
+                                fontWeight = FontWeight.SemiBold,
+                                style = TextStyle(fontFeatureSettings = "tnum")
                             )
                         }
                     }
@@ -332,25 +424,51 @@ fun WorkoutScreen(
 
         if (isLoading) {
             item {
-                Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = GarminCyan)
-                }
+                WorkoutListSkeleton(count = 3)
             }
         } else if (workouts.isEmpty()) {
             item {
-                Text(
-                    text = "Nessun allenamento trovato o carica da Garmin.",
-                    color = TextMuted,
-                    fontSize = 14.sp,
-                    modifier = Modifier.padding(vertical = 16.dp)
-                )
+                Surface(
+                    color = BgSurface,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, BorderSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        horizontalAlignment = Alignment.Start
+                    ) {
+                        Icon(
+                            Icons.Default.FitnessCenter,
+                            contentDescription = null,
+                            tint = TextSubtle,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = "Nessun allenamento trovato su Garmin Connect.",
+                            color = TextMuted,
+                            fontSize = 14.sp
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = { refreshWorkouts() },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, BorderSubtle)
+                        ) {
+                            Text("Ricarica da Garmin", color = Accent, fontSize = 13.sp)
+                        }
+                    }
+                }
             }
         } else {
-            items(workouts) { item ->
+            items(workouts, key = { it.workoutId }) { item ->
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = DarkCard),
+                    colors = CardDefaults.cardColors(containerColor = BgSurface),
                     shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder),
+                    border = BorderStroke(1.dp, BorderSubtle),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
@@ -360,7 +478,10 @@ fun WorkoutScreen(
                                 if (res.isSuccess) {
                                     selectedDetailWorkout = res.getOrThrow()
                                 } else {
-                                    statusMessage = "❌ Errore lettura dettagli: ${res.exceptionOrNull()?.localizedMessage}"
+                                    statusBanner = BannerState(
+                                        "Errore lettura dettagli: ${res.exceptionOrNull()?.localizedMessage}",
+                                        BannerKind.ERROR
+                                    )
                                 }
                                 isLoadingDetail = false
                             }
@@ -386,20 +507,25 @@ fun WorkoutScreen(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = "Tipo: ${item.sportType} | ID: ${item.workoutId}",
-                                    color = TextSecondary,
-                                    fontSize = 12.sp
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                    style = TextStyle(fontFeatureSettings = "tnum")
                                 )
                             }
                             Icon(
-                                imageVector = if (item.sportType.contains("run", ignoreCase = true)) Icons.Default.DirectionsRun else Icons.Default.FitnessCenter,
+                                imageVector = if (item.sportType.contains("run", ignoreCase = true)) {
+                                    Icons.Default.DirectionsRun
+                                } else {
+                                    Icons.Default.FitnessCenter
+                                },
                                 contentDescription = null,
-                                tint = GarminCyan
+                                tint = Accent
                             )
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // Riga Azioni: Dettagli, Modifica con AI, Elimina
+                        // Riga Azioni: Dettagli, Modifica AI, Elimina
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -413,39 +539,49 @@ fun WorkoutScreen(
                                         if (res.isSuccess) {
                                             selectedDetailWorkout = res.getOrThrow()
                                         } else {
-                                            statusMessage = "❌ Errore lettura dettagli: ${res.exceptionOrNull()?.localizedMessage}"
+                                            statusBanner = BannerState(
+                                                "Errore lettura dettagli: ${res.exceptionOrNull()?.localizedMessage}",
+                                                BannerKind.ERROR
+                                            )
                                         }
                                         isLoadingDetail = false
                                     }
                                 },
                                 shape = RoundedCornerShape(8.dp),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1f)
+                                border = BorderStroke(1.dp, BorderSubtle),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 44.dp)
                             ) {
-                                Icon(Icons.Default.Info, contentDescription = null, tint = GarminCyan, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Info, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Dettagli", color = GarminCyan, fontSize = 12.sp)
+                                Text("Dettagli", color = TextPrimary, fontSize = 12.sp)
                             }
 
                             Button(
                                 onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onEditWithAi?.invoke(item.workoutName, item.workoutId)
                                 },
                                 shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = DarkSurface),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1.2f)
+                                colors = ButtonDefaults.buttonColors(containerColor = BgHover),
+                                border = BorderStroke(1.dp, BorderSubtle),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                modifier = Modifier
+                                    .weight(1.2f)
+                                    .heightIn(min = 44.dp)
                             ) {
-                                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = GarminOrange, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Default.Edit, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Modifica AI", color = GarminOrange, fontSize = 12.sp)
+                                Text("Modifica AI", color = Accent, fontSize = 12.sp)
                             }
 
                             IconButton(
                                 onClick = { workoutToDelete = item },
-                                modifier = Modifier.size(36.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Elimina", tint = GarminRed.copy(alpha = 0.85f))
+                                Icon(Icons.Default.Delete, contentDescription = "Elimina", tint = Danger.copy(alpha = 0.85f))
                             }
                         }
                     }
@@ -463,44 +599,52 @@ fun WorkoutScreen(
         val item = workoutToDelete!!
         AlertDialog(
             onDismissRequest = { if (!isDeleting) workoutToDelete = null },
-            containerColor = DarkSurface,
+            containerColor = BgSurface,
             title = {
                 Text(
                     text = "Elimina Allenamento",
-                    color = GarminOrange,
-                    fontWeight = FontWeight.Bold
+                    color = Warning,
+                    fontWeight = FontWeight.SemiBold
                 )
             },
             text = {
                 Text(
                     text = "Sei sicuro di voler eliminare \"${item.workoutName}\" (ID: ${item.workoutId}) da Garmin Connect?\n\nL'operazione è definitiva.",
                     color = TextPrimary,
-                    fontSize = 14.sp
+                    fontSize = 14.sp,
+                    style = TextStyle(fontFeatureSettings = "tnum")
                 )
             },
             confirmButton = {
                 Button(
                     onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         isDeleting = true
                         coroutineScope.launch {
                             val res = garminClient.deleteWorkout(item.workoutId)
                             if (res.isSuccess) {
-                                statusMessage = "✅ Allenamento \"${item.workoutName}\" eliminato con successo!"
+                                statusBanner = BannerState(
+                                    "Allenamento \"${item.workoutName}\" eliminato con successo.",
+                                    BannerKind.SUCCESS
+                                )
                                 refreshWorkouts()
                             } else {
-                                statusMessage = "❌ Errore eliminazione: ${res.exceptionOrNull()?.localizedMessage}"
+                                statusBanner = BannerState(
+                                    "Errore eliminazione: ${res.exceptionOrNull()?.localizedMessage}",
+                                    BannerKind.ERROR
+                                )
                             }
                             isDeleting = false
                             workoutToDelete = null
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = GarminRed),
+                    colors = ButtonDefaults.buttonColors(containerColor = Danger),
                     enabled = !isDeleting
                 ) {
                     if (isDeleting) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(16.dp))
+                        CircularProgressIndicator(color = TextPrimary, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     } else {
-                        Text("Elimina", color = Color.White)
+                        Text("Elimina", color = TextPrimary, fontWeight = FontWeight.SemiBold)
                     }
                 }
             },
@@ -509,7 +653,7 @@ fun WorkoutScreen(
                     onClick = { workoutToDelete = null },
                     enabled = !isDeleting
                 ) {
-                    Text("Annulla", color = TextSecondary)
+                    Text("Annulla", color = TextMuted)
                 }
             }
         )
@@ -522,7 +666,7 @@ fun WorkoutScreen(
                 selectedDetailWorkout = null
                 isLoadingDetail = false
             },
-            containerColor = DarkSurface,
+            containerColor = BgSurface,
             title = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -533,21 +677,29 @@ fun WorkoutScreen(
                         text = selectedDetailWorkout?.workoutName ?: "Caricamento...",
                         color = TextPrimary,
                         fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = {
-                        selectedDetailWorkout = null
-                        isLoadingDetail = false
-                    }) {
-                        Icon(Icons.Default.Close, contentDescription = "Chiudi", tint = TextSecondary)
+                    IconButton(
+                        onClick = {
+                            selectedDetailWorkout = null
+                            isLoadingDetail = false
+                        },
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Chiudi", tint = TextMuted)
                     }
                 }
             },
             text = {
                 if (isLoadingDetail) {
-                    Box(modifier = Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = GarminCyan)
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(52.dp))
+                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(52.dp))
+                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(52.dp))
                     }
                 } else if (selectedDetailWorkout != null) {
                     val detail = selectedDetailWorkout!!
@@ -561,7 +713,7 @@ fun WorkoutScreen(
                             item {
                                 Text(
                                     text = detail.description,
-                                    color = TextSecondary,
+                                    color = TextMuted,
                                     fontSize = 13.sp,
                                     modifier = Modifier.padding(bottom = 6.dp)
                                 )
@@ -571,16 +723,19 @@ fun WorkoutScreen(
                             item {
                                 Text(
                                     text = "Nessun passo strutturato trovato per questo allenamento.",
-                                    color = TextMuted,
+                                    color = TextSubtle,
                                     fontSize = 13.sp
                                 )
                             }
                         } else {
-                            items(detail.steps) { step ->
+                            items(
+                                detail.steps,
+                                key = { "${it.stepOrder}_${it.exerciseName}_${it.stepType}" }
+                            ) { step ->
                                 Surface(
-                                    color = DarkCard,
+                                    color = BgHover,
                                     shape = RoundedCornerShape(8.dp),
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, DarkBorder),
+                                    border = BorderStroke(1.dp, BorderSubtle),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Column(modifier = Modifier.padding(10.dp)) {
@@ -590,14 +745,15 @@ fun WorkoutScreen(
                                         ) {
                                             Text(
                                                 text = when (step.stepType) {
-                                                    "warmup" -> "🔥 Riscaldamento #${step.stepOrder}"
-                                                    "cooldown" -> "🧊 Defaticamento #${step.stepOrder}"
-                                                    "recovery" -> "⏳ Recupero #${step.stepOrder}"
-                                                    else -> "🏋️ Passo #${step.stepOrder}"
+                                                    "warmup" -> "Riscaldamento #${step.stepOrder}"
+                                                    "cooldown" -> "Defaticamento #${step.stepOrder}"
+                                                    "recovery" -> "Recupero #${step.stepOrder}"
+                                                    else -> "Passo #${step.stepOrder}"
                                                 },
-                                                color = if (step.stepType == "recovery") GarminOrange else GarminCyan,
+                                                color = if (step.stepType == "recovery") Warning else Accent,
                                                 fontWeight = FontWeight.SemiBold,
-                                                fontSize = 13.sp
+                                                fontSize = 13.sp,
+                                                style = TextStyle(fontFeatureSettings = "tnum")
                                             )
                                             val condText = when {
                                                 step.endCondition.contains("lap") -> "Tasto LAP"
@@ -605,7 +761,12 @@ fun WorkoutScreen(
                                                 step.endCondition.contains("reps") || step.endCondition.contains("iteration") -> "${step.endConditionValue.toInt()} reps"
                                                 else -> step.endCondition
                                             }
-                                            Text(text = condText, color = TextMuted, fontSize = 12.sp)
+                                            Text(
+                                                text = condText,
+                                                color = TextSubtle,
+                                                fontSize = 12.sp,
+                                                style = TextStyle(fontFeatureSettings = "tnum")
+                                            )
                                         }
                                         if (step.exerciseName.isNotBlank()) {
                                             Spacer(modifier = Modifier.height(2.dp))
@@ -619,13 +780,14 @@ fun WorkoutScreen(
                                         if (step.weightKg != null && step.weightKg > 0) {
                                             Text(
                                                 text = "Carico: ${step.weightKg} kg",
-                                                color = GarminGreen,
+                                                color = Success,
                                                 fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold
+                                                fontWeight = FontWeight.SemiBold,
+                                                style = TextStyle(fontFeatureSettings = "tnum")
                                             )
                                         }
                                         if (step.notes.isNotBlank()) {
-                                            Text(text = step.notes, color = TextSecondary, fontSize = 11.sp)
+                                            Text(text = step.notes, color = TextMuted, fontSize = 11.sp)
                                         }
                                     }
                                 }
@@ -642,11 +804,11 @@ fun WorkoutScreen(
                             selectedDetailWorkout = null
                             onEditWithAi?.invoke(detail.workoutName, detail.workoutId)
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = GarminCyan)
+                        colors = ButtonDefaults.buttonColors(containerColor = Accent)
                     ) {
-                        Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = DarkBackground, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Edit, contentDescription = null, tint = OnAccent, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Modifica con AI", color = DarkBackground, fontWeight = FontWeight.Bold)
+                        Text("Modifica con AI", color = OnAccent, fontWeight = FontWeight.SemiBold)
                     }
                 }
             },
@@ -655,7 +817,7 @@ fun WorkoutScreen(
                     selectedDetailWorkout = null
                     isLoadingDetail = false
                 }) {
-                    Text("Chiudi", color = TextSecondary)
+                    Text("Chiudi", color = TextMuted)
                 }
             }
         )

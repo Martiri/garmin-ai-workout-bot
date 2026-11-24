@@ -5,12 +5,16 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.franco.garmincoach.data.GarminApiClient
@@ -21,6 +25,7 @@ import it.franco.garmincoach.ui.screens.WorkoutScreen
 import it.franco.garmincoach.ui.theme.*
 import java.util.UUID
 
+@Immutable
 data class ChatMessageItem(
     val id: String = UUID.randomUUID().toString(),
     val role: String, // "user" | "assistant"
@@ -76,73 +81,95 @@ fun MainAppScaffold(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var chatInitialPrompt by remember { mutableStateOf<String?>(null) }
+    val haptic = LocalHapticFeedback.current
 
     // Cronologia persistente della chat: non sparisce MAI passando da una schermata all'altra!
     val chatMessages = remember {
         mutableStateListOf<ChatMessageItem>(
             ChatMessageItem(
                 role = "assistant",
-                text = "👋 Ciao Francesco! Sono il tuo assistente Garmin.\n\nPuoi scrivermi qualsiasi modifica (es. recuperi, serie, pesi), caricare foto di nuove schede, oppure usare i comandi rapidi '/'."
+                text = "Ciao Francesco! Sono il tuo assistente Garmin.\n\nPuoi scrivermi qualsiasi modifica (es. recuperi, serie, pesi), caricare foto di nuove schede, oppure usare i comandi rapidi '/'."
             )
         )
     }
 
     Scaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = DarkBackground,
+        containerColor = BgBase,
         bottomBar = {
-            NavigationBar(
-                containerColor = DarkSurface,
-                tonalElevation = 8.dp
-            ) {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.FitnessCenter, contentDescription = "Allenamenti") },
-                    label = { Text("Allenamenti", fontSize = 12.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = DarkBackground,
-                        selectedTextColor = GarminCyan,
-                        indicatorColor = GarminCyan,
-                        unselectedIconColor = TextSecondary,
-                        unselectedTextColor = TextSecondary
+            Column {
+                HorizontalDivider(thickness = 1.dp, color = BorderSubtle)
+                NavigationBar(
+                    containerColor = BgSurface,
+                    tonalElevation = 0.dp
+                ) {
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = {
+                            if (selectedTab != 0) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedTab = 0
+                            }
+                        },
+                        icon = { Icon(Icons.Default.FitnessCenter, contentDescription = "Allenamenti") },
+                        label = { Text("Allenamenti", fontSize = 12.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Accent,
+                            selectedTextColor = TextPrimary,
+                            indicatorColor = Accent.copy(alpha = 0.14f),
+                            unselectedIconColor = TextMuted,
+                            unselectedTextColor = TextMuted
+                        )
                     )
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.Chat, contentDescription = "Assistente AI") },
-                    label = { Text("Assistente AI", fontSize = 12.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = DarkBackground,
-                        selectedTextColor = GarminCyan,
-                        indicatorColor = GarminCyan,
-                        unselectedIconColor = TextSecondary,
-                        unselectedTextColor = TextSecondary
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = {
+                            if (selectedTab != 1) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedTab = 1
+                            }
+                        },
+                        icon = { Icon(Icons.Default.Chat, contentDescription = "Assistente AI") },
+                        label = { Text("Assistente AI", fontSize = 12.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Accent,
+                            selectedTextColor = TextPrimary,
+                            indicatorColor = Accent.copy(alpha = 0.14f),
+                            unselectedIconColor = TextMuted,
+                            unselectedTextColor = TextMuted
+                        )
                     )
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Default.CloudSync, contentDescription = "Drive Sync") },
-                    label = { Text("Drive Sync", fontSize = 12.sp) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = DarkBackground,
-                        selectedTextColor = GarminCyan,
-                        indicatorColor = GarminCyan,
-                        unselectedIconColor = TextSecondary,
-                        unselectedTextColor = TextSecondary
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = {
+                            if (selectedTab != 2) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedTab = 2
+                            }
+                        },
+                        icon = { Icon(Icons.Default.CloudSync, contentDescription = "Drive Sync") },
+                        label = { Text("Drive Sync", fontSize = 12.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Accent,
+                            selectedTextColor = TextPrimary,
+                            indicatorColor = Accent.copy(alpha = 0.14f),
+                            unselectedIconColor = TextMuted,
+                            unselectedTextColor = TextMuted
+                        )
                     )
-                )
+                }
             }
         }
     ) { innerPadding ->
-        Box(
+        Crossfade(
+            targetState = selectedTab,
+            animationSpec = tween(durationMillis = 200),
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            when (selectedTab) {
+                .padding(innerPadding),
+            label = "main_tab_crossfade"
+        ) { tab ->
+            when (tab) {
                 0 -> WorkoutScreen(
                     garminClient = garminClient,
                     onEditWithAi = { workoutName, workoutId ->

@@ -115,10 +115,10 @@ jobs:
           APK_VERSIONED="android/app/build/outputs/apk/release/Garmin_AI_Coach_v${VERSION}.apk"
           APK_GENERIC="garmin-ai-coach-release.apk"
           cat << EOF > release_notes.md
-          ### Garmin AI Coach ${TAG} — Morning Drive Briefing & Full Sport Dynamics (Xiaomi POCO F7)
-          - ⏰ **Sync Automatico a Doppia Velocità (`06:00–24:00`)**: dalle 06:00 controlla il risveglio ogni 20 minuti finché pubblica il sonno di oggi, poi aggiorna Drive automaticamente **ogni ora** per tutto il resto della giornata (pausa notturna `00:00–05:59`, pulsante manuale sempre immediato).
-          - 🏃 **Dinamiche Sportive Complete nel Briefing Drive**: include dinamiche di corsa (cadenza, passo/GAP, oscillazione verticale, rapporto verticale, GCT, potenza, zone FC/potenza, stamina), ciclismo, nuoto (SWOLF, bracciate), sci/snowboard e palestra/forza (serie, ripetizioni, pesi per serie e volume per esercizio).
-          - ☁️ **Google Drive Briefing (`drive.file`)**: carica e sovrascrive in-place `GarminAICoach/garmin_coach_briefing.json` con refresh silenzioso OAuth 2.0 in background.
+          ### Garmin AI Coach ${TAG} — Design System "Anti-AI" & Full Sport Dynamics (Xiaomi POCO F7)
+          - 🎨 **Nuova UI "Anti-AI" (Zinc Dark + Emerald)**: rimosse tutte le emoji e la vecchia palette neon, introdotti token semantici sobrio-minimali, skeleton loader GPU-only, target touch >= 48dp, `tabular-nums` e feedback aptico.
+          - ⏰ **Sync Automatico a Doppia Velocità (`06:00–24:00`)**: dalle 06:00 controlla il risveglio ogni 20 minuti finché pubblica il sonno di oggi, poi aggiorna Drive automaticamente **ogni ora** per tutto il resto della giornata.
+          - 🏃 **Dinamiche Sportive Complete nel Briefing Drive**: corsa, ciclismo, nuoto, sci e palestra (serie, ripetizioni, pesi per serie e volume).
           - 🚀 **Tab `Drive Sync`**: collegamento Google Drive, permessi Health Connect in sola lettura, pulsante manuale **"Sincronizza ora su Drive"**, stato risveglio/esito e anteprima JSON.
           - 🎯 **Zona 2 Garmin diretta (1:1)** & **Settimana attiva riconciliata automaticamente da Garmin Connect**.
           - ⚡ **120Hz AMOLED Lock & Firma Permanente RSA-2048**: aggiornamento in-place per Xiaomi POCO F7 (Android 16 / HyperOS 3).
