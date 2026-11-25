@@ -19,11 +19,11 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import it.franco.garmincoach.data.GarminApiClient
 import it.franco.garmincoach.data.GeminiApiClient
 import it.franco.garmincoach.ui.screens.DriveSyncScreen
@@ -89,7 +89,7 @@ fun MainAppScaffold(
     var selectedTab by remember { mutableIntStateOf(0) }
     var chatInitialPrompt by remember { mutableStateOf<String?>(null) }
     val haptic = LocalHapticFeedback.current
-    val hazeState = rememberHazeState()
+    val hazeState = remember { HazeState() }
 
     // Cache in memoria degli allenamenti per rendere il cambio tab istantaneo (0ms)
     var cachedWorkouts by remember { mutableStateOf<List<GarminApiClient.WorkoutItemModel>>(emptyList()) }
