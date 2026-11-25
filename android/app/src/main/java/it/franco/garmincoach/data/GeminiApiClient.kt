@@ -24,7 +24,7 @@ class GeminiApiClient(private val context: Context) {
 
     private val httpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(75, TimeUnit.SECONDS)
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -93,6 +93,7 @@ class GeminiApiClient(private val context: Context) {
                     4. Rispondi in italiano con tono chiaro, incoraggiante e preciso."""
                 )
             )
+            systemInstruction.put("parts", sysParts)
             payload.put("systemInstruction", systemInstruction)
 
             val req = Request.Builder()

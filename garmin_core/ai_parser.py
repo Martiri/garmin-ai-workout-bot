@@ -22,8 +22,8 @@ from garmin_core.workout_schema import (
     load_garmin_exercises,
 )
 
-PRIMARY_MODEL = "gemini-3-flash-preview"
-FALLBACK_MODEL = "gemini-3.5-flash"
+PRIMARY_MODEL = "gemini-2.5-flash"
+FALLBACK_MODEL = "gemini-2.5-flash-lite"
 
 
 # Mappa prioritaria dei fondamentali da palestra in italiano -> (CODICE_CATEGORIA, CODICE_ESERCIZIO) ufficiale Garmin.
@@ -509,7 +509,7 @@ class GarminAIParser:
             )
         self.client = genai.Client(
             api_key=key,
-            http_options=types.HttpOptions(httpx_client=httpx.Client(timeout=28.0)),
+            http_options=types.HttpOptions(httpx_client=httpx.Client(timeout=22.0)),
         )
 
     def analyze_input(

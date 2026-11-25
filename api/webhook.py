@@ -824,7 +824,21 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 image_bytes = base64.b64decode(image_b64)
 
             parser = GarminAIParser()
-            ctx = "\n".join([f"{role}: {text}" for role, text in history]) if history else None
+            ctx_lines = []
+            for item in (history or []):
+                if isinstance(item, dict):
+                    r = str(item.get("role") or "").strip()
+                    t = str(item.get("text") or "").strip()
+                elif isinstance(item, (list, tuple)) and len(item) >= 2:
+                    r = str(item[0] or "").strip()
+                    t = str(item[1] or "").strip()
+                else:
+                    continue
+                if t:
+                    ctx_lines.append(f"{r}: {t}" if r else t)
+            if ctx_lines and prompt and ctx_lines[-1].endswith(prompt.strip()):
+                ctx_lines.pop()
+            ctx = "\n".join(ctx_lines) if ctx_lines else None
             result = parser.analyze_input(
                 user_text=prompt if prompt else None,
                 image_bytes=image_bytes,
