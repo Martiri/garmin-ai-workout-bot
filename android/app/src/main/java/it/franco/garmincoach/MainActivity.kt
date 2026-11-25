@@ -13,10 +13,17 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import it.franco.garmincoach.data.GarminApiClient
 import it.franco.garmincoach.data.GeminiApiClient
 import it.franco.garmincoach.ui.screens.DriveSyncScreen
@@ -82,6 +89,11 @@ fun MainAppScaffold(
     var selectedTab by remember { mutableIntStateOf(0) }
     var chatInitialPrompt by remember { mutableStateOf<String?>(null) }
     val haptic = LocalHapticFeedback.current
+    val hazeState = rememberHazeState()
+
+    // Cache in memoria degli allenamenti per rendere il cambio tab istantaneo (0ms)
+    var cachedWorkouts by remember { mutableStateOf<List<GarminApiClient.WorkoutItemModel>>(emptyList()) }
+    var hasLoadedWorkouts by remember { mutableStateOf(false) }
 
     // Cronologia persistente della chat: non sparisce MAI passando da una schermata all'altra!
     val chatMessages = remember {
@@ -97,12 +109,29 @@ fun MainAppScaffold(
         contentWindowInsets = WindowInsets.safeDrawing,
         containerColor = BgBase,
         bottomBar = {
-            Column {
-                HorizontalDivider(thickness = 1.dp, color = BorderSubtle)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .hazeEffect(state = hazeState) {
+                        style = HazeStyle(
+                            backgroundColor = BgGlass,
+                            tint = HazeTint(BgGlass),
+                            blurRadius = 20.dp
+                        )
+                    }
+            ) {
+                HorizontalDivider(thickness = 1.dp, color = BorderGlass)
                 NavigationBar(
-                    containerColor = BgSurface,
+                    containerColor = Color.Transparent,
                     tonalElevation = 0.dp
                 ) {
+                    val navColors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Accent,
+                        selectedTextColor = TextPrimary,
+                        indicatorColor = Accent.copy(alpha = 0.16f),
+                        unselectedIconColor = TextMuted,
+                        unselectedTextColor = TextMuted
+                    )
                     NavigationBarItem(
                         selected = selectedTab == 0,
                         onClick = {
@@ -112,14 +141,15 @@ fun MainAppScaffold(
                             }
                         },
                         icon = { Icon(Icons.Default.FitnessCenter, contentDescription = "Allenamenti") },
-                        label = { Text("Allenamenti", fontSize = 12.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Accent,
-                            selectedTextColor = TextPrimary,
-                            indicatorColor = Accent.copy(alpha = 0.14f),
-                            unselectedIconColor = TextMuted,
-                            unselectedTextColor = TextMuted
-                        )
+                        label = {
+                            Text(
+                                "Allenamenti",
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = navColors
                     )
                     NavigationBarItem(
                         selected = selectedTab == 1,
@@ -130,14 +160,15 @@ fun MainAppScaffold(
                             }
                         },
                         icon = { Icon(Icons.Default.Chat, contentDescription = "Assistente AI") },
-                        label = { Text("Assistente AI", fontSize = 12.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Accent,
-                            selectedTextColor = TextPrimary,
-                            indicatorColor = Accent.copy(alpha = 0.14f),
-                            unselectedIconColor = TextMuted,
-                            unselectedTextColor = TextMuted
-                        )
+                        label = {
+                            Text(
+                                "Assistente AI",
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = navColors
                     )
                     NavigationBarItem(
                         selected = selectedTab == 2,
@@ -148,14 +179,15 @@ fun MainAppScaffold(
                             }
                         },
                         icon = { Icon(Icons.Default.CloudSync, contentDescription = "Drive Sync") },
-                        label = { Text("Drive Sync", fontSize = 12.sp) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Accent,
-                            selectedTextColor = TextPrimary,
-                            indicatorColor = Accent.copy(alpha = 0.14f),
-                            unselectedIconColor = TextMuted,
-                            unselectedTextColor = TextMuted
-                        )
+                        label = {
+                            Text(
+                                "Drive Sync",
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = navColors
                     )
                 }
             }
@@ -163,15 +195,23 @@ fun MainAppScaffold(
     ) { innerPadding ->
         Crossfade(
             targetState = selectedTab,
-            animationSpec = tween(durationMillis = 200),
+            animationSpec = tween(durationMillis = 160),
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .hazeSource(state = hazeState)
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding),
             label = "main_tab_crossfade"
         ) { tab ->
             when (tab) {
                 0 -> WorkoutScreen(
                     garminClient = garminClient,
+                    cachedWorkouts = cachedWorkouts,
+                    hasLoadedInitial = hasLoadedWorkouts,
+                    onWorkoutsLoaded = { loaded ->
+                        cachedWorkouts = loaded
+                        hasLoadedWorkouts = true
+                    },
                     onEditWithAi = { workoutName, workoutId ->
                         chatInitialPrompt = "Voglio modificare l'allenamento: '$workoutName' (ID: $workoutId). Ecco cosa vorrei cambiare: "
                         selectedTab = 1

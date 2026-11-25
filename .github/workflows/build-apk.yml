@@ -115,10 +115,10 @@ jobs:
           APK_VERSIONED="android/app/build/outputs/apk/release/Garmin_AI_Coach_v${VERSION}.apk"
           APK_GENERIC="garmin-ai-coach-release.apk"
           cat << EOF > release_notes.md
-          ### Garmin AI Coach ${TAG} — Design System "Anti-AI" & Full Sport Dynamics (Xiaomi POCO F7)
-          - 🎨 **Nuova UI "Anti-AI" (Zinc Dark + Emerald)**: rimosse tutte le emoji e la vecchia palette neon, introdotti token semantici sobrio-minimali, skeleton loader GPU-only, target touch >= 48dp, `tabular-nums` e feedback aptico.
-          - ⏰ **Sync Automatico a Doppia Velocità (`06:00–24:00`)**: dalle 06:00 controlla il risveglio ogni 20 minuti finché pubblica il sonno di oggi, poi aggiorna Drive automaticamente **ogni ora** per tutto il resto della giornata.
-          - 🏃 **Dinamiche Sportive Complete nel Briefing Drive**: corsa, ciclismo, nuoto, sci e palestra (serie, ripetizioni, pesi per serie e volume).
+          ### Garmin AI Coach ${TAG} — Soft Glass UI (Apple/Revolut), Zero Overlaps & Fast Tab Cache (Xiaomi POCO F7)
+          - ✨ **Grafica Morbida & Glass (Haze)**: bottom bar traslucida con blur hardware-accelerated, card morbide `20.dp` con luce speculare discreta (`rgba(255,255,255,0.08)`), bottoni pill e micro-animazioni fisiche `spring()` GPU-only.
+          - 📐 **Zero Sovrapposizioni**: chip adattivi con `FlowRow`, `imePadding()` + `consumeWindowInsets` in chat per evitare sovrapposizioni con la tastiera, ellissi pulite sui titoli.
+          - ⚡ **Più Veloce (120 Hz)**: cache in memoria degli allenamenti per cambio tab istantaneo, modelli `@Immutable`, `contentType` su tutte le `LazyColumn` e `TabularTextStyle` condiviso.
           - 🚀 **Tab `Drive Sync`**: collegamento Google Drive, permessi Health Connect in sola lettura, pulsante manuale **"Sincronizza ora su Drive"**, stato risveglio/esito e anteprima JSON.
           - 🎯 **Zona 2 Garmin diretta (1:1)** & **Settimana attiva riconciliata automaticamente da Garmin Connect**.
           - ⚡ **120Hz AMOLED Lock & Firma Permanente RSA-2048**: aggiornamento in-place per Xiaomi POCO F7 (Android 16 / HyperOS 3).

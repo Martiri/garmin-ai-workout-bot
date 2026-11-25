@@ -12,8 +12,8 @@ android {
         applicationId = "it.franco.garmincoach"
         minSdk = 28
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.1.5"
+        versionCode = 13
+        versionName = "1.1.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -81,6 +81,9 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+
+    // Blur glass Apple/Revolut (Haze)
+    implementation("dev.chrisbanes.haze:haze:1.3.1")
 
     // WorkManager per sync mattutino alle 06:00
     implementation("androidx.work:work-runtime-ktx:2.10.0")

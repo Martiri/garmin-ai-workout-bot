@@ -3,6 +3,7 @@ package it.franco.garmincoach.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -16,25 +17,34 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.franco.garmincoach.data.GarminApiClient
 import it.franco.garmincoach.sync.SyncStateStore
 import it.franco.garmincoach.ui.components.BannerKind
 import it.franco.garmincoach.ui.components.BannerState
+import it.franco.garmincoach.ui.components.PillShape
 import it.franco.garmincoach.ui.components.SkeletonBox
+import it.franco.garmincoach.ui.components.SoftCardShape
+import it.franco.garmincoach.ui.components.SoftDialogShape
+import it.franco.garmincoach.ui.components.SoftInnerShape
 import it.franco.garmincoach.ui.components.StatusBanner
 import it.franco.garmincoach.ui.components.WorkoutListSkeleton
+import it.franco.garmincoach.ui.components.softPressScale
 import it.franco.garmincoach.ui.theme.*
 import kotlinx.coroutines.launch
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WorkoutScreen(
     garminClient: GarminApiClient,
+    cachedWorkouts: List<GarminApiClient.WorkoutItemModel> = emptyList(),
+    hasLoadedInitial: Boolean = false,
+    onWorkoutsLoaded: ((List<GarminApiClient.WorkoutItemModel>) -> Unit)? = null,
     onEditWithAi: ((workoutName: String, workoutId: Long) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -44,7 +54,7 @@ fun WorkoutScreen(
     val initialPlanState = remember { syncStore.getWeeklyPlanState() }
 
     val coroutineScope = rememberCoroutineScope()
-    var workouts by remember { mutableStateOf<List<GarminApiClient.WorkoutItemModel>>(emptyList()) }
+    var workouts by remember(cachedWorkouts) { mutableStateOf(cachedWorkouts) }
     var isLoading by remember { mutableStateOf(false) }
     var statusBanner by remember { mutableStateOf<BannerState?>(null) }
     var selectedWeek by remember { mutableIntStateOf(initialPlanState.week) }
@@ -68,20 +78,23 @@ fun WorkoutScreen(
 
     val weekRegex = remember { Regex("""\bW([1-9])\b""", RegexOption.IGNORE_CASE) }
 
-    fun refreshWorkouts() {
+    fun refreshWorkouts(showBannerOnSuccess: Boolean = true) {
         isLoading = true
         coroutineScope.launch {
             val res = garminClient.getWorkouts()
             if (res.isSuccess) {
                 val loaded = res.getOrThrow()
                 workouts = loaded
+                onWorkoutsLoaded?.invoke(loaded)
                 val inferredWeeks = loaded
                     .mapNotNull { weekRegex.find(it.workoutName)?.groupValues?.getOrNull(1)?.toIntOrNull() }
                     .distinct()
                 if (inferredWeeks.size == 1 && inferredWeeks.first() != selectedWeek) {
                     selectedWeek = inferredWeeks.first()
                 }
-                statusBanner = BannerState("Aggiornato con successo da Garmin Connect", BannerKind.SUCCESS)
+                if (showBannerOnSuccess) {
+                    statusBanner = BannerState("Aggiornato da Garmin Connect", BannerKind.SUCCESS)
+                }
             } else {
                 statusBanner = BannerState(
                     res.exceptionOrNull()?.localizedMessage ?: "Errore connessione",
@@ -92,45 +105,53 @@ fun WorkoutScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        refreshWorkouts()
+    LaunchedEffect(hasLoadedInitial) {
+        if (!hasLoadedInitial) {
+            refreshWorkouts(showBannerOnSuccess = false)
+        }
     }
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(BgBase)
-            .padding(horizontal = 16.dp),
+            .background(BgBase),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
-            Spacer(modifier = Modifier.height(8.dp))
+        item(key = "header", contentType = "header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                     Text(
                         text = "I Tuoi Allenamenti",
                         color = TextPrimary,
                         fontSize = 22.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "Sincronizzati con Garmin Connect",
                         color = TextMuted,
-                        fontSize = 13.sp
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                val refreshInteraction = remember { MutableInteractionSource() }
                 IconButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        refreshWorkouts()
+                        refreshWorkouts(showBannerOnSuccess = true)
                     },
+                    interactionSource = refreshInteraction,
                     modifier = Modifier
                         .size(48.dp)
-                        .background(BgSurface, RoundedCornerShape(12.dp))
+                        .softPressScale(refreshInteraction)
+                        .background(BgSurface, SoftInnerShape)
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = "Aggiorna", tint = Accent)
                 }
@@ -138,17 +159,17 @@ fun WorkoutScreen(
         }
 
         statusBanner?.let { banner ->
-            item {
+            item(key = "banner", contentType = "banner") {
                 StatusBanner(banner = banner)
             }
         }
 
         // Selettore Rapido Settimane
-        item {
+        item(key = "week_selector", contentType = "week_selector") {
             Card(
                 colors = CardDefaults.cardColors(containerColor = BgSurface),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, BorderSubtle),
+                shape = SoftCardShape,
+                border = BorderStroke(1.dp, BorderGlass),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -164,14 +185,17 @@ fun WorkoutScreen(
                             text = "Cambio Rapido Settimana",
                             color = TextPrimary,
                             fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
 
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         FilterChip(
                             selected = selectedPlan == "PALESTRA",
@@ -179,6 +203,7 @@ fun WorkoutScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 selectedPlan = "PALESTRA"
                             },
+                            shape = PillShape,
                             leadingIcon = {
                                 Icon(
                                     Icons.Default.FitnessCenter,
@@ -189,7 +214,8 @@ fun WorkoutScreen(
                             label = {
                                 Text(
                                     "Palestra (W1-W8)",
-                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                    style = TabularTextStyle,
+                                    maxLines = 1
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -213,6 +239,7 @@ fun WorkoutScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 selectedPlan = "VOLPE"
                             },
+                            shape = PillShape,
                             leadingIcon = {
                                 Icon(
                                     Icons.Default.DirectionsRun,
@@ -223,7 +250,8 @@ fun WorkoutScreen(
                             label = {
                                 Text(
                                     "Corsa Volpe (W1-W9)",
-                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                    style = TabularTextStyle,
+                                    maxLines = 1
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
@@ -274,7 +302,7 @@ fun WorkoutScreen(
                         color = Accent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        style = TextStyle(fontFeatureSettings = "tnum")
+                        style = TabularTextStyle
                     )
 
                     Slider(
@@ -296,10 +324,11 @@ fun WorkoutScreen(
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Row(
+                        Spacer(modifier = Modifier.height(6.dp))
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             val sedute = listOf(
                                 "ALL" to "Tutte (A+B+C)",
@@ -315,7 +344,8 @@ fun WorkoutScreen(
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         selectedSeduta = code
                                     },
-                                    label = { Text(label, fontSize = 11.sp) },
+                                    shape = PillShape,
+                                    label = { Text(label, fontSize = 11.sp, maxLines = 1) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         containerColor = BgHover,
                                         labelColor = TextMuted,
@@ -331,9 +361,10 @@ fun WorkoutScreen(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
+                    val applyInteraction = remember { MutableInteractionSource() }
                     Button(
                         onClick = {
                             if (!isApplyingWeek) {
@@ -358,7 +389,7 @@ fun WorkoutScreen(
                                             seduta = if (selectedPlan == "PALESTRA") selectedSeduta else "VOLPE",
                                             isoTimestamp = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
                                         )
-                                        refreshWorkouts()
+                                        refreshWorkouts(showBannerOnSuccess = false)
                                     } else {
                                         statusBanner = BannerState(
                                             res.exceptionOrNull()?.localizedMessage ?: "Connessione fallita",
@@ -369,15 +400,17 @@ fun WorkoutScreen(
                                 }
                             }
                         },
+                        interactionSource = applyInteraction,
                         enabled = !isApplyingWeek,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = Accent,
                             disabledContainerColor = Accent.copy(alpha = 0.45f)
                         ),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = PillShape,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 48.dp)
+                            .softPressScale(applyInteraction)
                     ) {
                         if (isApplyingWeek) {
                             CircularProgressIndicator(
@@ -389,7 +422,9 @@ fun WorkoutScreen(
                             Text(
                                 text = "Invio in corso a Garmin...",
                                 color = OnAccent,
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         } else {
                             Icon(Icons.Default.Upload, contentDescription = null, tint = OnAccent, modifier = Modifier.size(18.dp))
@@ -404,7 +439,9 @@ fun WorkoutScreen(
                                 text = btnLabel,
                                 color = OnAccent,
                                 fontWeight = FontWeight.SemiBold,
-                                style = TextStyle(fontFeatureSettings = "tnum")
+                                style = TabularTextStyle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -413,7 +450,7 @@ fun WorkoutScreen(
         }
 
         // Lista Allenamenti su Garmin
-        item {
+        item(key = "section_title", contentType = "section_title") {
             Text(
                 text = "Schede Attive su Garmin Connect",
                 color = TextPrimary,
@@ -422,16 +459,16 @@ fun WorkoutScreen(
             )
         }
 
-        if (isLoading) {
-            item {
+        if (isLoading && workouts.isEmpty()) {
+            item(key = "skeleton", contentType = "skeleton") {
                 WorkoutListSkeleton(count = 3)
             }
         } else if (workouts.isEmpty()) {
-            item {
+            item(key = "empty", contentType = "empty") {
                 Surface(
                     color = BgSurface,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, BorderSubtle),
+                    shape = SoftCardShape,
+                    border = BorderStroke(1.dp, BorderGlass),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -452,11 +489,12 @@ fun WorkoutScreen(
                             color = TextMuted,
                             fontSize = 14.sp
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(
-                            onClick = { refreshWorkouts() },
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, BorderSubtle)
+                            onClick = { refreshWorkouts(showBannerOnSuccess = true) },
+                            shape = PillShape,
+                            border = BorderStroke(1.dp, BorderSubtle),
+                            modifier = Modifier.heightIn(min = 44.dp)
                         ) {
                             Text("Ricarica da Garmin", color = Accent, fontSize = 13.sp)
                         }
@@ -464,14 +502,20 @@ fun WorkoutScreen(
                 }
             }
         } else {
-            items(workouts, key = { it.workoutId }) { item ->
+            items(
+                items = workouts,
+                key = { it.workoutId },
+                contentType = { "workout_card" }
+            ) { item ->
+                val cardInteraction = remember { MutableInteractionSource() }
                 Card(
                     colors = CardDefaults.cardColors(containerColor = BgSurface),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, BorderSubtle),
+                    shape = SoftCardShape,
+                    border = BorderStroke(1.dp, BorderGlass),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
+                        .softPressScale(cardInteraction, pressedScale = 0.99f)
+                        .clickable(interactionSource = cardInteraction, indication = null) {
                             isLoadingDetail = true
                             coroutineScope.launch {
                                 val res = garminClient.getWorkoutDetail(item.workoutId)
@@ -490,26 +534,30 @@ fun WorkoutScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp)
+                            .padding(16.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                                 Text(
                                     text = item.workoutName,
                                     color = TextPrimary,
                                     fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp
+                                    fontSize = 15.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                Spacer(modifier = Modifier.height(2.dp))
+                                Spacer(modifier = Modifier.height(3.dp))
                                 Text(
                                     text = "Tipo: ${item.sportType} | ID: ${item.workoutId}",
                                     color = TextMuted,
                                     fontSize = 12.sp,
-                                    style = TextStyle(fontFeatureSettings = "tnum")
+                                    style = TabularTextStyle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             Icon(
@@ -523,9 +571,8 @@ fun WorkoutScreen(
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(12.dp))
 
-                        // Riga Azioni: Dettagli, Modifica AI, Elimina
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -547,16 +594,22 @@ fun WorkoutScreen(
                                         isLoadingDetail = false
                                     }
                                 },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = PillShape,
                                 border = BorderStroke(1.dp, BorderSubtle),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .heightIn(min = 44.dp)
                             ) {
                                 Icon(Icons.Default.Info, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Dettagli", color = TextPrimary, fontSize = 12.sp)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    "Dettagli",
+                                    color = TextPrimary,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
 
                             Button(
@@ -564,17 +617,23 @@ fun WorkoutScreen(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onEditWithAi?.invoke(item.workoutName, item.workoutId)
                                 },
-                                shape = RoundedCornerShape(8.dp),
+                                shape = PillShape,
                                 colors = ButtonDefaults.buttonColors(containerColor = BgHover),
                                 border = BorderStroke(1.dp, BorderSubtle),
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier
-                                    .weight(1.2f)
+                                    .weight(1.15f)
                                     .heightIn(min = 44.dp)
                             ) {
                                 Icon(Icons.Default.Edit, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Modifica AI", color = Accent, fontSize = 12.sp)
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    "Modifica AI",
+                                    color = Accent,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
 
                             IconButton(
@@ -589,8 +648,8 @@ fun WorkoutScreen(
             }
         }
 
-        item {
-            Spacer(modifier = Modifier.height(24.dp))
+        item(key = "bottom_spacer", contentType = "spacer") {
+            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 
@@ -600,6 +659,7 @@ fun WorkoutScreen(
         AlertDialog(
             onDismissRequest = { if (!isDeleting) workoutToDelete = null },
             containerColor = BgSurface,
+            shape = SoftDialogShape,
             title = {
                 Text(
                     text = "Elimina Allenamento",
@@ -612,7 +672,7 @@ fun WorkoutScreen(
                     text = "Sei sicuro di voler eliminare \"${item.workoutName}\" (ID: ${item.workoutId}) da Garmin Connect?\n\nL'operazione è definitiva.",
                     color = TextPrimary,
                     fontSize = 14.sp,
-                    style = TextStyle(fontFeatureSettings = "tnum")
+                    style = TabularTextStyle
                 )
             },
             confirmButton = {
@@ -627,7 +687,7 @@ fun WorkoutScreen(
                                     "Allenamento \"${item.workoutName}\" eliminato con successo.",
                                     BannerKind.SUCCESS
                                 )
-                                refreshWorkouts()
+                                refreshWorkouts(showBannerOnSuccess = false)
                             } else {
                                 statusBanner = BannerState(
                                     "Errore eliminazione: ${res.exceptionOrNull()?.localizedMessage}",
@@ -638,6 +698,7 @@ fun WorkoutScreen(
                             workoutToDelete = null
                         }
                     },
+                    shape = PillShape,
                     colors = ButtonDefaults.buttonColors(containerColor = Danger),
                     enabled = !isDeleting
                 ) {
@@ -667,6 +728,7 @@ fun WorkoutScreen(
                 isLoadingDetail = false
             },
             containerColor = BgSurface,
+            shape = SoftDialogShape,
             title = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -678,7 +740,9 @@ fun WorkoutScreen(
                         color = TextPrimary,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp)
                     )
                     IconButton(
                         onClick = {
@@ -710,7 +774,7 @@ fun WorkoutScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (detail.description.isNotBlank()) {
-                            item {
+                            item(key = "detail_desc", contentType = "desc") {
                                 Text(
                                     text = detail.description,
                                     color = TextMuted,
@@ -720,7 +784,7 @@ fun WorkoutScreen(
                             }
                         }
                         if (detail.steps.isEmpty()) {
-                            item {
+                            item(key = "detail_empty", contentType = "empty") {
                                 Text(
                                     text = "Nessun passo strutturato trovato per questo allenamento.",
                                     color = TextSubtle,
@@ -729,19 +793,21 @@ fun WorkoutScreen(
                             }
                         } else {
                             items(
-                                detail.steps,
-                                key = { "${it.stepOrder}_${it.exerciseName}_${it.stepType}" }
+                                items = detail.steps,
+                                key = { "${it.stepOrder}_${it.exerciseName}_${it.stepType}" },
+                                contentType = { "step_item" }
                             ) { step ->
                                 Surface(
                                     color = BgHover,
-                                    shape = RoundedCornerShape(8.dp),
+                                    shape = SoftInnerShape,
                                     border = BorderStroke(1.dp, BorderSubtle),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Column(modifier = Modifier.padding(10.dp)) {
+                                    Column(modifier = Modifier.padding(12.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             Text(
                                                 text = when (step.stepType) {
@@ -753,7 +819,10 @@ fun WorkoutScreen(
                                                 color = if (step.stepType == "recovery") Warning else Accent,
                                                 fontWeight = FontWeight.SemiBold,
                                                 fontSize = 13.sp,
-                                                style = TextStyle(fontFeatureSettings = "tnum")
+                                                style = TabularTextStyle,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f).padding(end = 8.dp)
                                             )
                                             val condText = when {
                                                 step.endCondition.contains("lap") -> "Tasto LAP"
@@ -765,11 +834,12 @@ fun WorkoutScreen(
                                                 text = condText,
                                                 color = TextSubtle,
                                                 fontSize = 12.sp,
-                                                style = TextStyle(fontFeatureSettings = "tnum")
+                                                style = TabularTextStyle,
+                                                maxLines = 1
                                             )
                                         }
                                         if (step.exerciseName.isNotBlank()) {
-                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Spacer(modifier = Modifier.height(3.dp))
                                             Text(
                                                 text = step.exerciseName,
                                                 color = TextPrimary,
@@ -783,7 +853,7 @@ fun WorkoutScreen(
                                                 color = Success,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                style = TextStyle(fontFeatureSettings = "tnum")
+                                                style = TabularTextStyle
                                             )
                                         }
                                         if (step.notes.isNotBlank()) {
@@ -804,6 +874,7 @@ fun WorkoutScreen(
                             selectedDetailWorkout = null
                             onEditWithAi?.invoke(detail.workoutName, detail.workoutId)
                         },
+                        shape = PillShape,
                         colors = ButtonDefaults.buttonColors(containerColor = Accent)
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = null, tint = OnAccent, modifier = Modifier.size(16.dp))

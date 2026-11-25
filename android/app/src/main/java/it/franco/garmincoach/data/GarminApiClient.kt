@@ -1,6 +1,7 @@
 package it.franco.garmincoach.data
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -366,6 +367,7 @@ class GarminApiClient(private val context: Context) {
         }
     }
 
+    @Immutable
     data class WorkoutItemModel(
         val workoutId: Long,
         val workoutName: String,
@@ -373,6 +375,7 @@ class GarminApiClient(private val context: Context) {
         val updatedDate: String
     )
 
+    @Immutable
     data class WorkoutDetailModel(
         val workoutId: Long,
         val workoutName: String,
@@ -408,6 +411,7 @@ class GarminApiClient(private val context: Context) {
         }
     }
 
+    @Immutable
     data class WorkoutStepModel(
         val stepOrder: Int,
         val stepType: String,
@@ -460,6 +464,7 @@ class GarminApiClient(private val context: Context) {
         val heartRateSamples: List<HeartRateSample> = emptyList()
     )
 
+    @Immutable
     data class RecentActivityModel(
         val activityId: Long,
         val name: String,

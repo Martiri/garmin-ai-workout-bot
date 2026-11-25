@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,14 +28,18 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.franco.garmincoach.ChatMessageItem
 import it.franco.garmincoach.data.GarminApiClient
 import it.franco.garmincoach.data.GeminiApiClient
+import it.franco.garmincoach.ui.components.PillShape
 import it.franco.garmincoach.ui.components.SkeletonBox
+import it.franco.garmincoach.ui.components.SoftDialogShape
+import it.franco.garmincoach.ui.components.SoftInnerShape
+import it.franco.garmincoach.ui.components.softPressScale
 import it.franco.garmincoach.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -153,25 +158,30 @@ fun ScannerScreen(
         modifier = modifier
             .fillMaxSize()
             .background(BgBase)
+            .imePadding()
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                 Text(
-                    text = "Assistente Allenamenti AI",
+                    text = "Assistente AI",
                     color = TextPrimary,
                     fontSize = 22.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "Chat rapida & Scanner Schede Garmin",
+                    text = "Chat rapida & Scanner Schede",
                     color = TextMuted,
-                    fontSize = 13.sp
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -180,7 +190,7 @@ fun ScannerScreen(
                     onClick = { showApiKeyDialog = true },
                     modifier = Modifier
                         .size(48.dp)
-                        .background(BgSurface, RoundedCornerShape(12.dp))
+                        .background(BgSurface, SoftInnerShape)
                 ) {
                     Icon(
                         Icons.Default.Key,
@@ -193,7 +203,7 @@ fun ScannerScreen(
                     onClick = { galleryLauncher.launch("image/*") },
                     modifier = Modifier
                         .size(48.dp)
-                        .background(BgSurface, RoundedCornerShape(12.dp))
+                        .background(BgSurface, SoftInnerShape)
                 ) {
                     Icon(Icons.Default.Image, contentDescription = "Galleria", tint = Accent)
                 }
@@ -202,14 +212,14 @@ fun ScannerScreen(
                     onClick = { cameraLauncher.launch() },
                     modifier = Modifier
                         .size(48.dp)
-                        .background(Accent, RoundedCornerShape(12.dp))
+                        .background(Accent, SoftInnerShape)
                 ) {
                     Icon(Icons.Default.PhotoCamera, contentDescription = "Scatta Foto", tint = OnAccent)
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Anteprima Foto se selezionata
         selectedBitmap?.let { bmp ->
@@ -217,9 +227,9 @@ fun ScannerScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(130.dp),
-                shape = RoundedCornerShape(12.dp),
+                shape = SoftInnerShape,
                 color = BgHover,
-                border = BorderStroke(1.dp, BorderSubtle)
+                border = BorderStroke(1.dp, BorderGlass)
             ) {
                 Box(contentAlignment = Alignment.TopEnd) {
                     Image(
@@ -244,9 +254,14 @@ fun ScannerScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
+            contentPadding = PaddingValues(vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(messages, key = { it.id }) { msg ->
+            items(
+                items = messages,
+                key = { it.id },
+                contentType = { if (it.role == "user") "user_msg" else "assistant_msg" }
+            ) { msg ->
                 val isUser = msg.role == "user"
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -255,18 +270,18 @@ fun ScannerScreen(
                     Surface(
                         color = if (isUser) BgHover else BgSurface,
                         shape = RoundedCornerShape(
-                            topStart = 14.dp,
-                            topEnd = 14.dp,
-                            bottomStart = if (isUser) 14.dp else 4.dp,
-                            bottomEnd = if (isUser) 4.dp else 14.dp
+                            topStart = 18.dp,
+                            topEnd = 18.dp,
+                            bottomStart = if (isUser) 18.dp else 6.dp,
+                            bottomEnd = if (isUser) 6.dp else 18.dp
                         ),
                         border = BorderStroke(
                             1.dp,
-                            if (isUser) Accent.copy(alpha = 0.45f) else BorderSubtle
+                            if (isUser) Accent.copy(alpha = 0.4f) else BorderGlass
                         ),
                         modifier = Modifier.widthIn(max = 330.dp)
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Text(
                                 text = msg.text,
                                 color = TextPrimary,
@@ -286,9 +301,10 @@ fun ScannerScreen(
                                         color = if (uploadError) Danger else Success,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        style = TextStyle(fontFeatureSettings = "tnum")
+                                        style = TabularTextStyle
                                     )
                                 } else {
+                                    val uploadInteraction = remember { MutableInteractionSource() }
                                     Button(
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -305,12 +321,14 @@ fun ScannerScreen(
                                                 isUploadingProposal = false
                                             }
                                         },
+                                        interactionSource = uploadInteraction,
                                         enabled = !isUploadingProposal,
                                         colors = ButtonDefaults.buttonColors(containerColor = Accent),
-                                        shape = RoundedCornerShape(8.dp),
+                                        shape = PillShape,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = 44.dp)
+                                            .softPressScale(uploadInteraction)
                                     ) {
                                         if (isUploadingProposal) {
                                             CircularProgressIndicator(
@@ -327,7 +345,9 @@ fun ScannerScreen(
                                                 text = "Carica subito su Garmin Connect",
                                                 color = OnAccent,
                                                 fontWeight = FontWeight.SemiBold,
-                                                fontSize = 12.sp
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -339,9 +359,9 @@ fun ScannerScreen(
             }
 
             if (isAnalyzing) {
-                item {
+                item(key = "analyzing_indicator", contentType = "analyzing") {
                     Row(
-                        modifier = Modifier.padding(vertical = 4.dp, horizontal = 8.dp),
+                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CircularProgressIndicator(
@@ -392,6 +412,7 @@ fun ScannerScreen(
                             isLoadingPicker = false
                         }
                     },
+                    shape = PillShape,
                     icon = { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(15.dp)) },
                     label = { Text("/seleziona_e_modifica", fontSize = 12.sp) },
                     colors = chipColors,
@@ -402,6 +423,7 @@ fun ScannerScreen(
                         inputText = "Imposta il tasto LAP come completamento per la mobilità nel riscaldamento in palestra, e dopo il riscaldamento nella corsa per tecnica e preparazione prima delle ripetute."
                         showQuickCommands = false
                     },
+                    shape = PillShape,
                     icon = { Icon(Icons.Default.Timer, contentDescription = null, modifier = Modifier.size(15.dp)) },
                     label = { Text("/lap_riscaldamento", fontSize = 12.sp) },
                     colors = chipColors,
@@ -412,6 +434,7 @@ fun ScannerScreen(
                         inputText = "Modifica il tempo di recupero tra le serie impostandolo a 90 secondi."
                         showQuickCommands = false
                     },
+                    shape = PillShape,
                     icon = { Icon(Icons.Default.HourglassBottom, contentDescription = null, modifier = Modifier.size(15.dp)) },
                     label = { Text("/recupero_90s", fontSize = 12.sp) },
                     colors = chipColors,
@@ -422,6 +445,7 @@ fun ScannerScreen(
                         inputText = "Aggiungi 1 serie a tutti gli esercizi di questo allenamento."
                         showQuickCommands = false
                     },
+                    shape = PillShape,
                     icon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp)) },
                     label = { Text("/aggiungi_serie", fontSize = 12.sp) },
                     colors = chipColors,
@@ -432,6 +456,7 @@ fun ScannerScreen(
                         inputText = "Togli 1 serie a tutti gli esercizi di questo allenamento."
                         showQuickCommands = false
                     },
+                    shape = PillShape,
                     icon = { Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(15.dp)) },
                     label = { Text("/togli_serie", fontSize = 12.sp) },
                     colors = chipColors,
@@ -452,7 +477,7 @@ fun ScannerScreen(
                 onClick = { showQuickCommands = !showQuickCommands },
                 modifier = Modifier
                     .size(48.dp)
-                    .background(if (showQuickCommands) Accent else BgSurface, RoundedCornerShape(14.dp))
+                    .background(if (showQuickCommands) Accent else BgSurface, SoftInnerShape)
             ) {
                 Text(
                     text = "/",
@@ -465,7 +490,15 @@ fun ScannerScreen(
             TextField(
                 value = inputText,
                 onValueChange = { inputText = it },
-                placeholder = { Text("Scrivi o tocca '/'...", color = TextSubtle, fontSize = 14.sp) },
+                placeholder = {
+                    Text(
+                        "Scrivi o tocca '/'...",
+                        color = TextSubtle,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = BgSurface,
                     unfocusedContainerColor = BgSurface,
@@ -475,7 +508,7 @@ fun ScannerScreen(
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent
                 ),
-                shape = RoundedCornerShape(14.dp),
+                shape = SoftInnerShape,
                 modifier = Modifier.weight(1f)
             )
 
@@ -487,12 +520,12 @@ fun ScannerScreen(
                 },
                 modifier = Modifier
                     .size(48.dp)
-                    .background(Accent, RoundedCornerShape(14.dp))
+                    .background(Accent, SoftInnerShape)
             ) {
                 Icon(Icons.Default.Send, contentDescription = "Invia", tint = OnAccent)
             }
         }
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(6.dp))
     }
 
     // Dialog Selezione Allenamento per Modifica con AI
@@ -500,6 +533,7 @@ fun ScannerScreen(
         AlertDialog(
             onDismissRequest = { showWorkoutPicker = false },
             containerColor = BgSurface,
+            shape = SoftDialogShape,
             title = {
                 Text(
                     text = "Seleziona Allenamento da Modificare",
@@ -527,7 +561,11 @@ fun ScannerScreen(
                             .heightIn(max = 350.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(workoutsForPicker, key = { it.workoutId }) { w ->
+                        items(
+                            items = workoutsForPicker,
+                            key = { it.workoutId },
+                            contentType = { "picker_workout" }
+                        ) { w ->
                             Card(
                                 onClick = {
                                     showWorkoutPicker = false
@@ -535,7 +573,7 @@ fun ScannerScreen(
                                 },
                                 colors = CardDefaults.cardColors(containerColor = BgHover),
                                 border = BorderStroke(1.dp, BorderSubtle),
-                                shape = RoundedCornerShape(10.dp),
+                                shape = SoftInnerShape,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Row(
@@ -556,13 +594,17 @@ fun ScannerScreen(
                                             text = w.workoutName,
                                             color = TextPrimary,
                                             fontSize = 14.sp,
-                                            fontWeight = FontWeight.Medium
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         Text(
                                             text = "ID: ${w.workoutId} • ${w.sportType}",
                                             color = TextMuted,
                                             fontSize = 12.sp,
-                                            style = TextStyle(fontFeatureSettings = "tnum")
+                                            style = TabularTextStyle,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -584,6 +626,7 @@ fun ScannerScreen(
         AlertDialog(
             onDismissRequest = { showApiKeyDialog = false },
             containerColor = BgSurface,
+            shape = SoftDialogShape,
             title = {
                 Text(
                     text = "Chiave API Google Gemini",
@@ -603,6 +646,7 @@ fun ScannerScreen(
                         value = apiKeyInput,
                         onValueChange = { apiKeyInput = it },
                         placeholder = { Text("AIzaSy...", color = TextSubtle) },
+                        shape = SoftInnerShape,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = Accent,
                             unfocusedBorderColor = BorderSubtle,
@@ -621,6 +665,7 @@ fun ScannerScreen(
                         prefs.edit().putString("gemini_api_key", effectiveApiKey).apply()
                         showApiKeyDialog = false
                     },
+                    shape = PillShape,
                     colors = ButtonDefaults.buttonColors(containerColor = Accent)
                 ) {
                     Text("Salva", color = OnAccent, fontWeight = FontWeight.SemiBold)
