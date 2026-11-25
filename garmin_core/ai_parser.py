@@ -22,8 +22,8 @@ from garmin_core.workout_schema import (
     load_garmin_exercises,
 )
 
-PRIMARY_MODEL = "gemini-2.5-flash"
-FALLBACK_MODEL = "gemini-2.5-flash-lite"
+PRIMARY_MODEL = "gemini-3.5-flash-lite"
+FALLBACK_MODEL = "gemini-3.5-flash"
 
 
 # Mappa prioritaria dei fondamentali da palestra in italiano -> (CODICE_CATEGORIA, CODICE_ESERCIZIO) ufficiale Garmin.
