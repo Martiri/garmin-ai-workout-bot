@@ -356,6 +356,11 @@ def validate_and_snap_garmin_exercises(proposal: Optional[WorkoutProposal]) -> l
     if not proposal:
         return defaulted_rests
     all_ex = load_garmin_exercises()
+    valid_categories = (
+        {e["codice_categoria"].strip().upper() for e in all_ex if e.get("codice_categoria")}
+        if all_ex
+        else set()
+    )
     by_cat_code = {(e["codice_categoria"], e["codice_esercizio"]): e for e in all_ex} if all_ex else {}
     # Costruiamo by_code dando priorità alle categorie standard (evitando che codici omonimi come SQUAT, ROW, PUSH_UP, CURL, PLANK
     # vengano sovrascritti da SUSPENSION, BANDED_EXERCISES, SANDBAG o SLED).
@@ -368,9 +373,35 @@ def validate_and_snap_garmin_exercises(proposal: Optional[WorkoutProposal]) -> l
                 by_code[c_code] = e
 
     for item in proposal.items:
-        if item.item_type == "exercise_sets":
+        if item.item_type in ("warmup", "cooldown", "recovery", "interval", "repeat_intervals"):
+            if proposal.sport_type in ("running", "cycling"):
+                item.category = ""
+                item.exercise_name = ""
+            elif item.item_type != "repeat_intervals" and (item.category or item.exercise_name):
+                cat = (item.category or "").strip().upper()
+                if valid_categories and cat not in valid_categories:
+                    c, co, d = _snap_single_exercise(
+                        item.category,
+                        item.exercise_name,
+                        item.exercise_display_it,
+                        item.notes,
+                        by_cat_code,
+                        by_code,
+                        all_ex,
+                    )
+                    if c in valid_categories:
+                        item.category, item.exercise_name, item.exercise_display_it = c, co, d
+                    else:
+                        item.category = ""
+                        item.exercise_name = ""
+            if item.item_type == "repeat_intervals" and (item.rest_seconds is None or item.rest_seconds < 0):
+                item.rest_seconds = 60
+                defaulted_rests.append("Ripetute")
+        elif item.item_type == "exercise_sets":
             if all_ex:
                 c, co, d = _snap_single_exercise(item.category, item.exercise_name, item.exercise_display_it, item.notes, by_cat_code, by_code, all_ex)
+                if valid_categories and c not in valid_categories:
+                    c, co = "CORE", ""
                 item.category, item.exercise_name, item.exercise_display_it = c, co, d
             if item.rest_seconds is None or item.rest_seconds < 0:
                 item.rest_seconds = 60
@@ -379,16 +410,14 @@ def validate_and_snap_garmin_exercises(proposal: Optional[WorkoutProposal]) -> l
             for st in item.circuit_stations:
                 if all_ex:
                     c, co, d = _snap_single_exercise(st.category, st.exercise_name, st.exercise_display_it, st.notes, by_cat_code, by_code, all_ex)
+                    if valid_categories and c not in valid_categories:
+                        c, co = "CORE", ""
                     st.category, st.exercise_name, st.exercise_display_it = c, co, d
                 if st.rest_seconds is None or st.rest_seconds < 0:
                     st.rest_seconds = 0
             if item.circuit_rest_between_rounds is None or item.circuit_rest_between_rounds <= 0:
                 item.circuit_rest_between_rounds = 60
                 defaulted_rests.append(item.notes or "Circuito (fine giro)")
-        elif item.item_type == "repeat_intervals":
-            if item.rest_seconds is None or item.rest_seconds < 0:
-                item.rest_seconds = 60
-                defaulted_rests.append("Ripetute")
 
     return defaulted_rests
 
@@ -419,7 +448,10 @@ Il tuo compito è trasformare foto di schede d'allenamento o testi scritti da Fr
 3. **REGOLE FISSE DI MAPPATURA GARMIN**:
    - **SERIE, RIPETIZIONI E RECUPERI**: Per ogni esercizio classico (`item_type = "exercise_sets"`), compila SEMPRE `sets` (es. 4 per 4x6), `reps` (es. 10 per 3x8-10, scegliendo il valore target/massimo) o `duration_seconds` (se a tempo, es. 45 per 45s), e `rest_seconds` (es. 180 per 3:00 min, 120 per 2:00 min, 90 per 1:30 min, 60 per 1:00 min).
    - **ZONE CARDIO GARMIN (MAPPATURA DIRETTA 1:1)**: Ogni volta che nella scheda o nel testo è indicata una zona cardio (es. "Zona 2", "Z2", "Zona 3", "Z4"), nel campo `hr_zone` DEVI impostare esattamente quel numero di zona Garmin (es. "Zona 2" / "Z2" -> `hr_zone = 2`, "Zona 3" -> `hr_zone = 3`). Non spostare la Zona 2 su Zona 3!
-   - **TAPIS ROULANT / INDOOR -> CARDIO NO-GPS**: Se l'allenamento (o la corsa) si svolge su tapis roulant, tapis roulant curvo o indoor in palestra, `sport_type` DEVE essere `"cardio_training"` (così il Garmin non usa il GPS). Usa `"running"` solo per la corsa all'aperto e `"strength_training"` per le schede di forza/palestra/pesi/corpo libero.
+   - **TAPIS ROULANT / INDOOR / CICLISMO -> SPORT TYPE CORRETTO**:
+     * Per **bici, cyclette, rulli, spinning, ciclismo indoor o outdoor**, `sport_type` DEVE essere `"cycling"` (lasciando `category = ""` e `exercise_name = ""` sugli step `warmup`, `interval`, `cooldown`, `recovery`).
+     * Per **tapis roulant, tapis curvo o cardio indoor generico**, `sport_type` DEVE essere `"cardio_training"` (così il Garmin non usa il GPS).
+     * Usa `"running"` solo per la corsa all'aperto e `"strength_training"` per le schede di forza/palestra/pesi/corpo libero.
    - **NOTE TECNICHE COMPLETE**: Nel campo `notes` di ogni singolo esercizio o stazione includi SEMPRE il nome originale dell'esercizio + serie × ripetizioni + consigli tecnici, così Francesco legge il nome esatto sullo schermo dell'orologio.
    - **PESI IN KG**: Se nella scheda è indicato un carico in kg (es. "con 15 kg", "manubri da 3 kg"), imposta `weight_kg` col valore numerico.
 

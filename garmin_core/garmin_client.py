@@ -18,15 +18,30 @@ from garminconnect.workout import (
     pace_to_mps,
 )
 
-from garmin_core.workout_schema import WorkoutItem, WorkoutProposal
+from garmin_core.workout_schema import WorkoutItem, WorkoutProposal, load_garmin_exercises
 
 DEFAULT_TOKEN_STORE = os.path.expanduser("~/.garminconnect")
 
 SPORT_TYPES = {
     "running": {"sportTypeId": 1, "sportTypeKey": "running", "displayOrder": 1},
+    "cycling": {"sportTypeId": 2, "sportTypeKey": "cycling", "displayOrder": 2},
     "strength_training": {"sportTypeId": 5, "sportTypeKey": "strength_training", "displayOrder": 5},
     "cardio_training": {"sportTypeId": 6, "sportTypeKey": "cardio_training", "displayOrder": 6},
 }
+
+_VALID_GARMIN_CATEGORIES_CACHE: Optional[set[str]] = None
+
+
+def _get_valid_garmin_categories() -> set[str]:
+    """Restituisce l'insieme dei codici categoria ufficiali Garmin (cached)."""
+    global _VALID_GARMIN_CATEGORIES_CACHE
+    if _VALID_GARMIN_CATEGORIES_CACHE is None:
+        _VALID_GARMIN_CATEGORIES_CACHE = {
+            e["codice_categoria"].strip().upper()
+            for e in load_garmin_exercises()
+            if e.get("codice_categoria")
+        }
+    return _VALID_GARMIN_CATEGORIES_CACHE
 
 STEP_TYPES = {
     "warmup": {"stepTypeId": StepType.WARMUP, "stepTypeKey": "warmup", "displayOrder": 1},
@@ -75,6 +90,8 @@ def _apply_targets(step_dict: dict[str, Any], item: WorkoutItem) -> None:
 def build_garmin_workout_payload(proposal: WorkoutProposal) -> dict[str, Any]:
     """Costruisce il dizionario JSON pronto per `client.upload_workout(payload)`."""
     sport_info = SPORT_TYPES.get(proposal.sport_type, SPORT_TYPES["strength_training"])
+    valid_categories = _get_valid_garmin_categories()
+    allow_categories = proposal.sport_type in ("strength_training", "cardio_training")
     steps: list[dict[str, Any]] = []
     step_order = 1
     estimated_secs = 0
@@ -103,9 +120,11 @@ def build_garmin_workout_payload(proposal: WorkoutProposal) -> dict[str, Any]:
 
             _apply_targets(step, item)
 
-            if item.category:
-                step["category"] = item.category
-                step["exerciseName"] = item.exercise_name or ""
+            if allow_categories and item.category:
+                cat = item.category.strip().upper()
+                if not valid_categories or cat in valid_categories:
+                    step["category"] = cat
+                    step["exerciseName"] = (item.exercise_name or "").strip().upper()
 
             steps.append(step)
             step_order += 1
@@ -115,14 +134,20 @@ def build_garmin_workout_payload(proposal: WorkoutProposal) -> dict[str, Any]:
             group_order = step_order
 
             # Step di lavoro (ripetizioni o durata in secondi)
+            ex_cat = (item.category or "").strip().upper() or "CORE"
+            ex_name = (item.exercise_name or "").strip().upper()
+            if valid_categories and ex_cat not in valid_categories:
+                ex_cat = "CORE"
+                ex_name = ""
+
             work_step: dict[str, Any] = {
                 "type": "ExecutableStepDTO",
                 "stepOrder": group_order + 1,
                 "childStepId": group_order,
                 "stepType": STEP_TYPES["interval"],
                 "targetType": NO_TARGET,
-                "category": item.category or "CORE",
-                "exerciseName": item.exercise_name or "",
+                "category": ex_cat,
+                "exerciseName": ex_name,
                 "description": item.notes or "",
             }
             if item.duration_seconds and item.duration_seconds > 0:
@@ -216,14 +241,20 @@ def build_garmin_workout_payload(proposal: WorkoutProposal) -> dict[str, Any]:
             curr_sub_order = group_order + 1
 
             for st_idx, st in enumerate(item.circuit_stations):
+                st_cat = (st.category or "").strip().upper() or "CORE"
+                st_name = (st.exercise_name or "").strip().upper()
+                if valid_categories and st_cat not in valid_categories:
+                    st_cat = "CORE"
+                    st_name = ""
+
                 st_step: dict[str, Any] = {
                     "type": "ExecutableStepDTO",
                     "stepOrder": curr_sub_order,
                     "childStepId": group_order,
                     "stepType": STEP_TYPES["interval"],
                     "targetType": NO_TARGET,
-                    "category": st.category or "CORE",
-                    "exerciseName": st.exercise_name or "",
+                    "category": st_cat,
+                    "exerciseName": st_name,
                     "description": st.notes or "",
                 }
                 if st.duration_seconds and st.duration_seconds > 0:

@@ -855,7 +855,7 @@ def garmin_json_to_proposal(detail: dict[str, Any]) -> WorkoutProposal:
     w_desc = detail.get("description") or ""
     sport_dto = detail.get("sportType") or {}
     sport_key = sport_dto.get("sportTypeKey") or "strength_training"
-    if sport_key not in ("running", "strength_training", "cardio_training"):
+    if sport_key not in ("running", "strength_training", "cardio_training", "cycling"):
         sport_key = "strength_training"
 
     segments = detail.get("workoutSegments") or []
@@ -912,7 +912,7 @@ def garmin_json_to_proposal(detail: dict[str, Any]) -> WorkoutProposal:
                 )
                 w_val = float(ws.get("weightValue") or 0.0)
 
-                if sport_key in ("running", "cardio_training") and not ws.get("category"):
+                if sport_key in ("running", "cardio_training", "cycling") and not ws.get("category"):
                     items.append(
                         _make_empty_item(
                             item_type="repeat_intervals",

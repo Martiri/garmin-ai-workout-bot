@@ -173,12 +173,13 @@ class WorkoutItem(BaseModel):
 class WorkoutProposal(BaseModel):
     """Rappresenta un intero allenamento strutturato pronto per l'anteprima e l'upload."""
     workout_name: str = Field(description="Nome dell'allenamento da mostrare su Garmin Connect (es. 'Martedì: Forza Gambe').")
-    sport_type: Literal["strength_training", "running", "cardio_training"] = Field(
+    sport_type: Literal["strength_training", "running", "cardio_training", "cycling"] = Field(
         description=(
             "Tipo di sport Garmin: "
             "'strength_training' per palestra/pesi/forza/corpo libero; "
             "'running' per corsa all'aperto con GPS; "
-            "'cardio_training' per tapis roulant / tapis curvo / cardio indoor SENZA GPS."
+            "'cardio_training' per tapis roulant / tapis curvo / cardio indoor SENZA GPS; "
+            "'cycling' per bici / cyclette / rulli / spinning / ciclismo outdoor o indoor."
         )
     )
     description: str = Field(
@@ -237,6 +238,7 @@ def format_workout_preview(workout: WorkoutProposal) -> str:
         "strength_training": "🏋️‍♂️ Forza / Palestra (Strength Training)",
         "running": "🏃‍♂️ Corsa all'aperto (GPS attivo)",
         "cardio_training": "🔥 Cardio Indoor / Tapis Roulant (NO GPS)",
+        "cycling": "🚴‍♂️ Ciclismo / Cyclette Indoor (Cycling)",
     }
     sport_str = sport_labels.get(workout.sport_type, workout.sport_type)
 
