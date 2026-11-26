@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import difflib
+import logging
 import mimetypes
 import os
 import re
@@ -22,8 +23,11 @@ from garmin_core.workout_schema import (
     load_garmin_exercises,
 )
 
+logger = logging.getLogger(__name__)
+
 PRIMARY_MODEL = "gemini-3.5-flash-lite"
-FALLBACK_MODEL = "gemini-3.5-flash"
+FALLBACK_MODEL = "gemini-3.1-flash-lite"
+MODEL_CHAIN = (PRIMARY_MODEL, "gemini-3.8-flash", FALLBACK_MODEL)
 
 
 # Mappa prioritaria dei fondamentali da palestra in italiano -> (CODICE_CATEGORIA, CODICE_ESERCIZIO) ufficiale Garmin.
@@ -509,7 +513,10 @@ class GarminAIParser:
             )
         self.client = genai.Client(
             api_key=key,
-            http_options=types.HttpOptions(httpx_client=httpx.Client(timeout=22.0)),
+            http_options=types.HttpOptions(
+                httpx_client=httpx.Client(timeout=22.0),
+                retry_options=types.HttpRetryOptions(attempts=2),
+            ),
         )
 
     def analyze_input(
@@ -598,7 +605,7 @@ class GarminAIParser:
 
         last_err = None
         analysis_schema = _get_enhanced_analysis_schema()
-        for model_name in (PRIMARY_MODEL, FALLBACK_MODEL):
+        for model_name in MODEL_CHAIN:
             try:
                 response = self.client.models.generate_content(
                     model=model_name,
@@ -608,7 +615,7 @@ class GarminAIParser:
                         response_mime_type="application/json",
                         response_schema=analysis_schema,
                         max_output_tokens=8192,
-                        thinking_config=types.ThinkingConfig(thinking_budget=0),
+                        thinking_config=types.ThinkingConfig(thinking_level="minimal"),
                     ),
                 )
                 result = AIAnalysisResult.model_validate_json(response.text)
@@ -623,6 +630,7 @@ class GarminAIParser:
                         result.assistant_message = (result.assistant_message or "Ecco l'anteprima dell'allenamento!") + nota_def
                 return result
             except Exception as e:
+                logger.warning("Errore modello %s: %s", model_name, e)
                 last_err = e
                 continue
 
