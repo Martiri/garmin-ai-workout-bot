@@ -300,9 +300,16 @@ class SyncStateStore(context: Context) {
     }
 
     fun getWeeklyPlanState(): WeeklyPlanState {
+        val plan = statePrefs.getString(KEY_ACTIVE_PLAN, "PALESTRA").orEmpty().ifBlank { "PALESTRA" }
+        val maxWeek = when (plan.uppercase()) {
+            "PALESTRA" -> 8
+            "VOLPE" -> 9
+            "CORSA_10K" -> 13
+            else -> 13
+        }
         return WeeklyPlanState(
-            plan = statePrefs.getString(KEY_ACTIVE_PLAN, "PALESTRA").orEmpty().ifBlank { "PALESTRA" },
-            week = statePrefs.getInt(KEY_ACTIVE_WEEK, 1).coerceIn(1, 9),
+            plan = plan,
+            week = statePrefs.getInt(KEY_ACTIVE_WEEK, 1).coerceIn(1, maxWeek),
             seduta = statePrefs.getString(KEY_ACTIVE_SEDUTA, "ALL").orEmpty().ifBlank { "ALL" },
             appliedAtIso = statePrefs.getString(KEY_ACTIVE_APPLIED_AT, "").orEmpty()
         )

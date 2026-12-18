@@ -208,4 +208,46 @@ class BriefingAggregatorTest {
         assertEquals(74.0, acts.getJSONObject(0).getJSONObject("dynamics").getDouble("stamina_end_pct"), 0.01)
         assertEquals(20.0, acts.getJSONObject(1).getJSONArray("strength_sets").getJSONObject(0).getDouble("max_weight_kg"), 0.01)
     }
+
+    @Test
+    fun `supports CORSA_10K plan with two-digit weeks W10 and W13`() {
+        val workoutsW10 = listOf(
+            GarminApiClient.WorkoutItemModel(801L, "Martedì - Corsa 10K (W10)", "running", "2027-03-01T08:00:00"),
+            GarminApiClient.WorkoutItemModel(802L, "Domenica - Lungo 10K (W10)", "running", "2027-03-01T08:05:00")
+        )
+        val jsonW10 = BriefingAggregator.buildBriefingJson(
+            BriefingAggregator.BriefingInput(
+                trigger = DriveSyncScheduler.TRIGGER_MANUAL,
+                generatedAt = ZonedDateTime.of(2027, 3, 2, 6, 0, 0, 0, ZoneId.of("Europe/Rome")),
+                plannedWorkouts = workoutsW10,
+                workoutsOk = true,
+                weeklyPlanState = SyncStateStore.WeeklyPlanState("CORSA_10K", 1, "MAR", "")
+            )
+        )
+        val weekly10 = JSONObject(jsonW10).getJSONObject("weekly_plan_state")
+        assertEquals("CORSA_10K", weekly10.getString("active_plan"))
+        assertEquals(10, weekly10.getInt("active_week"))
+        assertEquals("MAR", weekly10.getString("active_seduta"))
+        assertEquals("W10", weekly10.getJSONArray("inferred_weeks_from_garmin").getString(0))
+        assertEquals("W10 - Spec 10K (Mar 3x9' @6:00-6:10 | Dom 70' Z2)", weekly10.getString("week_label"))
+
+        val workoutsW13 = listOf(
+            GarminApiClient.WorkoutItemModel(803L, "Domenica - Lungo 10K (W13)", "running", "2027-03-22T08:00:00")
+        )
+        val jsonW13 = BriefingAggregator.buildBriefingJson(
+            BriefingAggregator.BriefingInput(
+                trigger = DriveSyncScheduler.TRIGGER_AUTO_0600,
+                generatedAt = ZonedDateTime.of(2027, 3, 23, 6, 0, 0, 0, ZoneId.of("Europe/Rome")),
+                plannedWorkouts = workoutsW13,
+                workoutsOk = true,
+                weeklyPlanState = SyncStateStore.WeeklyPlanState("CORSA_10K", 13, "ALL", "2027-03-22T08:05:00+01:00")
+            )
+        )
+        val weekly13 = JSONObject(jsonW13).getJSONObject("weekly_plan_state")
+        assertEquals("CORSA_10K", weekly13.getString("active_plan"))
+        assertEquals(13, weekly13.getInt("active_week"))
+        assertEquals("ALL", weekly13.getString("active_seduta"))
+        assertEquals("W13", weekly13.getJSONArray("inferred_weeks_from_garmin").getString(0))
+        assertEquals("W13 - Test 10K (Mar 25'+4x60m | Dom Test 10 km)", weekly13.getString("week_label"))
+    }
 }

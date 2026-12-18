@@ -115,13 +115,10 @@ jobs:
           APK_VERSIONED="android/app/build/outputs/apk/release/Garmin_AI_Coach_v${VERSION}.apk"
           APK_GENERIC="garmin-ai-coach-release.apk"
           cat << EOF > release_notes.md
-          ### Garmin AI Coach ${TAG} — Soft Glass UI (Apple/Revolut), Zero Overlaps & Fast Tab Cache (Xiaomi POCO F7)
-          - ✨ **Grafica Morbida & Glass (Haze)**: bottom bar traslucida con blur hardware-accelerated, card morbide `20.dp` con luce speculare discreta (`rgba(255,255,255,0.08)`), bottoni pill e micro-animazioni fisiche `spring()` GPU-only.
-          - 📐 **Zero Sovrapposizioni**: chip adattivi con `FlowRow`, `imePadding()` + `consumeWindowInsets` in chat per evitare sovrapposizioni con la tastiera, ellissi pulite sui titoli.
-          - ⚡ **Più Veloce (120 Hz)**: cache in memoria degli allenamenti per cambio tab istantaneo, modelli `@Immutable`, `contentType` su tutte le `LazyColumn` e `TabularTextStyle` condiviso.
-          - 🚀 **Tab `Drive Sync`**: collegamento Google Drive, permessi Health Connect in sola lettura, pulsante manuale **"Sincronizza ora su Drive"**, stato risveglio/esito e anteprima JSON.
-          - 🎯 **Zona 2 Garmin diretta (1:1)** & **Settimana attiva riconciliata automaticamente da Garmin Connect**.
-          - ⚡ **120Hz AMOLED Lock & Firma Permanente RSA-2048**: aggiornamento in-place per Xiaomi POCO F7 (Android 16 / HyperOS 3).
+          ### Garmin AI Coach ${TAG} — Piano Corsa 10K (W1–W13), Coach Skill & Fix Eliminazione (Xiaomi POCO F7)
+          - 🏃 **Nuovo Selettore `Corsa 10K (W1–W13)` in `Allenamenti`**: scelta seduta (`Tutte Mar+Dom`, `Mar 40–50'`, `Dom Lungo`) e supporto completo alle settimane a due cifre (`W10–W13`) sia in UI che nel briefing Drive (`garmin_coach_briefing.json`).
+          - 🧠 **Integrazione Coach Skill 10K & Fix Eliminazione**: supporto completo al file `GarminAICoach/coach_skill_10k.md` su Google Drive e fix della risposta HTTP 200 su `/api/delete_workout`.
+          - ✨ **Soft Glass UI (Haze 1.3.1), Tab `Drive Sync` (`06:00` + polling risveglio), 120Hz AMOLED Lock & Firma Permanente RSA-2048**: aggiornamento in-place senza perdita dati per Xiaomi POCO F7.
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then

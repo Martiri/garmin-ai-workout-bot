@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.franco.garmincoach.data.GarminApiClient
+import it.franco.garmincoach.sync.BriefingAggregator
 import it.franco.garmincoach.sync.SyncStateStore
 import it.franco.garmincoach.ui.components.BannerKind
 import it.franco.garmincoach.ui.components.BannerState
@@ -58,16 +59,30 @@ fun WorkoutScreen(
     var isLoading by remember { mutableStateOf(false) }
     var statusBanner by remember { mutableStateOf<BannerState?>(null) }
     var selectedWeek by remember { mutableIntStateOf(initialPlanState.week) }
-    var selectedPlan by remember { mutableStateOf(initialPlanState.plan) } // PALESTRA o VOLPE
-    var selectedSeduta by remember { mutableStateOf(initialPlanState.seduta) } // ALL, A, B, C
+    var selectedPlan by remember { mutableStateOf(initialPlanState.plan) } // PALESTRA, VOLPE o CORSA_10K
+    var selectedSeduta by remember { mutableStateOf(initialPlanState.seduta) } // ALL, A, B, C, MAR, DOM
     var isApplyingWeek by remember { mutableStateOf(false) }
 
+    val maxWeekForPlan = when (selectedPlan) {
+        "PALESTRA" -> 8
+        "VOLPE" -> 9
+        else -> 13
+    }
+
     LaunchedEffect(selectedPlan, selectedWeek, selectedSeduta) {
-        val clampedWeek = if (selectedPlan == "PALESTRA") selectedWeek.coerceIn(1, 8) else selectedWeek.coerceIn(1, 9)
+        val clampedWeek = selectedWeek.coerceIn(1, maxWeekForPlan)
         if (clampedWeek != selectedWeek) {
             selectedWeek = clampedWeek
         }
-        syncStore.saveWeeklyPlanSelection(selectedPlan, clampedWeek, selectedSeduta)
+        val normalizedSeduta = when (selectedPlan) {
+            "PALESTRA" -> if (selectedSeduta in setOf("ALL", "A", "B", "C")) selectedSeduta else "ALL"
+            "CORSA_10K" -> if (selectedSeduta in setOf("ALL", "MAR", "DOM")) selectedSeduta else "ALL"
+            else -> "VOLPE"
+        }
+        if (normalizedSeduta != selectedSeduta) {
+            selectedSeduta = normalizedSeduta
+        }
+        syncStore.saveWeeklyPlanSelection(selectedPlan, clampedWeek, normalizedSeduta)
     }
 
     var workoutToDelete by remember { mutableStateOf<GarminApiClient.WorkoutItemModel?>(null) }
@@ -76,7 +91,7 @@ fun WorkoutScreen(
     var selectedDetailWorkout by remember { mutableStateOf<GarminApiClient.WorkoutDetailModel?>(null) }
     var isLoadingDetail by remember { mutableStateOf(false) }
 
-    val weekRegex = remember { Regex("""\bW([1-9])\b""", RegexOption.IGNORE_CASE) }
+    val weekRegex = remember { Regex("""\bW(1[0-3]|[1-9])\b""", RegexOption.IGNORE_CASE) }
 
     fun refreshWorkouts(showBannerOnSuccess: Boolean = true) {
         isLoading = true
@@ -269,33 +284,47 @@ fun WorkoutScreen(
                                 selectedBorderColor = Accent.copy(alpha = 0.5f)
                             )
                         )
+                        FilterChip(
+                            selected = selectedPlan == "CORSA_10K",
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedPlan = "CORSA_10K"
+                            },
+                            shape = PillShape,
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Timer,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    "Corsa 10K (W1-W13)",
+                                    style = TabularTextStyle,
+                                    maxLines = 1
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = BgHover,
+                                labelColor = TextMuted,
+                                iconColor = TextMuted,
+                                selectedContainerColor = Accent.copy(alpha = 0.16f),
+                                selectedLabelColor = Accent,
+                                selectedLeadingIconColor = Accent
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selectedPlan == "CORSA_10K",
+                                borderColor = BorderSubtle,
+                                selectedBorderColor = Accent.copy(alpha = 0.5f)
+                            )
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
-                    val weekInfoText = if (selectedPlan == "PALESTRA") {
-                        when (selectedWeek) {
-                            1 -> "W1 - Carico Introduttivo (2x12-15 RPE 5)"
-                            2 -> "W2 - Scarico (-30/40%, 1-2x12-15 RPE 4-5)"
-                            3 -> "W3 - Carico Consolidamento (2x12-15 RPE 5-6)"
-                            4 -> "W4 - Scarico (Dissipare fatica, RPE 4-5)"
-                            5 -> "W5 - Carico Progressivo (3x12 RPE 6)"
-                            6 -> "W6 - Settimana Intermedia (2x12-15 RPE 5-6)"
-                            7 -> "W7 - Carico Principale (3x10-12 RPE 6-7)"
-                            else -> "W8 - Scarico e Rivalutazione (1-2x12-15)"
-                        }
-                    } else {
-                        when (selectedWeek) {
-                            1 -> "W1 - 4x400m rec 90s (Aerobico)"
-                            2 -> "W2 - 3x600m rec 90s (Aerobico)"
-                            3 -> "W3 - 4x400m rec 90s (Mantenimento)"
-                            4 -> "W4 - 5x400m rec 90s (Volume Max)"
-                            5 -> "W5 - 4x400m rec 90s (Transizione)"
-                            6 -> "W6 - Traino Slitta 30% PC (4x15m, 22.5 kg)"
-                            7 -> "W7 - 4x400m rec 90s (Scarico attivo)"
-                            8 -> "W8 - Traino Slitta 35% PC (4x15m, 26.5 kg)"
-                            else -> "W9 - 4x400m rec 90s (Scarico finale)"
-                        }
-                    }
+                    val displayWeek = selectedWeek.coerceIn(1, maxWeekForPlan)
+                    val weekInfoText = BriefingAggregator.describeWeekLabel(selectedPlan, displayWeek)
 
                     Text(
                         text = weekInfoText,
@@ -306,10 +335,10 @@ fun WorkoutScreen(
                     )
 
                     Slider(
-                        value = selectedWeek.toFloat(),
+                        value = displayWeek.toFloat(),
                         onValueChange = { selectedWeek = it.toInt() },
-                        valueRange = 1f..(if (selectedPlan == "PALESTRA") 8f else 9f),
-                        steps = if (selectedPlan == "PALESTRA") 6 else 7,
+                        valueRange = 1f..maxWeekForPlan.toFloat(),
+                        steps = maxWeekForPlan - 2,
                         colors = SliderDefaults.colors(
                             thumbColor = Accent,
                             activeTrackColor = Accent,
@@ -317,7 +346,7 @@ fun WorkoutScreen(
                         )
                     )
 
-                    if (selectedPlan == "PALESTRA") {
+                    if (selectedPlan == "PALESTRA" || selectedPlan == "CORSA_10K") {
                         Text(
                             text = "Seduta:",
                             color = TextMuted,
@@ -330,12 +359,20 @@ fun WorkoutScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            val sedute = listOf(
-                                "ALL" to "Tutte (A+B+C)",
-                                "A" to "Lun A",
-                                "B" to "Mer B",
-                                "C" to "Ven C"
-                            )
+                            val sedute = if (selectedPlan == "PALESTRA") {
+                                listOf(
+                                    "ALL" to "Tutte (A+B+C)",
+                                    "A" to "Lun A",
+                                    "B" to "Mer B",
+                                    "C" to "Ven C"
+                                )
+                            } else {
+                                listOf(
+                                    "ALL" to "Tutte (Mar+Dom)",
+                                    "MAR" to "Mar (40-50')",
+                                    "DOM" to "Dom Lungo"
+                                )
+                            }
                             sedute.forEach { (code, label) ->
                                 val isSel = selectedSeduta == code
                                 FilterChip(
@@ -371,22 +408,23 @@ fun WorkoutScreen(
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 isApplyingWeek = true
                                 statusBanner = BannerState(
-                                    "Caricamento W$selectedWeek su Garmin Connect in corso...",
+                                    "Caricamento W$displayWeek su Garmin Connect in corso...",
                                     BannerKind.INFO
                                 )
                                 coroutineScope.launch {
+                                    val sedutaArg = if (selectedPlan == "VOLPE") "VOLPE" else selectedSeduta
                                     val res = garminClient.applyPlanWeek(
                                         plan = selectedPlan,
-                                        week = selectedWeek,
-                                        seduta = if (selectedPlan == "PALESTRA") selectedSeduta else "VOLPE"
+                                        week = displayWeek,
+                                        seduta = sedutaArg
                                     )
                                     if (res.isSuccess) {
                                         val info = res.getOrThrow()
                                         statusBanner = BannerState(info.message, BannerKind.SUCCESS)
                                         syncStore.markWeeklyPlanAppliedNow(
                                             plan = selectedPlan,
-                                            week = selectedWeek,
-                                            seduta = if (selectedPlan == "PALESTRA") selectedSeduta else "VOLPE",
+                                            week = displayWeek,
+                                            seduta = sedutaArg,
                                             isoTimestamp = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
                                         )
                                         refreshWorkouts(showBannerOnSuccess = false)
@@ -429,11 +467,18 @@ fun WorkoutScreen(
                         } else {
                             Icon(Icons.Default.Upload, contentDescription = null, tint = OnAccent, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
-                            val btnLabel = if (selectedPlan == "PALESTRA") {
-                                if (selectedSeduta == "ALL") "Carica Tutte e 3 le Sedute W$selectedWeek"
-                                else "Carica Seduta $selectedSeduta W$selectedWeek"
-                            } else {
-                                "Carica Tabella Volpe W$selectedWeek"
+                            val btnLabel = when (selectedPlan) {
+                                "PALESTRA" -> if (selectedSeduta == "ALL") {
+                                    "Carica Tutte e 3 le Sedute W$displayWeek"
+                                } else {
+                                    "Carica Seduta $selectedSeduta W$displayWeek"
+                                }
+                                "CORSA_10K" -> when (selectedSeduta) {
+                                    "MAR" -> "Carica Corsa Martedì W$displayWeek"
+                                    "DOM" -> "Carica Lungo Domenica W$displayWeek"
+                                    else -> "Carica Corsa 10K W$displayWeek (Mar+Dom)"
+                                }
+                                else -> "Carica Tabella Volpe W$displayWeek"
                             }
                             Text(
                                 text = btnLabel,

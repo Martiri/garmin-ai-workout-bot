@@ -818,14 +818,443 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
     )
 
 
+# Configurazione del Piano 13 Settimane: CORSA 10K (28 Dicembre 2026 - 28 Marzo 2027)
+# Obiettivo: 10 km a ~6:00/km con FC controllata in concurrent training (Palestra Lun/Mer/Ven + Volpe Gio + Sab Riposo)
+CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
+    1: {
+        "label": "W1 - Base Aerobica Introduttiva",
+        "short": "W1 Base (Mar 35'+4x60m | Dom 40' Z2)",
+        "phase": "M1 BASE",
+        "is_deload": False,
+        "mar": {
+            "warmup_sec": 300,
+            "main_sec": 2100,
+            "strides_reps": 4,
+            "strides_m": 60,
+            "cooldown_sec": 300,
+            "summary": "35' Z2 + 4×60m allunghi fluidi",
+        },
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 2400,
+            "cooldown_sec": 300,
+            "summary": "40' Z2 rigorosa (run/walk se FC sale)",
+        },
+    },
+    2: {
+        "label": "W2 - Base Aerobica Progressiva",
+        "short": "W2 Base (Mar 38'+4x60m | Dom 45' Z2)",
+        "phase": "M1 BASE",
+        "is_deload": False,
+        "mar": {
+            "warmup_sec": 300,
+            "main_sec": 2280,
+            "strides_reps": 4,
+            "strides_m": 60,
+            "cooldown_sec": 300,
+            "summary": "38' Z2 + 4×60m allunghi fluidi",
+        },
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 2700,
+            "cooldown_sec": 300,
+            "summary": "45' Z2 rigorosa",
+        },
+    },
+    3: {
+        "label": "W3 - Base Aerobica Consolidamento",
+        "short": "W3 Base (Mar 40'+4x80m | Dom 50' Z2)",
+        "phase": "M1 BASE",
+        "is_deload": False,
+        "mar": {
+            "warmup_sec": 300,
+            "main_sec": 2400,
+            "strides_reps": 4,
+            "strides_m": 80,
+            "cooldown_sec": 300,
+            "summary": "40' Z2 continua + 4×80m allunghi fluidi",
+        },
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 3000,
+            "cooldown_sec": 300,
+            "summary": "50' Z2 continua",
+        },
+    },
+    4: {
+        "label": "W4 - Scarico 1 + Checkpoint 1",
+        "short": "W4 Scarico (Mar 30'+4x60m | Dom 35' Z2)",
+        "phase": "SCARICO 1",
+        "is_deload": True,
+        "mar": {
+            "warmup_sec": 300,
+            "main_sec": 1800,
+            "strides_reps": 4,
+            "strides_m": 60,
+            "cooldown_sec": 300,
+            "summary": "30' Z2 facile + 4×60m allunghi fluidi",
+        },
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 2100,
+            "cooldown_sec": 300,
+            "summary": "35' Z2 facile (Checkpoint 1 passo/FC vs W1)",
+        },
+    },
+    5: {
+        "label": "W5 - Volume & Economia",
+        "short": "W5 Vol/Econ (Mar 4x3' Z3 | Dom 55' Z2)",
+        "phase": "M2 VOLUME",
+        "is_deload": False,
+        "mar": {
+            "warmup_sec": 720,
+            "interval_reps": 4,
+            "interval_sec": 180,
+            "interval_rest_sec": 120,
+            "interval_hr_zone": 3,
+            "interval_pace_note": "~6:25–6:35/km (Z3 bassa controllata)",
+            "cooldown_sec": 480,
+            "summary": "12' Z2 + 4×3' Z3 bassa (rec 2' Z2) + 8' defat",
+        },
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 3300,
+            "cooldown_sec": 300,
+            "summary": "55' Z2 continua",
+        },
+    },
+    6: {
+        "label": "W6 - Volume & Economia",
+        "short": "W6 Vol/Econ (Mar 5x3' Z3 | Dom 60' Z2)",
+        "phase": "M2 VOLUME",
+        "is_deload": False,
+        "mar": {
+            "warmup_sec": 720,
+            "interval_reps": 5,
+            "interval_sec": 180,
+            "interval_rest_sec": 120,
+            "interval_hr_zone": 3,
+            "interval_pace_note": "~6:20–6:30/km (Z3 bassa controllata)",
+            "cooldown_sec": 480,
+            "summary": "12' Z2 + 5×3' Z3 bassa (rec 2' Z2) + 8' defat",
+        },
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 3600,
+            "cooldown_sec": 300,
+            "summary": "60' Z2 continua",
+        },
+    },
+    7: {
+        "label": "W7 - Volume & Economia",
+        "short": "W7 Vol/Econ (Mar 4x4' Z3 | Dom 65' Z2)",
+        "phase": "M2 VOLUME",
+        "is_deload": False,
+        "mar": {
+            "warmup_sec": 720,
+            "interval_reps": 4,
+            "interval_sec": 240,
+            "interval_rest_sec": 120,
+            "interval_hr_zone": 3,
+            "interval_pace_note": "~6:15–6:25/km (Z3 bassa controllata)",
+            "cooldown_sec": 480,
+            "summary": "12' Z2 + 4×4' Z3 bassa (rec 2' Z2) + 8' defat",
+        },
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 3900,
+            "cooldown_sec": 300,
+            "summary": "65' Z2 continua",
+        },
+    },
+    8: {
+        "label": "W8 - Scarico 2 Tendineo",
+        "short": "W8 Scarico (Mar 30'+4x80m | Dom 40' Z2)",
+        "phase": "SCARICO 2",
+        "is_deload": True,
+        "mar": {
+            "warmup_sec": 300,
+            "main_sec": 1800,
+            "strides_reps": 4,
+            "strides_m": 80,
+            "cooldown_sec": 300,
+            "summary": "30' Z2 facile + 4×80m allunghi fluidi",
+        },
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 2400,
+            "cooldown_sec": 300,
+            "summary": "40' Z2 facile (consolidamento tendineo)",
+        },
+    },
+    9: {
+        "label": "W9 - Specifico 10K + Checkpoint 2",
+        "short": "W9 Spec (Mar 3x8' @6:05-6:15 | Dom 65' Z2)",
+        "phase": "M3 SPECIFICO",
+        "is_deload": False,
+        "mar": {
+            "warmup_sec": 600,
+            "interval_reps": 3,
+            "interval_sec": 480,
+            "interval_rest_sec": 180,
+            "pace_fast": "6:05",
+            "pace_slow": "6:15",
+            "interval_pace_note": "6:05–6:15/km (ritmo target controllato)",
+            "cooldown_sec": 300,
+            "summary": "10' Z2 + 3×8' @6:05–6:15/km (rec 3' Z2) + 5' defat",
+        },
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 3900,
+            "cooldown_sec": 300,
+            "summary": "65' Z2 (Checkpoint 2 conferma target 10K)",
+        },
+    },
+    10: {
+        "label": "W10 - Specifico 10K",
+        "short": "W10 Spec (Mar 3x9' @6:00-6:10 | Dom 70' Z2)",
+        "phase": "M3 SPECIFICO",
+        "is_deload": False,
+        "mar": {
+            "warmup_sec": 600,
+            "interval_reps": 3,
+            "interval_sec": 540,
+            "interval_rest_sec": 180,
+            "pace_fast": "6:00",
+            "pace_slow": "6:10",
+            "interval_pace_note": "6:00–6:10/km (ritmo target 10K)",
+            "cooldown_sec": 300,
+            "summary": "10' Z2 + 3×9' @6:00–6:10/km (rec 3' Z2) + 5' defat",
+        },
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 4200,
+            "cooldown_sec": 300,
+            "summary": "70' Z2 continua",
+        },
+    },
+    11: {
+        "label": "W11 - Picco Specifico 10K",
+        "short": "W11 Picco (Mar 2x12' @6:00 | Dom 60'+15')",
+        "phase": "M3 PICCO",
+        "is_deload": False,
+        "mar": {
+            "warmup_sec": 600,
+            "interval_reps": 2,
+            "interval_sec": 720,
+            "interval_rest_sec": 180,
+            "pace_fast": "5:55",
+            "pace_slow": "6:05",
+            "interval_pace_note": "6:00/km (range 5:55–6:05/km)",
+            "cooldown_sec": 480,
+            "summary": "10' Z2 + 2×12' @6:00/km (rec 3' Z2) + 8' defat",
+        },
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 3600,
+            "finish_z3_sec": 900,
+            "cooldown_sec": 300,
+            "summary": "60' Z2 + 15' finali Z3 bassa (solo se semaforo Verde)",
+        },
+    },
+    12: {
+        "label": "W12 - Tapering Pre-Test",
+        "short": "W12 Tapering (Mar 3x3' @6:00 | Dom 45' Z2)",
+        "phase": "TAPERING",
+        "is_deload": True,
+        "mar": {
+            "warmup_sec": 600,
+            "interval_reps": 3,
+            "interval_sec": 180,
+            "interval_rest_sec": 120,
+            "pace_fast": "5:55",
+            "pace_slow": "6:05",
+            "interval_pace_note": "6:00/km (richiamo brillante senza fatica)",
+            "cooldown_sec": 600,
+            "summary": "10' Z2 + 3×3' @6:00/km (rec 2' Z2) + 10' defat",
+        },
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 2700,
+            "cooldown_sec": 300,
+            "summary": "45' Z2 facile (scarico pre-test)",
+        },
+    },
+    13: {
+        "label": "W13 - Settimana Test 10K",
+        "short": "W13 Test 10K (Mar 25'+4x60m | Dom Test 10 km)",
+        "phase": "TEST 10K",
+        "is_deload": True,
+        "mar": {
+            "warmup_sec": 300,
+            "main_sec": 1500,
+            "strides_reps": 4,
+            "strides_m": 60,
+            "cooldown_sec": 300,
+            "summary": "25' Z2 facilissimi + 4×60m allunghi fluidi",
+        },
+        "dom": {
+            "warmup_sec": 600,
+            "test_distance_m": 10000,
+            "pace_fast": "5:55",
+            "pace_slow": "6:15",
+            "cooldown_sec": 300,
+            "summary": "Test 10 km (partenza 6:10/km, progressione a 6:00/km)",
+        },
+    },
+}
+
+
+def build_corsa_10k_workout(seduta: str = "MAR", week: int = 1) -> WorkoutProposal:
+    """
+    Costruisce il WorkoutProposal di corsa (`sport_type="running"`) per il piano
+    CORSA_10K (W1..W13, Dicembre 2026 - Marzo 2027), supportando:
+    - `MAR` (Martedì, 40-50 min: base Z2 + allunghi fluidi, variazioni Z3 o blocchi ritmo 10K)
+    - `DOM` (Domenica, 60-75 min: lungo aerobico Z2 o Test 10 km in W13).
+    """
+    s_key = (seduta or "MAR").strip().upper()
+    if s_key not in ("MAR", "DOM"):
+        s_key = "MAR"
+
+    w_num = max(1, min(13, int(week)))
+    w_info = CORSA_10K_WEEK_CONFIG[w_num]
+    spec = w_info["mar"] if s_key == "MAR" else w_info["dom"]
+
+    items: list[WorkoutItem] = [
+        _make_empty_item(
+            item_type="warmup",
+            duration_seconds=int(spec["warmup_sec"]),
+            hr_zone=2,
+            notes=(
+                f"RISCALDAMENTO Z1/Z2 ({spec['warmup_sec'] // 60} min) | "
+                "Partenza molto facile, respirazione nasale/conversazionale (Talk Test OK). "
+                "Interrompi se dolore caviglia o ischiocrurali >2/10."
+            ),
+        )
+    ]
+
+    if "interval_reps" in spec:
+        pace_fast = spec.get("pace_fast", "")
+        pace_slow = spec.get("pace_slow", "")
+        hr_z = 0 if (pace_fast and pace_slow) else int(spec.get("interval_hr_zone", 3))
+        items.append(
+            _make_empty_item(
+                item_type="repeat_intervals",
+                sets=int(spec["interval_reps"]),
+                duration_seconds=int(spec["interval_sec"]),
+                rest_seconds=int(spec["interval_rest_sec"]),
+                rest_use_lap_button=False,
+                rest_description="Recupero attivo in Z2 facile o cammino veloce per abbassare la FC.",
+                hr_zone=hr_z,
+                pace_min_per_km_fast=pace_fast,
+                pace_min_per_km_slow=pace_slow,
+                notes=(
+                    f"BLOCCO QUALITÀ ({w_info['phase']}): {spec['interval_reps']}×{spec['interval_sec'] // 60}' "
+                    f"@ {spec['interval_pace_note']} | "
+                    "Regola semaforo: con HRV Giallo converti in corsa facile Z2."
+                ),
+            )
+        )
+    elif "test_distance_m" in spec:
+        items.append(
+            _make_empty_item(
+                item_type="interval",
+                distance_meters=float(spec["test_distance_m"]),
+                pace_min_per_km_fast=spec.get("pace_fast", ""),
+                pace_min_per_km_slow=spec.get("pace_slow", ""),
+                notes=(
+                    "TEST 10 KM: Parti controllato (~6:10/km primi 3 km), "
+                    "stabilizza a 6:00-6:05/km dal 4° al 7° km, chiudi in progressione solo se FC e tecnica restano pulite."
+                ),
+            )
+        )
+    else:
+        items.append(
+            _make_empty_item(
+                item_type="interval",
+                duration_seconds=int(spec["main_sec"]),
+                hr_zone=2,
+                notes=(
+                    f"CORSA AEROBICA Z2 ({spec['main_sec'] // 60} min) | "
+                    "Ritmo conversazionale (Talk Test: devi poter dire frasi intere). "
+                    "Se la FC supera la Z2, inserisci 30-60s di cammino per riportarla giù."
+                ),
+            )
+        )
+        if spec.get("finish_z3_sec"):
+            items.append(
+                _make_empty_item(
+                    item_type="interval",
+                    duration_seconds=int(spec["finish_z3_sec"]),
+                    hr_zone=3,
+                    notes=(
+                        f"PROGRESSIONE FINALE Z3 BASSA ({spec['finish_z3_sec'] // 60} min) | "
+                        "SOLO con semaforo HRV Verde e tecnica pulita; altrimenti resta in Z2."
+                    ),
+                )
+            )
+        if spec.get("strides_reps"):
+            items.append(
+                _make_empty_item(
+                    item_type="repeat_intervals",
+                    sets=int(spec["strides_reps"]),
+                    distance_meters=float(spec["strides_m"]),
+                    rest_seconds=60,
+                    rest_use_lap_button=False,
+                    rest_description="Recupero 60s al passo per ripartire completamente fresco.",
+                    notes=(
+                        f"ALLUNGHI TECNICI ({spec['strides_reps']}×{spec['strides_m']} m) | "
+                        "Corsa fluida e reattiva sulla cadenza (MAI sprint massimali: tutela ischiocrurali/caviglia)."
+                    ),
+                )
+            )
+
+    items.append(
+        _make_empty_item(
+            item_type="cooldown",
+            duration_seconds=int(spec["cooldown_sec"]),
+            notes=(
+                f"DEFATICAMENTO ({spec['cooldown_sec'] // 60} min) | "
+                "Cammino o jogging molto blando + breve mobilità dolce caviglia/anca."
+            ),
+        )
+    )
+
+    if s_key == "MAR":
+        workout_name = f"Martedì - Corsa 10K (W{w_num})"
+        day_label = "Martedì"
+    else:
+        workout_name = f"Domenica - Lungo 10K (W{w_num})"
+        day_label = "Domenica"
+
+    description = (
+        f"Piano Corsa 10K - {day_label} | {w_info['label']} ({w_info['phase']}). "
+        f"{spec['summary']}."
+    )
+
+    return WorkoutProposal(
+        workout_name=workout_name,
+        sport_type="running",
+        description=description,
+        items=items,
+    )
+
+
 def detect_coach_seduta_from_name(workout_name: str) -> Optional[tuple[str, int]]:
     """
     Rileva se il nome di un allenamento appartiene al programma del preparatore:
     - 'A', 'B', 'C' per le sedute di palestra (W1..W8)
     - 'VOLPE' per il piano di 9 settimane Corsa e traino Volpe (W1..W9)
+    - 'CORSA_10K_MAR' / 'CORSA_10K_DOM' per il piano Corsa 10K (W1..W13)
     Restituisce (seduta_code, current_week).
     """
     name_up = (workout_name or "").upper()
+    if "CORSA 10K" in name_up or "LUNGO 10K" in name_up:
+        m_c = re.search(r"\bW(1[0-3]|[1-9])\b", name_up)
+        week_c = int(m_c.group(1)) if m_c else 1
+        sed_c = "CORSA_10K_DOM" if ("LUNGO" in name_up or "DOMENICA" in name_up) else "CORSA_10K_MAR"
+        return sed_c, week_c
+
     if any(k in name_up for k in ("CORSA & TRAINO", "CORSA E TRAINO", "TRAINO VOLPE", "TEAM VOLPE", "PIANO 9 SETTIMANE")):
         m_v = re.search(r"\bW([1-9])\b", name_up)
         return "VOLPE", (int(m_v.group(1)) if m_v else 1)

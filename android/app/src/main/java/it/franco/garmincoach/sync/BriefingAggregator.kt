@@ -17,7 +17,7 @@ import kotlin.math.roundToLong
  */
 object BriefingAggregator {
 
-    private val WEEK_REGEX = Regex("""\bW([1-9])\b""", RegexOption.IGNORE_CASE)
+    private val WEEK_REGEX = Regex("""\bW(1[0-3]|[1-9])\b""", RegexOption.IGNORE_CASE)
 
     data class BriefingInput(
         val trigger: String,
@@ -71,6 +71,10 @@ object BriefingAggregator {
         }
 
         val resolvedPlan = if (state.appliedAtIso.isBlank() && plannedWorkouts.isNotEmpty()) {
+            val hasCorsa10k = plannedWorkouts.any {
+                it.workoutName.contains("corsa 10k", ignoreCase = true) ||
+                    it.workoutName.contains("lungo 10k", ignoreCase = true)
+            }
             val hasVolpe = plannedWorkouts.any { it.workoutName.contains("volpe", ignoreCase = true) }
             val hasStrength = plannedWorkouts.any {
                 it.sportType.equals("strength_training", ignoreCase = true) ||
@@ -78,8 +82,9 @@ object BriefingAggregator {
                     it.workoutName.contains("coach", ignoreCase = true)
             }
             when {
-                hasVolpe && !hasStrength -> "VOLPE"
-                hasStrength && !hasVolpe -> "PALESTRA"
+                hasCorsa10k && !hasStrength && !hasVolpe -> "CORSA_10K"
+                hasVolpe && !hasStrength && !hasCorsa10k -> "VOLPE"
+                hasStrength && !hasVolpe && !hasCorsa10k -> "PALESTRA"
                 else -> state.plan
             }
         } else {
@@ -100,11 +105,16 @@ object BriefingAggregator {
         val inferredArr = JSONArray()
         inferredWeekNumbers.forEach { inferredArr.put("W$it") }
 
+        val resolvedSeduta = when (resolvedPlan.uppercase()) {
+            "PALESTRA", "CORSA_10K" -> state.seduta
+            else -> "VOLPE"
+        }
+
         return JSONObject()
             .put("active_plan", resolvedPlan)
             .put("active_week", resolvedWeek)
             .put("week_label", describeWeekLabel(resolvedPlan, resolvedWeek))
-            .put("active_seduta", if (resolvedPlan == "PALESTRA") state.seduta else "VOLPE")
+            .put("active_seduta", resolvedSeduta)
             .put("last_applied_at", state.appliedAtIso)
             .put("inferred_weeks_from_garmin", inferredArr)
             .put("planned_workouts", workoutsArr)
@@ -269,8 +279,23 @@ object BriefingAggregator {
     }
 
     fun describeWeekLabel(plan: String, week: Int): String {
-        return if (plan.equals("VOLPE", ignoreCase = true)) {
-            when (week) {
+        return when {
+            plan.equals("CORSA_10K", ignoreCase = true) -> when (week) {
+                1 -> "W1 - Base Aerobica (Mar 35'+4x60m | Dom 40' Z2)"
+                2 -> "W2 - Base Aerobica (Mar 38'+4x60m | Dom 45' Z2)"
+                3 -> "W3 - Base Aerobica (Mar 40'+4x80m | Dom 50' Z2)"
+                4 -> "W4 - Scarico 1 + Checkpoint (Mar 30' | Dom 35' Z2)"
+                5 -> "W5 - Vol/Econ (Mar 4x3' Z3 | Dom 55' Z2)"
+                6 -> "W6 - Vol/Econ (Mar 5x3' Z3 | Dom 60' Z2)"
+                7 -> "W7 - Vol/Econ (Mar 4x4' Z3 | Dom 65' Z2)"
+                8 -> "W8 - Scarico 2 Tendineo (Mar 30'+4x80m | Dom 40' Z2)"
+                9 -> "W9 - Spec 10K + CP2 (Mar 3x8' @6:05-6:15 | Dom 65' Z2)"
+                10 -> "W10 - Spec 10K (Mar 3x9' @6:00-6:10 | Dom 70' Z2)"
+                11 -> "W11 - Picco 10K (Mar 2x12' @6:00 | Dom 60'+15')"
+                12 -> "W12 - Tapering (Mar 3x3' @6:00 | Dom 45' Z2)"
+                else -> "W13 - Test 10K (Mar 25'+4x60m | Dom Test 10 km)"
+            }
+            plan.equals("VOLPE", ignoreCase = true) -> when (week) {
                 1 -> "W1 - 4x400m rec 90s (Aerobico)"
                 2 -> "W2 - 3x600m rec 90s (Aerobico)"
                 3 -> "W3 - 4x400m rec 90s (Mantenimento)"
@@ -281,8 +306,7 @@ object BriefingAggregator {
                 8 -> "W8 - Traino Slitta 35% PC (4x15m, 26.5 kg)"
                 else -> "W9 - 4x400m rec 90s (Scarico finale)"
             }
-        } else {
-            when (week) {
+            else -> when (week) {
                 1 -> "W1 - Carico Introduttivo (2x12-15 RPE 5)"
                 2 -> "W2 - Scarico (-30/40%, 1-2x12-15 RPE 4-5)"
                 3 -> "W3 - Carico Consolidamento (2x12-15 RPE 5-6)"
