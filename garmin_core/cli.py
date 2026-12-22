@@ -149,7 +149,7 @@ def cmd_coach(week: int, seduta: str, upload: bool, replace: bool) -> None:
         elif sed_up in available:
             corsa_sedute = [sed_up]
         else:
-            print(f"ℹ️ Da W3 il Martedì è riservato a Team Volpe 2: genero solo Domenica (W{c_week}).")
+            print(f"ℹ️ Da W2 è prevista 1 sola corsa dedicata/sett (Martedì riservato a Team Volpe 2 in W2–W9): genero solo Domenica (W{c_week}).")
             corsa_sedute = ["DOM"]
         for s in corsa_sedute:
             p = build_corsa_10k_workout(s, c_week)

@@ -248,6 +248,31 @@ class BriefingAggregatorTest {
         assertEquals("ALL", weekly13.getString("active_seduta"))
         assertEquals("W13", weekly13.getJSONArray("inferred_weeks_from_garmin").getString(0))
         assertEquals("W13 - Test / Checkpoint 10K (Dom 10 km @6:10-6:25)", weekly13.getString("week_label"))
+
+        assertEquals(
+            "W1 - Base Aerobica (Mar 35'+4x60m | Dom 40' Z2 | Volpe 1 W9)",
+            BriefingAggregator.describeWeekLabel("CORSA_10K", 1)
+        )
+        assertEquals(
+            "W2 - Base Aerobica (Dom 45' Z2 | Volpe 2 W1)",
+            BriefingAggregator.describeWeekLabel("CORSA_10K", 2)
+        )
+        assertEquals(
+            "W5 - Scarico 1 + CP1 (Dom 40' Z2 | Volpe 2 W4)",
+            BriefingAggregator.describeWeekLabel("CORSA_10K", 5)
+        )
+        assertEquals(
+            "W7 - Vol/Econ (Dom 50' Z2+10' Z3 | Volpe 2 W6)",
+            BriefingAggregator.describeWeekLabel("CORSA_10K", 7)
+        )
+        assertEquals(
+            "W8 - Volume Controllato (Dom 60' Z2 | Volpe 2 W7)",
+            BriefingAggregator.describeWeekLabel("CORSA_10K", 8)
+        )
+        assertEquals(
+            "W9 - Scarico 2 + CP2 (Dom 45' Z2 | Volpe 2 W8)",
+            BriefingAggregator.describeWeekLabel("CORSA_10K", 9)
+        )
     }
 
     @Test

@@ -9,12 +9,12 @@ Skill operativa per il Coach AI mobile (`GarminAICoach`). Da leggere **sempre** 
 - **Obiettivo primario (2 fasi)**:
   - **Fase 1 (28 dic 2026 – 28 mar 2027, W1–W13)**: arrivare al **Checkpoint / Test 10 km** di fine marzo intorno a **`~6:15–6:25/km`** (ritmo definitivo tarato al **CP2 W9**) con frequenza cardiaca controllata (efficienza aerobica migliorata, senza deriva estrema) e **zero infortuni / overtraining**.
   - **Fase 2 (aprile–maggio 2027)**: consolidare la tenuta specifica e progredire verso **`10 km @ ~6:00/km`**.
-- **Nota di calibrazione realistica**: data la base recente (`5 km @ 7:00/km` a `181 bpm` medi; uscite Z2 `3.6 km @ 9:00/km` a `162–166 bpm`), **W1–W2** sono di transizione (**2 corse/sett `MAR`+`DOM`** con Volpe 1 W8–W9), mentre **da W3 (11 gen)** resta **1 sola corsa dedicata/sett (`DOM`)** perché Martedì e Giovedì passano a **Team Volpe Ciclo 2**. I checkpoint **W4 (CP1)**, **W9 (CP2)** e **W13 (Test 10K)** verificano i progressi reali dell'efficienza aerobica prima di ritoccare il ritmo.
+- **Nota di calibrazione realistica**: data la base recente (`5 km @ 7:00/km` a `181 bpm` medi; uscite Z2 `3.6 km @ 9:00/km` a `162–166 bpm`), solo **W1 (`28 dic – 3 gen`)** è di transizione (**2 corse/sett `MAR`+`DOM`** con **Volpe 1 W9**, poiché Volpe 1 W8 è già completata), mentre **da W2 (`4 gen`)** resta **1 sola corsa dedicata/sett (`DOM`)** con **Team Volpe Ciclo 2 (`4 gen – 28 feb`, W2–W9)** e mantenimento a `DOM` anche in W10–W12. I checkpoint **W5 (CP1)**, **W9 (CP2)** e **W13 (Test 10K)** verificano i progressi reali dell'efficienza aerobica prima di ritoccare il ritmo.
 - **Incastro settimanale fisso (Anti-Overtraining)**:
   - **Lunedì**: Palestra — Seduta A (Macchine / Full body)
-  - **Martedì**: **Team Volpe 2 — Seduta A** (`CARICO`: salite `≤50 m` · `SCARICO`: traino camminata pesante `15 m` + sprint libero `30 m`). *Solo in W1–W2 (transizione): Corsa 10K `MAR`.*
+  - **Martedì**: **Team Volpe 2 — Seduta A** (`CARICO`: salite `≤50 m` · `SCARICO`: traino camminata pesante `15 m` + sprint libero `30 m`, in W2–W9). *Solo in W1 (transizione): Corsa 10K `MAR`.*
   - **Mercoledì**: Palestra — Seduta B (Macchine / Full body)
-  - **Giovedì**: **Team Volpe 2 — Seduta B** (ripetute aerobiche `200 m + 150 m`). *Solo in W1–W2 (transizione): Volpe 1 W8 (traino 35% `4×15 m`) / W9 (`4×400 m`).*
+  - **Giovedì**: **Team Volpe 2 — Seduta B** (ripetute aerobiche `200 m + 150 m`, in W2–W9). *Solo in W1 (transizione): Volpe 1 W9 (Scarico finale `4×400 m`).*
   - **Venerdì**: Palestra — Seduta C (Macchine / Richiamo controllato)
   - **Sabato**: **RIPOSO ASSOLUTO OBBLIGATORIO** (48 ore di recupero neuromuscolare pre-lungo)
   - **Domenica**: **Unica Corsa 10K settimanale (`DOM`)** — base/lungo aerobico o specifico (`40–65'` / Test 10K)
@@ -24,8 +24,8 @@ Skill operativa per il Coach AI mobile (`GarminAICoach`). Da leggere **sempre** 
 2. **Clearance confermata (Team Volpe Ciclo 2)**: via libera a **salite `≤50 m`** (RPE `6–7/10`, non sprint) e **sprint liberi `30 m`** (`95–100%` *solo* se tecnicamente puliti e in blocco separato dopo `4'–5'` di transizione dal traino), come da foglio Team Volpe Ciclo 2.
 3. **Stop immediato e precauzioni articolari** (caviglia, ischiocrurali prossimali, spalla, colonna):
    - Interrompere subito in caso di **calo tecnico marcato** o **dolore localizzato `> 2/10`** durante o dopo la seduta.
-   - Gli **allunghi** del piano `CORSA_10K` (W1–W2 `4×60 m`) devono essere sempre **fluidi e controllati** (tecnica e cadenza, **mai sprint massimali**).
-   - Dopo le sedute di **traino pesante** (Volpe 1 W8, Volpe 2 W2/W4/W6/W8) monitorare attentamente la fatica locale di flessori e polpacci prima della corsa della Domenica.
+   - Gli **allunghi** del piano `CORSA_10K` (W1 `4×60 m`) devono essere sempre **fluidi e controllati** (tecnica e cadenza, **mai sprint massimali**).
+   - Dopo le sedute di **traino pesante** (Volpe 2 W2/W4/W6/W8) monitorare attentamente la fatica locale di flessori e polpacci prima della corsa della Domenica.
 
 ---
 
@@ -39,7 +39,7 @@ Skill operativa per il Coach AI mobile (`GarminAICoach`). Da leggere **sempre** 
 3. **Distribuzione dell'Intensità (TID Piramidale/Polarizzata)** — [PMID 34749417](https://pubmed.ncbi.nlm.nih.gov/34749417/), [PMID 35418513](https://pubmed.ncbi.nlm.nih.gov/35418513/):
    - **≥ 75–80% del volume settimanale di corsa deve stare in Zona 2 reale** (sotto prima soglia ventilatoria, ritmo conversazionale). Evitare di correre costantemente nella "zona grigia" (Z3/Z4 alta), che genera fatica simpatica cronica senza massimizzare gli adattamenti aerobici centrali.
 4. **Prevenzione Overtraining (NFOR/OTS) e Infortuni** — [PMID 23247672](https://pubmed.ncbi.nlm.nih.gov/23247672/), [PMID 27535991](https://pubmed.ncbi.nlm.nih.gov/27535991/), [PMID 32535271](https://pubmed.ncbi.nlm.nih.gov/32535271/):
-   - L'overtraining deriva da **picchi di carico + recupero insufficiente** (o deficit energetico/carboidrati). Sotto i 20 km/settimana, il **fattore di rischio n.1 di infortunio** è una storia di infortuni precedenti: servono scarichi programmati ogni 3–4 settimane (W4, W8, W12) e progressione graduale del volume.
+   - L'overtraining deriva da **picchi di carico + recupero insufficiente** (o deficit energetico/carboidrati). Sotto i 20 km/settimana, il **fattore di rischio n.1 di infortunio** è una storia di infortuni precedenti: servono scarichi programmati ogni 3–4 settimane (W5, W9, W12) e progressione graduale del volume.
 5. **Allenamento Guidato da HRV** — [PMID 34489178](https://pubmed.ncbi.nlm.nih.gov/34489178/), [PMID 34639599](https://pubmed.ncbi.nlm.nih.gov/34639599/):
    - Modulare volume e intensità sui trend giornalieri di **HRV RMSSD**, **FC a riposo (RHR)** e **Body Battery** migliora l'adattamento vagale e riduce le risposte negative rispetto a tabelle rigide.
 
@@ -82,27 +82,27 @@ Valuta i valori di `recovery_7d` in `garmin_coach_briefing.json` confrontando **
 
 ### Mesocicli W1–W13 (28 Dicembre 2026 – 28 Marzo 2027)
 
-*Da W3 (11 gen) `CORSA_10K` prevede **1 sola corsa dedicata/settimana (`DOM`)**, coordinata con **Team Volpe Ciclo 2** (Martedì + Giovedì).*
+*Da W2 (4 gen) `CORSA_10K` prevede **1 sola corsa dedicata/settimana (`DOM`)**, coordinata con **Team Volpe Ciclo 2** (Martedì + Giovedì, W2–W9) e mantenuta in W10–W12.*
 
 | Sett. | Date (Lun–Dom) | Fase | Slot Mar / Gio (concomitante) | Domenica (`DOM` — `CORSA_10K`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **W1** | 28 dic – 3 gen | M1 Base (Transizione) | Mar `CORSA_10K`: `5'` risc + `35'` Z2 + `4×60m` allunghi + `5'` defat · Gio: Volpe 1 W8 (Traino 35% `4×15m`) | `5'` risc + `40'` Z2 rigorosa (run/walk se FC sale) + `5'` defat |
-| **W2** | 4 – 10 gen | M1 Base (Transizione) | Mar `CORSA_10K`: `5'` risc + `38'` Z2 + `4×60m` allunghi + `5'` defat · Gio: Volpe 1 W9 (Scarico `4×400m`) | `5'` risc + `45'` Z2 rigorosa + `5'` defat |
-| **W3** | 11 – 17 gen | M1 Base (1 corsa/sett) | **Volpe 2 W1 CARICO** (Mar Salita `3×4×50m`, Gio `4×200+4×150m`) | `5'` risc + `50'` Z2 continua rigorosa + `5'` defat |
-| **W4** | 18 – 24 gen | **Scarico 1 + CP1** | **Volpe 2 W2 SCARICO** (Mar Traino `3×15m` + Sprint `3×30m`, Gio `2×200+4×150m`) | `5'` risc + `40'` Z2 facile (**CP1**: verifica passo/FC vs W1) + `5'` defat |
-| **W5** | 25 – 31 gen | M2 Volume | **Volpe 2 W3 CARICO** (Mar Salita `3×5×50m`, Gio `4×200+5×150m`) | `5'` risc + `55'` Z2 continua + `5'` defat |
-| **W6** | 1 – 7 feb | M2 Vol/Econ | **Volpe 2 W4 SCARICO** (Mar Traino `3×15m` + Sprint `3×30m`, Gio `4×200+2×150m`) | `5'` risc + `50'` Z2 + `10'` Z3 bassa (`~6:30–6:40/km`, solo se 🟢 Verde; altrimenti `60'` Z2) + `5'` defat |
-| **W7** | 8 – 14 feb | M2 Volume | **Volpe 2 W5 CARICO** (Mar Salita `4×4×50m`, Gio `6×200+3×150m`) | `5'` risc + `65'` Z2 continua + `5'` defat |
-| **W8** | 15 – 21 feb | **Scarico 2 Sistemico** | **Volpe 2 W6 SCARICO** (Mar Traino `3×15m` + Sprint `3×30m`, Gio `2×200+5×150m`) | `5'` risc + `45'` Z2 facile (scarico sistemico) + `5'` defat |
-| **W9** | 22 – 28 feb | **M3 Ponte + CP2** | **Volpe 2 W7 CARICO MAX** (Mar Salita `4×5×50m`, Gio `5×200+5×150m`) | `5'` risc + `60'` Z2 continua controllata (**CP2**: taratura ritmo W10–W13 senza sovraccaricare su Volpe 2 W7) + `5'` defat |
-| **W10** | 1 – 7 mar | M3 Specifico 10K | **Volpe 2 W8 SCARICO FINALE** (Mar Traino `2×15m` + Sprint `2×30m`, Gio `3×200+4×150m`) | `5'` risc + `35'` Z2 + `2×10'` @ `6:15–6:25/km` (rec `3'` Z2) + `5'` defat |
+| **W1** | 28 dic – 3 gen | M1 Base (Transizione) | Mar `CORSA_10K`: `5'` risc + `35'` Z2 + `4×60m` allunghi + `5'` defat · Gio: Volpe 1 W9 (Scarico `4×400m`) | `5'` risc + `40'` Z2 rigorosa (run/walk se FC sale) + `5'` defat |
+| **W2** | 4 – 10 gen | M1 Base (1 corsa/sett) | **Volpe 2 W1 CARICO** (Mar Salita `3×4×50m`, Gio `4×200+4×150m`) | `5'` risc + `45'` Z2 rigorosa + `5'` defat |
+| **W3** | 11 – 17 gen | M1 Base | **Volpe 2 W2 SCARICO** (Mar Traino `3×15m` + Sprint `3×30m`, Gio `2×200+4×150m`) | `5'` risc + `50'` Z2 continua rigorosa + `5'` defat |
+| **W4** | 18 – 24 gen | M1 Base | **Volpe 2 W3 CARICO** (Mar Salita `3×5×50m`, Gio `4×200+5×150m`) | `5'` risc + `55'` Z2 continua + `5'` defat |
+| **W5** | 25 – 31 gen | **Scarico 1 + CP1** | **Volpe 2 W4 SCARICO** (Mar Traino `3×15m` + Sprint `3×30m`, Gio `4×200+2×150m`) | `5'` risc + `40'` Z2 facile (**CP1**: verifica passo/FC vs W1) + `5'` defat |
+| **W6** | 1 – 7 feb | M2 Volume | **Volpe 2 W5 CARICO** (Mar Salita `4×4×50m`, Gio `6×200+3×150m`) | `5'` risc + `60'` Z2 continua + `5'` defat |
+| **W7** | 8 – 14 feb | M2 Vol/Econ | **Volpe 2 W6 SCARICO** (Mar Traino `3×15m` + Sprint `3×30m`, Gio `2×200+5×150m`) | `5'` risc + `50'` Z2 + `10'` Z3 bassa (`~6:30–6:40/km`, solo se 🟢 Verde; altrimenti `60'` Z2) + `5'` defat |
+| **W8** | 15 – 21 feb | M2 Vol. controllato | **Volpe 2 W7 CARICO MAX** (Mar Salita `4×5×50m`, Gio `5×200+5×150m`) | `5'` risc + `60'` Z2 continua controllata (nessuna qualità extra su Volpe 2 W7 carico max) + `5'` defat |
+| **W9** | 22 – 28 feb | **Scarico 2 + CP2** | **Volpe 2 W8 SCARICO FINALE** (Mar Traino `2×15m` + Sprint `2×30m`, Gio `3×200+4×150m`) | `5'` risc + `45'` Z2 facile (**CP2**: scarico sistemico doppio + taratura ritmo W10–W13) + `5'` defat |
+| **W10** | 1 – 7 mar | M3 Specifico 10K | Post-Volpe 2 (mantenimento/pausa) | `5'` risc + `35'` Z2 + `2×10'` @ `6:15–6:25/km` (rec `3'` Z2) + `5'` defat |
 | **W11** | 8 – 14 mar | M3 Picco Spec 10K | Post-Volpe 2 (mantenimento/pausa) | `5'` risc + `30'` Z2 + `2×15'` @ `6:10–6:20/km` (rec `3'` Z2) + `5'` defat |
 | **W12** | 15 – 21 mar | **Tapering (-35%)** | Post-Volpe 2 (scarico) | `5'` risc + `30'` Z2 facile + `2×5'` @ `6:10–6:20/km` (rec `2'` Z2) + `5'` defat |
 | **W13** | 22 – 28 mar | **Test / CP 10K** | Settimana Test (zero carichi gambe pesanti) | `10'` risc + **Test / Checkpoint 10 km** (partenza `6:25/km` → `6:15–6:20/km`; progressione finale se FC/tecnica pulite; base Fase 2 apr–mag verso `6:00/km`) + `5'` defat |
 
 ---
 
-## 4b. Piano Team Volpe Ciclo 2 (`VOLPE_2`, W1–W8 — 11 Gen – 7 Mar 2027)
+## 4b. Piano Team Volpe Ciclo 2 (`VOLPE_2`, W1–W8 — 4 Gen – 28 Feb 2027)
 
 16 sedute totali con alternanza **CARICO** (W1/3/5/7: salite `≤50 m` + `200/150 m`) / **SCARICO** (W2/4/6/8: traino camminata pesante + sprint `30 m` + `200/150 m`).
 
@@ -117,14 +117,14 @@ Valuta i valori di `recovery_7d` in `garmin_coach_briefing.json` confrontando **
 
 | Sett. | Date | Fase | Martedì — Seduta A (`VOLPE_2_A`) | Giovedì — Seduta B (`VOLPE_2_B`) |
 | :--- | :--- | :--- | :--- | :--- |
-| **W1** | 11 – 17 gen | **CARICO** | Salita `3×4×50 m` (`600 m` tot) · RPE `6–7/10` · rec `30–40"` / `3'` tra serie | `4×200 m + 4×150 m` (`1.400 m`) · RPE `5–6/10` · rec `45–60"` / `2'–3'` tra blocchi |
-| **W2** | 18 – 24 gen | **SCARICO** | Traino `3×15 m` (`45 m`, RPE `7–8/10`) + **trans. `4'–5'`** + Sprint `3×30 m` (`90 m`, 95–100% pulito) · rec `2'30"–3'` / `3'–4'` | `2×200 m + 4×150 m` (`1.000 m`) · RPE `5/10` · rec `45–60"` / `2'–3'` tra blocchi |
-| **W3** | 25 – 31 gen | **CARICO** | Salita `3×5×50 m` (`750 m` tot) · RPE `6–7/10` · rec `30–40"` / `3'` tra serie | `4×200 m + 5×150 m` (`1.550 m`) · RPE `5–6/10` · rec `45–60"` / `2'–3'` tra blocchi |
-| **W4** | 1 – 7 feb | **SCARICO** | Traino `3×15 m` (`45 m`, RPE `7–8/10`) + **trans. `4'–5'`** + Sprint `3×30 m` (`90 m`, 95–100% pulito) · rec `2'30"–3'` / `3'–4'` | `4×200 m + 2×150 m` (`1.100 m`) · RPE `5/10` · rec `45–60"` / `2'–3'` tra blocchi |
-| **W5** | 8 – 14 feb | **CARICO** | Salita `4×4×50 m` (`800 m` tot) · RPE `6–7/10` · rec `30–40"` / `3'` tra serie | `6×200 m + 3×150 m` (`1.650 m`) · RPE `5–6/10` · rec `45–60"` / `2'–3'` tra blocchi |
-| **W6** | 15 – 21 feb | **SCARICO** | Traino `3×15 m` (`45 m`, RPE `7–8/10`, lieve carico solo se pulito) + **trans. `4'–5'`** + Sprint `3×30 m` (`90 m`) · rec `2'30"–3'` / `3'–4'` | `2×200 m + 5×150 m` (`1.150 m`) · RPE `5/10` · rec `45–60"` / `2'–3'` tra blocchi |
-| **W7** | 22 – 28 feb | **CARICO** | Salita `4×5×50 m` (`1.000 m` tot, max volume) · RPE `6–7/10` · rec `30–40"` / `3'` tra serie | `5×200 m + 5×150 m` (`1.750 m`, max volume) · RPE `5–6/10` · rec `45–60"` / `2'–3'` tra blocchi |
-| **W8** | 1 – 7 mar | **SCARICO** | Traino `2×15 m` (`30 m`, RPE `7/10`) + **trans. `4'–5'`** + Sprint `2×30 m` (`60 m`, veloce e rilassato) · rec `2'30"–3'` / `3'–4'` | `3×200 m + 4×150 m` (`1.200 m`) · RPE `5/10` · rec `45–60"` / `2'–3'` tra blocchi |
+| **W1** | 4 – 10 gen | **CARICO** | Salita `3×4×50 m` (`600 m` tot) · RPE `6–7/10` · rec `30–40"` / `3'` tra serie | `4×200 m + 4×150 m` (`1.400 m`) · RPE `5–6/10` · rec `45–60"` / `2'–3'` tra blocchi |
+| **W2** | 11 – 17 gen | **SCARICO** | Traino `3×15 m` (`45 m`, RPE `7–8/10`) + **trans. `4'–5'`** + Sprint `3×30 m` (`90 m`, 95–100% pulito) · rec `2'30"–3'` / `3'–4'` | `2×200 m + 4×150 m` (`1.000 m`) · RPE `5/10` · rec `45–60"` / `2'–3'` tra blocchi |
+| **W3** | 18 – 24 gen | **CARICO** | Salita `3×5×50 m` (`750 m` tot) · RPE `6–7/10` · rec `30–40"` / `3'` tra serie | `4×200 m + 5×150 m` (`1.550 m`) · RPE `5–6/10` · rec `45–60"` / `2'–3'` tra blocchi |
+| **W4** | 25 – 31 gen | **SCARICO** | Traino `3×15 m` (`45 m`, RPE `7–8/10`) + **trans. `4'–5'`** + Sprint `3×30 m` (`90 m`, 95–100% pulito) · rec `2'30"–3'` / `3'–4'` | `4×200 m + 2×150 m` (`1.100 m`) · RPE `5/10` · rec `45–60"` / `2'–3'` tra blocchi |
+| **W5** | 1 – 7 feb | **CARICO** | Salita `4×4×50 m` (`800 m` tot) · RPE `6–7/10` · rec `30–40"` / `3'` tra serie | `6×200 m + 3×150 m` (`1.650 m`) · RPE `5–6/10` · rec `45–60"` / `2'–3'` tra blocchi |
+| **W6** | 8 – 14 feb | **SCARICO** | Traino `3×15 m` (`45 m`, RPE `7–8/10`, lieve carico solo se pulito) + **trans. `4'–5'`** + Sprint `3×30 m` (`90 m`) · rec `2'30"–3'` / `3'–4'` | `2×200 m + 5×150 m` (`1.150 m`) · RPE `5/10` · rec `45–60"` / `2'–3'` tra blocchi |
+| **W7** | 15 – 21 feb | **CARICO** | Salita `4×5×50 m` (`1.000 m` tot, max volume) · RPE `6–7/10` · rec `30–40"` / `3'` tra serie | `5×200 m + 5×150 m` (`1.750 m`, max volume) · RPE `5–6/10` · rec `45–60"` / `2'–3'` tra blocchi |
+| **W8** | 22 – 28 feb | **SCARICO** | Traino `2×15 m` (`30 m`, RPE `7/10`) + **trans. `4'–5'`** + Sprint `2×30 m` (`60 m`, veloce e rilassato) · rec `2'30"–3'` / `3'–4'` | `3×200 m + 4×150 m` (`1.200 m`) · RPE `5/10` · rec `45–60"` / `2'–3'` tra blocchi |
 
 ---
 
@@ -136,7 +136,7 @@ Valuta i valori di `recovery_7d` in `garmin_coach_briefing.json` confrontando **
 2. **Viaggi / Sci / Giorni Extra Faticosi**:
    - Attività come sci, trekking in salita o lunghe camminate intense contano come carico gambe: scala la corsa successiva al regime **🟡 Giallo** o **🔴 Rosso** e inserisci 48h di scarico prima di riprendere lavori di qualità.
 3. **Seduta Saltata o Spostamenti di Calendario**:
-   - **Mai recuperare accumulando**: da W3 `CORSA_10K` ha solo la **Domenica** e Martedì/Giovedì appartengono a **Volpe 2**. Se salta una seduta, non recuperarla il giorno dopo e non accorpare mai corsa + palestra; sposta solo se resta garantito il **Sabato di riposo assoluto** (48h pre-lungo).
+   - **Mai recuperare accumulando**: da W2 `CORSA_10K` ha solo la **Domenica** e Martedì/Giovedì appartengono a **Volpe 2** (W2–W9). Se salta una seduta, non recuperarla il giorno dopo e non accorpare mai corsa + palestra; sposta solo se resta garantito il **Sabato di riposo assoluto** (48h pre-lungo).
 4. **Verifica Zone FC e "Cadence Lock"**:
    - Usa sempre la triangolazione **FC Garmin + RPE (scala 1–10) + Talk Test** (in Z2 devi poter pronunciare frasi intere senza affanno; ~RPE 4–5).
    - Se la FC al polso schizza improvvisamente a `175–185 bpm` nei primi minuti a ritmo lento mentre il respiro è facile, segnala possibile *cadence lock* o deriva termica e guida l'utente sul Talk Test.
@@ -148,12 +148,12 @@ Valuta i valori di `recovery_7d` in `garmin_coach_briefing.json` confrontando **
 ## 6. Checkpoint di Fine Mesociclo & Passaggio ad Antigravity
 
 - **Promemoria automatico**: quando `weekly_plan_state` in `garmin_coach_briefing.json` entra nelle settimane di checkpoint:
-  - **W4 (CP1)**: fine M1 (`CORSA_10K` `40'` Z2 vs W1 + tolleranza iniziale Volpe 2 W2 traino/sprint).
-  - **W9 (CP2)**: fine M2 / ponte pre-specifico (`CORSA_10K` `60'` Z2 su Volpe 2 W7 carico max → conferma ritmo W10–W13 `~6:15–6:25/km` o ritocco conservativo).
+  - **W5 (CP1)**: fine M1 (`CORSA_10K` `40'` Z2 vs W1 + tolleranza iniziale Volpe 2 W1–W4, su Volpe 2 W4 SCARICO).
+  - **W9 (CP2)**: fine M2 / doppio scarico sistemico (`CORSA_10K` `45'` Z2 su Volpe 2 W8 SCARICO FINALE → conferma ritmo W10–W13 `~6:15–6:25/km` o ritocco conservativo).
   - **W13 (Test / Checkpoint 10K)**: chiusura Fase 1 e taratura ponte **Fase 2 (aprile–maggio verso `6:00/km`)**.
   Ricorda proattivamente all'utente (1 riga in fondo alla risposta) che è il momento di fare il punto di fine mesociclo con Antigravity.
 - **Formato del Mini-Report per Antigravity** (8–10 righe compatte, pronte da copiare su richiesta *"Fammi il report di fine mesociclo per Antigravity"*):
-  - **Mesociclo**: settimane coperte `CORSA_10K` + `VOLPE_2` (es. `M1: CORSA_10K W1–W4 / VOLPE_2 W1–W2`)
+  - **Mesociclo**: settimane coperte `CORSA_10K` + `VOLPE_2` (es. `M1: CORSA_10K W1–W5 / VOLPE_2 W1–W4`)
   - **Adattamenti e aderenza**: sedute svolte/saltate/spostate (`DOM`, Volpe 2 A/B, palestra), tapis roulant, cyclette, sci/viaggi
   - **Sensazioni, RPE e dati tecnici**: facilità Z2, tempi/cali `200/150 m`, carico slitta/superficie, tenuta ritmi W10–W12, eventuali episodi di *cadence lock* o deriva
   - **Stato articolare**: caviglia, ischiocrurali, spalla, colonna (scala `0–10` e note)

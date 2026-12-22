@@ -1389,13 +1389,14 @@ def build_volpe_2_workout(seduta: str = "A", week: int = 1) -> WorkoutProposal:
 
 
 # Configurazione del Piano 13 Settimane: CORSA 10K (28 Dicembre 2026 - 28 Marzo 2027)
-# W1-W2: transizione con Volpe 1 (W8-W9) -> 2 corse solo (MAR + DOM)
-# Da W3 (11 gen): Team Volpe 2 occupa Mar (A) + Gio (B) -> 1 sola corsa solo (DOM)
+# W1 (28 dic - 3 gen): unica settimana di transizione con Volpe 1 W9 (Scarico 4x400m) -> 2 corse solo (MAR + DOM)
+# Da W2 (4 gen): Team Volpe 2 (W1-W8, 4 gen - 28 feb) occupa Mar (A) + Gio (B) in W2-W9 -> 1 sola corsa solo (DOM), mantenuta anche in W10-W12 post-Volpe 2
+# Scarichi riallineati a W5 (CP1, Volpe 2 W4 SCARICO) e W9 (CP2, Volpe 2 W8 SCARICO FINALE)
 # Target realistico fine marzo (W13): Checkpoint / Test 10 km ~6:15–6:25/km (tarabile al CP2 W9)
 # verso Fase 2 aprile–maggio a 6:00/km.
 CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
     1: {
-        "label": "W1 - Base Aerobica Introduttiva (Transizione Volpe 1 W8)",
+        "label": "W1 - Base Aerobica Introduttiva (Transizione Volpe 1 W9)",
         "short": "W1 Base (Mar 35'+4x60m | Dom 40' Z2)",
         "phase": "M1 BASE",
         "is_deload": False,
@@ -1415,18 +1416,11 @@ CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         },
     },
     2: {
-        "label": "W2 - Base Aerobica Progressiva (Transizione Volpe 1 W9)",
-        "short": "W2 Base (Mar 38'+4x60m | Dom 45' Z2)",
+        "label": "W2 - Base Aerobica (1 corsa/sett | Volpe 2 W1 CARICO)",
+        "short": "W2 Base (Dom 45' Z2 — Mar Volpe 2 W1)",
         "phase": "M1 BASE",
         "is_deload": False,
-        "mar": {
-            "warmup_sec": 300,
-            "main_sec": 2280,
-            "strides_reps": 4,
-            "strides_m": 60,
-            "cooldown_sec": 300,
-            "summary": "38' Z2 + 4×60m allunghi fluidi",
-        },
+        "mar": None,
         "dom": {
             "warmup_sec": 300,
             "main_sec": 2700,
@@ -1435,8 +1429,8 @@ CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         },
     },
     3: {
-        "label": "W3 - Base Aerobica (1 corsa/sett | Volpe 2 W1 CARICO)",
-        "short": "W3 Base (Dom 50' Z2 — Mar Volpe 2 W1)",
+        "label": "W3 - Base Aerobica (Volpe 2 W2 SCARICO)",
+        "short": "W3 Base (Dom 50' Z2 — Volpe 2 W2)",
         "phase": "M1 BASE",
         "is_deload": False,
         "mar": None,
@@ -1448,8 +1442,21 @@ CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         },
     },
     4: {
-        "label": "W4 - Scarico 1 + Checkpoint 1 (Volpe 2 W2 SCARICO)",
-        "short": "W4 Scarico + CP1 (Dom 40' Z2 — Volpe 2 W2)",
+        "label": "W4 - Base Aerobica (Volpe 2 W3 CARICO)",
+        "short": "W4 Base (Dom 55' Z2 — Volpe 2 W3)",
+        "phase": "M1 BASE",
+        "is_deload": False,
+        "mar": None,
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 3300,
+            "cooldown_sec": 300,
+            "summary": "55' Z2 continua",
+        },
+    },
+    5: {
+        "label": "W5 - Scarico 1 + Checkpoint 1 (Volpe 2 W4 SCARICO)",
+        "short": "W5 Scarico + CP1 (Dom 40' Z2 — Volpe 2 W4)",
         "phase": "SCARICO 1",
         "is_deload": True,
         "mar": None,
@@ -1460,22 +1467,22 @@ CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
             "summary": "40' Z2 facile (Checkpoint 1 passo/FC vs W1)",
         },
     },
-    5: {
-        "label": "W5 - Volume Aerobico (Volpe 2 W3 CARICO)",
-        "short": "W5 Volume (Dom 55' Z2 — Volpe 2 W3)",
+    6: {
+        "label": "W6 - Volume Aerobico (Volpe 2 W5 CARICO)",
+        "short": "W6 Volume (Dom 60' Z2 — Volpe 2 W5)",
         "phase": "M2 VOLUME",
         "is_deload": False,
         "mar": None,
         "dom": {
             "warmup_sec": 300,
-            "main_sec": 3300,
+            "main_sec": 3600,
             "cooldown_sec": 300,
-            "summary": "55' Z2 continua",
+            "summary": "60' Z2 continua",
         },
     },
-    6: {
-        "label": "W6 - Volume & Economia (Volpe 2 W4 SCARICO)",
-        "short": "W6 Vol/Econ (Dom 50' Z2 + 10' Z3 — Volpe 2 W4)",
+    7: {
+        "label": "W7 - Volume & Economia (Volpe 2 W6 SCARICO)",
+        "short": "W7 Vol/Econ (Dom 50' Z2 + 10' Z3 — Volpe 2 W6)",
         "phase": "M2 VOLUME",
         "is_deload": False,
         "mar": None,
@@ -1487,22 +1494,22 @@ CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
             "summary": "50' Z2 + 10' Z3 bassa (~6:30–6:40/km, solo se Verde; altrimenti 60' Z2)",
         },
     },
-    7: {
-        "label": "W7 - Volume Aerobico (Volpe 2 W5 CARICO)",
-        "short": "W7 Volume (Dom 65' Z2 — Volpe 2 W5)",
+    8: {
+        "label": "W8 - Volume Controllato (Volpe 2 W7 CARICO MAX)",
+        "short": "W8 Volume (Dom 60' Z2 — Volpe 2 W7)",
         "phase": "M2 VOLUME",
         "is_deload": False,
         "mar": None,
         "dom": {
             "warmup_sec": 300,
-            "main_sec": 3900,
+            "main_sec": 3600,
             "cooldown_sec": 300,
-            "summary": "65' Z2 continua",
+            "summary": "60' Z2 continua controllata (nessuna qualità extra su Volpe 2 W7 carico max)",
         },
     },
-    8: {
-        "label": "W8 - Scarico 2 Sistemico (Volpe 2 W6 SCARICO)",
-        "short": "W8 Scarico 2 (Dom 45' Z2 — Volpe 2 W6)",
+    9: {
+        "label": "W9 - Scarico 2 Sistemico + Checkpoint 2 (Volpe 2 W8 SCARICO FINALE)",
+        "short": "W9 Scarico 2 + CP2 (Dom 45' Z2 — Volpe 2 W8)",
         "phase": "SCARICO 2",
         "is_deload": True,
         "mar": None,
@@ -1510,24 +1517,11 @@ CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
             "warmup_sec": 300,
             "main_sec": 2700,
             "cooldown_sec": 300,
-            "summary": "45' Z2 facile (scarico sistemico)",
-        },
-    },
-    9: {
-        "label": "W9 - Ponte + Checkpoint 2 (Volpe 2 W7 CARICO MAX)",
-        "short": "W9 Ponte + CP2 (Dom 60' Z2 — Volpe 2 W7)",
-        "phase": "M3 PONTE",
-        "is_deload": False,
-        "mar": None,
-        "dom": {
-            "warmup_sec": 300,
-            "main_sec": 3600,
-            "cooldown_sec": 300,
-            "summary": "60' Z2 continua controllata (CP2: conferma ritmo test W13 senza sovraccaricare su Volpe 2 W7)",
+            "summary": "45' Z2 facile (CP2: scarico sistemico doppio + taratura ritmo W10–W13)",
         },
     },
     10: {
-        "label": "W10 - Specifico 10K (Volpe 2 W8 SCARICO FINALE)",
+        "label": "W10 - Specifico 10K (Post-Volpe 2)",
         "short": "W10 Spec (Dom 35' Z2 + 2x10' @6:15-6:25)",
         "phase": "M3 SPECIFICO",
         "is_deload": False,
@@ -1605,8 +1599,8 @@ def build_corsa_10k_workout(seduta: str = "DOM", week: int = 1) -> WorkoutPropos
     """
     Costruisce il WorkoutProposal di corsa (`sport_type="running"`) per il piano
     CORSA_10K (W1..W13, Dicembre 2026 - Marzo 2027):
-    - W1–W2 (transizione Volpe 1 W8–W9): `MAR` + `DOM`.
-    - Da W3 (11 gen, inizio Volpe 2): solo `DOM` (se richiesto `MAR`, coerce a `DOM`).
+    - W1 (transizione Volpe 1 W9): `MAR` + `DOM`.
+    - Da W2 (4 gen, inizio Volpe 2): solo `DOM` (se richiesto `MAR`, coerce a `DOM`).
     """
     s_key = (seduta or "DOM").strip().upper()
     if s_key not in ("MAR", "DOM"):

@@ -115,11 +115,10 @@ jobs:
           APK_VERSIONED="android/app/build/outputs/apk/release/Garmin_AI_Coach_v${VERSION}.apk"
           APK_GENERIC="garmin-ai-coach-release.apk"
           cat << EOF > release_notes.md
-          ### Garmin AI Coach ${TAG} — Team Volpe 2 (W1–W8), Corsa 10K DOM da W3 & Fix W10–W13 (Xiaomi POCO F7)
-          - ⚡ **Nuovo Piano `Volpe 2 (W1–W8)` in `Allenamenti`**: alternanza CARICO/SCARICO con sedute dinamiche A (`Mar Salita` ≤50m / `Traino+Sprint` 15m+30m) e B (`Gio 200/150m`), supporto `VOLPE_2` nel briefing Drive (`garmin_coach_briefing.json`) e priorità corretta su `VOLPE 1`.
-          - 🏃 **Corsa 10K riallineata a 1 corsa/sett (`DOM`) da W3**: W1–W2 transizione (`Mar+Dom`), da W3 solo Domenica con blocchi Z2+ritmo W10–W12 verso checkpoint fine marzo `~6:15–6:25/km`.
-          - 🛠️ **Fix Regex `replace_existing` W10–W13**: la sostituzione automatica delle vecchie settimane su Garmin Connect ora copre anche `W10–W13`.
-          - ✨ **Soft Glass UI (Haze 1.3.1), Tab `Drive Sync` (`06:00` + polling risveglio), 120Hz AMOLED Lock & Firma Permanente RSA-2048**: aggiornamento in-place senza perdita dati per Xiaomi POCO F7.
+          ### Garmin AI Coach ${TAG} — Riallineamento Volpe 2 da W2 (4 Gen), Corsa 10K DOM da W2 & Scarichi W5/W9 (Xiaomi POCO F7)
+          - 📅 **Transizione Volpe 1 → Volpe 2 anticipata di 1 settimana**: `Volpe 1 W8` già completata, resta solo `W9` in `W1 (28 dic – 3 gen)`; **`Volpe 2 (W1–W8)`** parte in `W2 (4 gen – 28 feb, W2–W9)`.
+          - 🏃 **Corsa 10K a 1 corsa/sett (`DOM`) già da W2**: solo `W1` con `Mar+Dom`, poi `DOM` fino a `W13`; scarichi e checkpoint riallineati a **`W5 (CP1)`** e **`W9 (CP2)`** sulle settimane `SCARICO` di Volpe 2 (`W4`/`W8`), `W7` con `50' Z2 + 10' Z3`, `W8` controllata `60' Z2`.
+          - 🛠️ **Continuity & Fix confermati**: supporto completo `Volpe 2 (W1–W8)` nel briefing Drive, fix regex `replace_existing` `W10–W13` e Soft Glass UI (Haze 1.3.1) con firma permanente RSA-2048 per aggiornamento in-place su Xiaomi POCO F7.
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then

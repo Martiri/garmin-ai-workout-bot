@@ -823,7 +823,7 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                     else:
                         msg = (
                             f"✅ Corsa 10K W{c_week} ({c_info['label']}) caricata: solo Domenica "
-                            "(da W3 Martedì è riservato a Team Volpe 2)."
+                            "(da W2: 1 sola corsa dedicata/sett — Martedì riservato a Team Volpe 2 in W2–W9)."
                         )
                 else:
                     s_code = seduta if seduta in available else available[0]

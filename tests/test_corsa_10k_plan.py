@@ -46,16 +46,20 @@ class Corsa10KPlanTest(unittest.TestCase):
 
     def test_week_config_has_all_13_weeks(self):
         self.assertEqual(sorted(CORSA_10K_WEEK_CONFIG.keys()), list(range(1, 14)))
-        for week in (1, 2):
-            self.assertIsNotNone(CORSA_10K_WEEK_CONFIG[week]["mar"])
-        for week in range(3, 14):
+        self.assertIsNotNone(CORSA_10K_WEEK_CONFIG[1]["mar"])
+        for week in range(2, 14):
             self.assertIsNone(CORSA_10K_WEEK_CONFIG[week]["mar"])
+        deload_weeks = [w for w, c in CORSA_10K_WEEK_CONFIG.items() if c["is_deload"]]
+        self.assertEqual(deload_weeks, [5, 9, 12, 13])
+        self.assertEqual(CORSA_10K_WEEK_CONFIG[7]["dom"].get("finish_z3_sec"), 600)
+        self.assertNotIn("finish_z3_sec", CORSA_10K_WEEK_CONFIG[6]["dom"])
+        self.assertNotIn("finish_z3_sec", CORSA_10K_WEEK_CONFIG[8]["dom"])
 
     def test_all_weeks_and_sessions_build_valid_garmin_payloads(self):
         for week in range(1, 14):
             prop_mar = build_corsa_10k_workout("MAR", week)
-            if week <= 2:
-                self.assertEqual(prop_mar.workout_name, f"Martedì - Corsa 10K (W{week})")
+            if week == 1:
+                self.assertEqual(prop_mar.workout_name, "Martedì - Corsa 10K (W1)")
             else:
                 self.assertEqual(prop_mar.workout_name, f"Domenica - Lungo 10K (W{week})")
 
@@ -69,6 +73,19 @@ class Corsa10KPlanTest(unittest.TestCase):
                 self.assertEqual(payload["sportType"]["sportTypeKey"], "running")
                 steps = payload["workoutSegments"][0]["workoutSteps"]
                 self.assertTrue(steps, f"Steps vuoti nel payload Garmin per W{week}")
+
+        # W7 DOM: warmup + Z2 + Z3 bassa + cooldown (4 step)
+        payload_w7 = build_garmin_workout_payload(build_corsa_10k_workout("DOM", 7))
+        steps_w7 = payload_w7["workoutSegments"][0]["workoutSteps"]
+        self.assertEqual(len(steps_w7), 4)
+        self.assertEqual(steps_w7[1]["zoneNumber"], 2)
+        self.assertEqual(steps_w7[2]["zoneNumber"], 3)
+
+        # W8 DOM: warmup + Z2 pura + cooldown (3 step)
+        payload_w8 = build_garmin_workout_payload(build_corsa_10k_workout("DOM", 8))
+        steps_w8 = payload_w8["workoutSegments"][0]["workoutSteps"]
+        self.assertEqual(len(steps_w8), 3)
+        self.assertEqual(steps_w8[1]["zoneNumber"], 2)
 
         # W10-W12 DOM: warmup + Z2 interval + repeat_intervals con pace.zone + cooldown
         for week in (10, 11, 12):
@@ -205,10 +222,15 @@ class Corsa10KPlanTest(unittest.TestCase):
                 ["Martedì - Corsa 10K (W1)", "Domenica - Lungo 10K (W1)"],
             )
 
-            # CORSA_10K W3 ALL -> solo DOM
-            status_w3, data_w3 = self._call_apply({"plan": "CORSA_10K", "week": 3, "seduta": "ALL"})
-            self.assertEqual(status_w3, "200 OK")
-            self.assertEqual(data_w3["workouts"], ["Domenica - Lungo 10K (W3)"])
+            # CORSA_10K W2 ALL -> solo DOM
+            status_w2, data_w2 = self._call_apply({"plan": "CORSA_10K", "week": 2, "seduta": "ALL"})
+            self.assertEqual(status_w2, "200 OK")
+            self.assertEqual(data_w2["workouts"], ["Domenica - Lungo 10K (W2)"])
+
+            # CORSA_10K W2 MAR -> coerce a DOM
+            status_w2m, data_w2m = self._call_apply({"plan": "CORSA_10K", "week": 2, "seduta": "MAR"})
+            self.assertEqual(status_w2m, "200 OK")
+            self.assertEqual(data_w2m["workouts"], ["Domenica - Lungo 10K (W2)"])
 
             # CORSA_10K W10 MAR -> coerce a DOM
             status_w10, data_w10 = self._call_apply({"plan": "CORSA_10K", "week": 10, "seduta": "MAR"})

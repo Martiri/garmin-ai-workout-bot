@@ -77,7 +77,7 @@ fun WorkoutScreen(
         val normalizedSeduta = when (selectedPlan) {
             "PALESTRA" -> if (selectedSeduta in setOf("ALL", "A", "B", "C")) selectedSeduta else "ALL"
             "VOLPE_2" -> if (selectedSeduta in setOf("ALL", "A", "B")) selectedSeduta else "ALL"
-            "CORSA_10K" -> if (clampedWeek <= 2) {
+            "CORSA_10K" -> if (clampedWeek == 1) {
                 if (selectedSeduta in setOf("ALL", "MAR", "DOM")) selectedSeduta else "ALL"
             } else {
                 "DOM"
@@ -387,7 +387,7 @@ fun WorkoutScreen(
                         )
                     )
 
-                    if (selectedPlan == "PALESTRA" || selectedPlan == "VOLPE_2" || (selectedPlan == "CORSA_10K" && displayWeek <= 2)) {
+                    if (selectedPlan == "PALESTRA" || selectedPlan == "VOLPE_2" || (selectedPlan == "CORSA_10K" && displayWeek == 1)) {
                         Text(
                             text = "Seduta:",
                             color = TextMuted,
@@ -444,9 +444,9 @@ fun WorkoutScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
-                    } else if (selectedPlan == "CORSA_10K" && displayWeek >= 3) {
+                    } else if (selectedPlan == "CORSA_10K" && displayWeek >= 2) {
                         Text(
-                            text = "Da W3: 1 corsa/sett (Domenica) — Martedì riservato a Volpe 2",
+                            text = "Da W2: 1 corsa/sett (Domenica) — Mar/Gio riservati a Volpe 2 (W2–W9)",
                             color = TextMuted,
                             fontSize = 12.sp
                         )
@@ -466,7 +466,7 @@ fun WorkoutScreen(
                                 coroutineScope.launch {
                                     val sedutaArg = when (selectedPlan) {
                                         "VOLPE" -> "VOLPE"
-                                        "CORSA_10K" -> if (displayWeek >= 3) "DOM" else selectedSeduta
+                                        "CORSA_10K" -> if (displayWeek >= 2) "DOM" else selectedSeduta
                                         else -> selectedSeduta
                                     }
                                     val res = garminClient.applyPlanWeek(
@@ -535,7 +535,7 @@ fun WorkoutScreen(
                                     else -> "Carica Volpe 2 W$displayWeek (A+B)"
                                 }
                                 "CORSA_10K" -> when {
-                                    displayWeek >= 3 || selectedSeduta == "DOM" -> "Carica Lungo Domenica W$displayWeek"
+                                    displayWeek >= 2 || selectedSeduta == "DOM" -> "Carica Lungo Domenica W$displayWeek"
                                     selectedSeduta == "MAR" -> "Carica Corsa Martedì W$displayWeek"
                                     else -> "Carica Corsa 10K W$displayWeek (Mar+Dom)"
                                 }
