@@ -1,6 +1,6 @@
 """
-Unit test per il piano CORSA_10K (W1..W13), serializzazione payload Garmin,
-rilevamento nome seduta e endpoint /api/apply_plan_week.
+Unit test per i piani CORSA_10K (W1..W13) e VOLPE_2 (W1..W8 A/B), serializzazione payload Garmin,
+rilevamento nome seduta, endpoint /api/apply_plan_week e regex replace_existing W10..W13.
 """
 from __future__ import annotations
 
@@ -18,28 +18,159 @@ if str(PROJECT_ROOT) not in sys.path:
 import main
 from garmin_core.coach_plan import (
     CORSA_10K_WEEK_CONFIG,
+    VOLPE_2_WEEK_CONFIG,
     build_corsa_10k_workout,
+    build_volpe_2_workout,
     detect_coach_seduta_from_name,
 )
-from garmin_core.garmin_client import build_garmin_workout_payload
+from garmin_core.garmin_client import GarminWorkoutManager, build_garmin_workout_payload
 
 
 class Corsa10KPlanTest(unittest.TestCase):
+    def _call_apply(self, body_dict: dict):
+        raw = json.dumps(body_dict).encode("utf-8")
+        environ = {
+            "REQUEST_METHOD": "POST",
+            "PATH_INFO": "/api/apply_plan_week",
+            "QUERY_STRING": "",
+            "CONTENT_LENGTH": str(len(raw)),
+            "wsgi.input": io.BytesIO(raw),
+        }
+        captured = {}
+
+        def start_response(status, headers):
+            captured["status"] = status
+
+        resp = b"".join(main.app(environ, start_response)).decode("utf-8")
+        return captured["status"], json.loads(resp)
+
     def test_week_config_has_all_13_weeks(self):
         self.assertEqual(sorted(CORSA_10K_WEEK_CONFIG.keys()), list(range(1, 14)))
+        for week in (1, 2):
+            self.assertIsNotNone(CORSA_10K_WEEK_CONFIG[week]["mar"])
+        for week in range(3, 14):
+            self.assertIsNone(CORSA_10K_WEEK_CONFIG[week]["mar"])
 
     def test_all_weeks_and_sessions_build_valid_garmin_payloads(self):
         for week in range(1, 14):
-            for seduta in ("MAR", "DOM"):
-                prop = build_corsa_10k_workout(seduta, week)
+            prop_mar = build_corsa_10k_workout("MAR", week)
+            if week <= 2:
+                self.assertEqual(prop_mar.workout_name, f"Martedì - Corsa 10K (W{week})")
+            else:
+                self.assertEqual(prop_mar.workout_name, f"Domenica - Lungo 10K (W{week})")
+
+            prop_dom = build_corsa_10k_workout("DOM", week)
+            self.assertEqual(prop_dom.workout_name, f"Domenica - Lungo 10K (W{week})")
+
+            for prop in (prop_mar, prop_dom):
                 self.assertEqual(prop.sport_type, "running")
-                self.assertTrue(prop.items, f"Items vuoti per W{week} {seduta}")
+                self.assertTrue(prop.items, f"Items vuoti per W{week}")
                 payload = build_garmin_workout_payload(prop)
                 self.assertEqual(payload["sportType"]["sportTypeKey"], "running")
                 steps = payload["workoutSegments"][0]["workoutSteps"]
-                self.assertTrue(steps, f"Steps vuoti nel payload Garmin per W{week} {seduta}")
+                self.assertTrue(steps, f"Steps vuoti nel payload Garmin per W{week}")
+
+        # W10-W12 DOM: warmup + Z2 interval + repeat_intervals con pace.zone + cooldown
+        for week in (10, 11, 12):
+            payload = build_garmin_workout_payload(build_corsa_10k_workout("DOM", week))
+            steps = payload["workoutSegments"][0]["workoutSteps"]
+            self.assertEqual(steps[1]["stepType"]["stepTypeKey"], "interval")
+            self.assertEqual(steps[1]["targetType"]["workoutTargetTypeKey"], "heart.rate.zone")
+            self.assertEqual(steps[1]["zoneNumber"], 2)
+            self.assertEqual(steps[2]["type"], "RepeatGroupDTO")
+            work_step = steps[2]["workoutSteps"][0]
+            self.assertEqual(work_step["targetType"]["workoutTargetTypeKey"], "pace.zone")
+
+        # W13 DOM: test 10000 m con pace.zone
+        payload_w13 = build_garmin_workout_payload(build_corsa_10k_workout("DOM", 13))
+        steps_w13 = payload_w13["workoutSegments"][0]["workoutSteps"]
+        test_step = steps_w13[1]
+        self.assertEqual(test_step["endCondition"]["conditionTypeKey"], "distance")
+        self.assertEqual(test_step["endConditionValue"], 10000.0)
+        self.assertEqual(test_step["targetType"]["workoutTargetTypeKey"], "pace.zone")
+
+    def test_volpe_2_week_config_and_all_16_payloads(self):
+        self.assertEqual(sorted(VOLPE_2_WEEK_CONFIG.keys()), list(range(1, 9)))
+
+        for week in range(1, 9):
+            prop_a = build_volpe_2_workout("A", week)
+            payload_a = build_garmin_workout_payload(prop_a)
+            steps_a = payload_a["workoutSegments"][0]["workoutSteps"]
+            self.assertEqual(prop_a.workout_name, f"Martedì - Volpe 2 Seduta A (W{week})")
+
+            if week % 2 == 1:
+                # CARICO: running con salite da 50m
+                self.assertEqual(prop_a.sport_type, "running")
+                self.assertEqual(payload_a["sportType"]["sportTypeKey"], "running")
+                hill_groups = [s for s in steps_a if s["type"] == "RepeatGroupDTO"]
+                self.assertEqual(len(hill_groups), VOLPE_2_WEEK_CONFIG[week]["a"]["hill_sets"])
+                for grp in hill_groups:
+                    work = grp["workoutSteps"][0]
+                    self.assertEqual(work["endCondition"]["conditionTypeKey"], "distance")
+                    self.assertEqual(work["endConditionValue"], 50.0)
+            else:
+                # SCARICO: strength_training con SLED:FORWARD_DRAG + transizione 270s + RUN:SPRINT
+                self.assertEqual(prop_a.sport_type, "strength_training")
+                self.assertEqual(payload_a["sportType"]["sportTypeKey"], "strength_training")
+                groups = [s for s in steps_a if s["type"] == "RepeatGroupDTO"]
+                self.assertEqual(len(groups), 2)
+
+                sled_work = groups[0]["workoutSteps"][0]
+                self.assertEqual(sled_work["category"], "SLED")
+                self.assertEqual(sled_work["exerciseName"], "FORWARD_DRAG")
+                self.assertEqual(sled_work["endCondition"]["conditionTypeKey"], "reps")
+                self.assertEqual(sled_work["endConditionValue"], 15.0)
+                self.assertNotIn("weightValue", sled_work)
+
+                transition_steps = [
+                    s for s in steps_a
+                    if s["type"] == "ExecutableStepDTO"
+                    and s["stepType"]["stepTypeKey"] == "recovery"
+                    and s["endCondition"]["conditionTypeKey"] == "time"
+                ]
+                self.assertEqual(len(transition_steps), 1)
+                self.assertEqual(transition_steps[0]["endConditionValue"], 270.0)
+
+                sprint_work = groups[1]["workoutSteps"][0]
+                self.assertEqual(sprint_work["category"], "RUN")
+                self.assertEqual(sprint_work["exerciseName"], "SPRINT")
+                self.assertEqual(sprint_work["endCondition"]["conditionTypeKey"], "lap.button")
+
+            # Seduta B: running con blocco 200m + recovery 150s + lap.button + blocco 150m
+            prop_b = build_volpe_2_workout("B", week)
+            payload_b = build_garmin_workout_payload(prop_b)
+            steps_b = payload_b["workoutSegments"][0]["workoutSteps"]
+            self.assertEqual(prop_b.workout_name, f"Giovedì - Volpe 2 Seduta B (W{week})")
+            self.assertEqual(prop_b.sport_type, "running")
+            self.assertEqual(payload_b["sportType"]["sportTypeKey"], "running")
+
+            groups_b = [s for s in steps_b if s["type"] == "RepeatGroupDTO"]
+            self.assertEqual(len(groups_b), 2)
+            self.assertEqual(groups_b[0]["workoutSteps"][0]["endConditionValue"], 200.0)
+            self.assertEqual(groups_b[1]["workoutSteps"][0]["endConditionValue"], 150.0)
+
+            rec_b = [
+                s for s in steps_b
+                if s["type"] == "ExecutableStepDTO" and s["stepType"]["stepTypeKey"] == "recovery"
+            ]
+            self.assertEqual(len(rec_b), 2)
+            self.assertEqual(rec_b[0]["endCondition"]["conditionTypeKey"], "time")
+            self.assertEqual(rec_b[0]["endConditionValue"], 150.0)
+            self.assertEqual(rec_b[1]["endCondition"]["conditionTypeKey"], "lap.button")
 
     def test_detect_coach_seduta_from_name(self):
+        self.assertEqual(
+            detect_coach_seduta_from_name("Martedì - Volpe 2 Seduta A (W1)"),
+            ("VOLPE_2_A", 1),
+        )
+        self.assertEqual(
+            detect_coach_seduta_from_name("Martedì - Volpe 2 Seduta A (W8)"),
+            ("VOLPE_2_A", 8),
+        )
+        self.assertEqual(
+            detect_coach_seduta_from_name("Giovedì - Volpe 2 Seduta B (W7)"),
+            ("VOLPE_2_B", 7),
+        )
         self.assertEqual(
             detect_coach_seduta_from_name("Martedì - Corsa 10K (W10)"),
             ("CORSA_10K_MAR", 10),
@@ -57,32 +188,16 @@ class Corsa10KPlanTest(unittest.TestCase):
             ("VOLPE", 6),
         )
 
-    def test_apply_plan_week_corsa_10k_all_and_single(self):
+    def test_apply_plan_week_corsa_10k_and_volpe_2(self):
         fake_mgr = MagicMock()
         fake_mgr.upload_proposal.side_effect = lambda prop, replace_existing=True: {
             "workoutId": 999,
             "workoutName": prop.workout_name,
         }
 
-        def call_apply(body_dict: dict):
-            raw = json.dumps(body_dict).encode("utf-8")
-            environ = {
-                "REQUEST_METHOD": "POST",
-                "PATH_INFO": "/api/apply_plan_week",
-                "QUERY_STRING": "",
-                "CONTENT_LENGTH": str(len(raw)),
-                "wsgi.input": io.BytesIO(raw),
-            }
-            captured = {}
-
-            def start_response(status, headers):
-                captured["status"] = status
-
-            resp = b"".join(main.app(environ, start_response)).decode("utf-8")
-            return captured["status"], json.loads(resp)
-
         with patch.object(main, "GarminWorkoutManager", return_value=fake_mgr):
-            status, data = call_apply({"plan": "CORSA_10K", "week": 1, "seduta": "ALL"})
+            # CORSA_10K W1 ALL -> MAR + DOM
+            status, data = self._call_apply({"plan": "CORSA_10K", "week": 1, "seduta": "ALL"})
             self.assertEqual(status, "200 OK")
             self.assertEqual(data["status"], "ok")
             self.assertEqual(
@@ -90,9 +205,74 @@ class Corsa10KPlanTest(unittest.TestCase):
                 ["Martedì - Corsa 10K (W1)", "Domenica - Lungo 10K (W1)"],
             )
 
-            status_dom, data_dom = call_apply({"plan": "CORSA_10K", "week": 10, "seduta": "DOM"})
-            self.assertEqual(status_dom, "200 OK")
-            self.assertEqual(data_dom["workouts"], ["Domenica - Lungo 10K (W10)"])
+            # CORSA_10K W3 ALL -> solo DOM
+            status_w3, data_w3 = self._call_apply({"plan": "CORSA_10K", "week": 3, "seduta": "ALL"})
+            self.assertEqual(status_w3, "200 OK")
+            self.assertEqual(data_w3["workouts"], ["Domenica - Lungo 10K (W3)"])
+
+            # CORSA_10K W10 MAR -> coerce a DOM
+            status_w10, data_w10 = self._call_apply({"plan": "CORSA_10K", "week": 10, "seduta": "MAR"})
+            self.assertEqual(status_w10, "200 OK")
+            self.assertEqual(data_w10["workouts"], ["Domenica - Lungo 10K (W10)"])
+
+            # VOLPE_2 W1 ALL -> A + B
+            status_v1, data_v1 = self._call_apply({"plan": "VOLPE_2", "week": 1, "seduta": "ALL"})
+            self.assertEqual(status_v1, "200 OK")
+            self.assertEqual(
+                data_v1["workouts"],
+                ["Martedì - Volpe 2 Seduta A (W1)", "Giovedì - Volpe 2 Seduta B (W1)"],
+            )
+
+            # VOLPE_2 W2 A
+            status_v2, data_v2 = self._call_apply({"plan": "VOLPE_2", "week": 2, "seduta": "A"})
+            self.assertEqual(status_v2, "200 OK")
+            self.assertEqual(data_v2["workouts"], ["Martedì - Volpe 2 Seduta A (W2)"])
+
+            # VOLPE_2 W6 B
+            status_v6, data_v6 = self._call_apply({"plan": "VOLPE_2", "week": 6, "seduta": "B"})
+            self.assertEqual(status_v6, "200 OK")
+            self.assertEqual(data_v6["workouts"], ["Giovedì - Volpe 2 Seduta B (W6)"])
+
+    def test_upload_proposal_replace_existing_regex_w10_to_w13(self):
+        mgr = GarminWorkoutManager()
+        fake_client = MagicMock()
+        fake_client.upload_workout.return_value = {
+            "workoutId": 2001,
+            "workoutName": "Domenica - Lungo 10K (W10)",
+        }
+
+        existing_workouts = [
+            {"workoutId": 109, "workoutName": "Domenica - Lungo 10K (W9)"},
+            {"workoutId": 111, "workoutName": "Domenica - Lungo 10K (W11)"},
+            {"workoutId": 208, "workoutName": "Martedì - Volpe 2 Seduta A (W8)"},
+        ]
+
+        with (
+            patch.object(mgr, "connect", return_value=fake_client),
+            patch.object(mgr, "find_workouts_by_name", return_value=[]),
+            patch.object(mgr, "list_workouts", return_value=existing_workouts),
+            patch.object(mgr, "delete_workout") as mock_delete,
+        ):
+            res = mgr.upload_proposal(build_corsa_10k_workout("DOM", 10), replace_existing=True)
+
+        self.assertEqual(res["workoutId"], 2001)
+        self.assertEqual(res["deletedIds"], [109, 111])
+        self.assertEqual([c.args[0] for c in mock_delete.call_args_list], [109, 111])
+
+        fake_client.upload_workout.return_value = {
+            "workoutId": 2013,
+            "workoutName": "Domenica - Lungo 10K (W13)",
+        }
+        with (
+            patch.object(mgr, "connect", return_value=fake_client),
+            patch.object(mgr, "find_workouts_by_name", return_value=[]),
+            patch.object(mgr, "list_workouts", return_value=existing_workouts),
+            patch.object(mgr, "delete_workout") as mock_delete_w13,
+        ):
+            res_w13 = mgr.upload_proposal(build_corsa_10k_workout("DOM", 13), replace_existing=True)
+
+        self.assertEqual(res_w13["deletedIds"], [109, 111])
+        self.assertEqual([c.args[0] for c in mock_delete_w13.call_args_list], [109, 111])
 
     def test_delete_workout_returns_200_ok(self):
         fake_mgr = MagicMock()

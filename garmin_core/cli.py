@@ -98,8 +98,10 @@ def cmd_delete(workout_id: str) -> None:
 
 def cmd_coach(week: int, seduta: str, upload: bool, replace: bool) -> None:
     from garmin_core.coach_plan import (
+        CORSA_10K_WEEK_CONFIG,
         build_coach_workout,
         build_corsa_10k_workout,
+        build_volpe_2_workout,
         build_volpe_running_workout,
     )
 
@@ -122,11 +124,36 @@ def cmd_coach(week: int, seduta: str, upload: bool, replace: bool) -> None:
             print(f"✅ Caricato su Garmin Connect: '{res['workoutName']}' (ID: {res['workoutId']})")
         return
 
+    if sed_up in ("VOLPE_2", "VOLPE_2_A", "VOLPE_2_B"):
+        v2_week = max(1, min(8, week))
+        v2_sedute = ["A", "B"] if sed_up == "VOLPE_2" else [sed_up[-1]]
+        for s in v2_sedute:
+            p = build_volpe_2_workout(s, v2_week)
+            out_path = out_dir / f"volpe2_{s.lower()}_w{v2_week}.json"
+            out_path.write_text(p.model_dump_json(indent=2), encoding="utf-8")
+            print(f"\n{'='*60}\n📄 Salvato in: {out_path}\n{'='*60}")
+            print(format_workout_preview(p))
+            if mgr is not None:
+                res = mgr.upload_proposal(p, replace_existing=replace)
+                if res["deletedIds"]:
+                    print(f"🔄 Sostituito allenamento precedente (ID eliminati: {res['deletedIds']})")
+                print(f"✅ Caricato su Garmin Connect: '{res['workoutName']}' (ID: {res['workoutId']})")
+        return
+
     if sed_up in ("MAR", "DOM", "CORSA_10K"):
-        corsa_sedute = ["MAR", "DOM"] if sed_up == "CORSA_10K" else [sed_up]
+        c_week = max(1, min(13, week))
+        c_info = CORSA_10K_WEEK_CONFIG[c_week]
+        available = ["MAR", "DOM"] if c_info.get("mar") else ["DOM"]
+        if sed_up == "CORSA_10K":
+            corsa_sedute = available
+        elif sed_up in available:
+            corsa_sedute = [sed_up]
+        else:
+            print(f"ℹ️ Da W3 il Martedì è riservato a Team Volpe 2: genero solo Domenica (W{c_week}).")
+            corsa_sedute = ["DOM"]
         for s in corsa_sedute:
-            p = build_corsa_10k_workout(s, week)
-            out_path = out_dir / f"corsa10k_{s.lower()}_w{week}.json"
+            p = build_corsa_10k_workout(s, c_week)
+            out_path = out_dir / f"corsa10k_{s.lower()}_w{c_week}.json"
             out_path.write_text(p.model_dump_json(indent=2), encoding="utf-8")
             print(f"\n{'='*60}\n📄 Salvato in: {out_path}\n{'='*60}")
             print(format_workout_preview(p))
@@ -306,14 +333,17 @@ def main() -> None:
     p_del = sub.add_parser("delete", help="Elimina un allenamento per ID")
     p_del.add_argument("workout_id", type=str)
 
-    p_coach = sub.add_parser("coach", help="Genera (e opzionalmente carica) le sedute A/B/C (W1-W8), VOLPE (W1-W9) o CORSA_10K (W1-W13)")
+    p_coach = sub.add_parser("coach", help="Genera (e opzionalmente carica) le sedute A/B/C (W1-W8), VOLPE (W1-W9), VOLPE_2 (W1-W8) o CORSA_10K (W1-W13)")
     p_coach.add_argument("--week", type=int, default=1, choices=range(1, 14), help="Settimana W1-W13 (default: 1)")
     p_coach.add_argument(
         "--seduta",
         type=str,
         default="ALL",
-        choices=["A", "B", "C", "ALL", "VOLPE", "MAR", "DOM", "CORSA_10K", "a", "b", "c", "all", "volpe", "mar", "dom", "corsa_10k"],
-        help="Seduta A, B, C, ALL, VOLPE oppure MAR, DOM, CORSA_10K",
+        choices=[
+            "A", "B", "C", "ALL", "VOLPE", "VOLPE_2", "VOLPE_2_A", "VOLPE_2_B", "MAR", "DOM", "CORSA_10K",
+            "a", "b", "c", "all", "volpe", "volpe_2", "volpe_2_a", "volpe_2_b", "mar", "dom", "corsa_10k",
+        ],
+        help="Seduta A, B, C, ALL, VOLPE, VOLPE_2, VOLPE_2_A, VOLPE_2_B oppure MAR, DOM, CORSA_10K",
     )
     p_coach.add_argument("--upload", action="store_true", help="Carica direttamente su Garmin Connect")
     p_coach.add_argument("--replace", action="store_true", default=True, help="Sostituisce la versione precedente su Garmin Connect")

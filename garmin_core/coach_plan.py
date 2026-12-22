@@ -818,11 +818,584 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
     )
 
 
+# Configurazione del Piano 8 Settimane: TEAM VOLPE CICLO 2 (16 sedute: Mar Seduta A + Gio Seduta B)
+# Alternanza CARICO (W1/3/5/7: salite <=50m + 200/150m) / SCARICO (W2/4/6/8: traino camminata pesante + sprint 30m + 200/150m)
+VOLPE_2_WEEK_CONFIG: dict[int, dict[str, Any]] = {
+    1: {
+        "label": "W1 - CARICO (Salita 3×4×50m | 4×200+4×150m)",
+        "short": "W1 Carico (A: 600m salita | B: 1400m)",
+        "phase": "CARICO",
+        "is_deload": False,
+        "a": {
+            "kind": "hills",
+            "obiettivo": "Resistenza in salita",
+            "hill_sets": 3,
+            "hill_reps": 4,
+            "hill_m": 50,
+            "total_m": 600,
+            "dose_str": "3 × 4 × 50 m (600 m totali)",
+            "intensity": "RPE 6–7/10; ritmo sostenuto ma regolare",
+            "rest_rep_sec": 35,
+            "rest_set_sec": 180,
+            "rest_label": "30–40\" tra ripetute; 3' tra serie",
+            "tech_notes": "Pendenza costante; falcata efficace; busto stabile; non sprintare.",
+        },
+        "b": {
+            "obiettivo": "Resistenza aerobica",
+            "reps_200": 4,
+            "reps_150": 4,
+            "total_m": 1400,
+            "dose_str": "4 × 200 m + 4 × 150 m (1.400 m)",
+            "intensity": "RPE 5–6/10; ritmo uniforme; tempi individuali",
+            "rest_rep_sec": 50,
+            "rest_block_sec": 150,
+            "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "tech_notes": "Prima i 200 m, poi i 150 m. Evitare cali marcati nelle ultime prove.",
+        },
+    },
+    2: {
+        "label": "W2 - SCARICO (Traino 3×15m + Sprint 3×30m | 2×200+4×150m)",
+        "short": "W2 Scarico (A: traino+sprint | B: 1000m)",
+        "phase": "SCARICO",
+        "is_deload": True,
+        "a": {
+            "kind": "sled_sprint",
+            "obiettivo": "Forza con traino + velocità",
+            "sled_reps": 3,
+            "sled_m": 15,
+            "sled_total_m": 45,
+            "sled_rpe": "RPE 7–8/10",
+            "sled_extra_note": "Carico individualizzato (scegliere in base ad atleta, superficie e tenuta postura/spinta).",
+            "sprint_reps": 3,
+            "sprint_m": 30,
+            "sprint_total_m": 90,
+            "sprint_intensity": "95–100% solo se tecnicamente pulito",
+            "dose_str": "3 × 15 m camminata pesante + 3 × 30 m sprint libero",
+            "rest_sled_sec": 165,
+            "transition_sec": 270,
+            "rest_sprint_sec": 210,
+            "rest_label": "2'30\"–3' tra traini; 4'–5' prima degli sprint; 3'–4' tra sprint",
+            "tech_notes": "Traino in camminata, passi forti e continui. Sprint in blocco separato, non accoppiato rep per rep.",
+        },
+        "b": {
+            "obiettivo": "Resistenza aerobica – scarico",
+            "reps_200": 2,
+            "reps_150": 4,
+            "total_m": 1000,
+            "dose_str": "2 × 200 m + 4 × 150 m (1.000 m)",
+            "intensity": "RPE 5/10; ritmo facile e omogeneo",
+            "rest_rep_sec": 50,
+            "rest_block_sec": 150,
+            "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "tech_notes": "Ridurre il volume, mantenere la fluidità e terminare con margine.",
+        },
+    },
+    3: {
+        "label": "W3 - CARICO (Salita 3×5×50m | 4×200+5×150m)",
+        "short": "W3 Carico (A: 750m salita | B: 1550m)",
+        "phase": "CARICO",
+        "is_deload": False,
+        "a": {
+            "kind": "hills",
+            "obiettivo": "Resistenza in salita",
+            "hill_sets": 3,
+            "hill_reps": 5,
+            "hill_m": 50,
+            "total_m": 750,
+            "dose_str": "3 × 5 × 50 m (750 m totali)",
+            "intensity": "RPE 6–7/10; ritmo sostenuto ma regolare",
+            "rest_rep_sec": 35,
+            "rest_set_sec": 180,
+            "rest_label": "30–40\" tra ripetute; 3' tra serie",
+            "tech_notes": "Conservare la meccanica fino all'ultima ripetuta.",
+        },
+        "b": {
+            "obiettivo": "Resistenza aerobica",
+            "reps_200": 4,
+            "reps_150": 5,
+            "total_m": 1550,
+            "dose_str": "4 × 200 m + 5 × 150 m (1.550 m)",
+            "intensity": "RPE 5–6/10; ritmo uniforme",
+            "rest_rep_sec": 50,
+            "rest_block_sec": 150,
+            "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "tech_notes": "Controllare la differenza tra prima e ultima ripetuta.",
+        },
+    },
+    4: {
+        "label": "W4 - SCARICO (Traino 3×15m + Sprint 3×30m | 4×200+2×150m)",
+        "short": "W4 Scarico (A: traino+sprint | B: 1100m)",
+        "phase": "SCARICO",
+        "is_deload": True,
+        "a": {
+            "kind": "sled_sprint",
+            "obiettivo": "Forza con traino + velocità",
+            "sled_reps": 3,
+            "sled_m": 15,
+            "sled_total_m": 45,
+            "sled_rpe": "RPE 7–8/10",
+            "sled_extra_note": "Carico individualizzato (stesso riferimento tecnico di W2).",
+            "sprint_reps": 3,
+            "sprint_m": 30,
+            "sprint_total_m": 90,
+            "sprint_intensity": "95–100% solo se tecnicamente pulito",
+            "dose_str": "3 × 15 m camminata pesante + 3 × 30 m sprint libero",
+            "rest_sled_sec": 165,
+            "transition_sec": 270,
+            "rest_sprint_sec": 210,
+            "rest_label": "2'30\"–3' tra traini; 4'–5' prima degli sprint; 3'–4' tra sprint",
+            "tech_notes": "Volume ridotto; mantenere qualità e recupero completo.",
+        },
+        "b": {
+            "obiettivo": "Resistenza aerobica – scarico",
+            "reps_200": 4,
+            "reps_150": 2,
+            "total_m": 1100,
+            "dose_str": "4 × 200 m + 2 × 150 m (1.100 m)",
+            "intensity": "RPE 5/10; ritmo facile e omogeneo",
+            "rest_rep_sec": 50,
+            "rest_block_sec": 150,
+            "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "tech_notes": "Seduta controllata, senza cercare progressioni di ritmo.",
+        },
+    },
+    5: {
+        "label": "W5 - CARICO (Salita 4×4×50m | 6×200+3×150m)",
+        "short": "W5 Carico (A: 800m salita | B: 1650m)",
+        "phase": "CARICO",
+        "is_deload": False,
+        "a": {
+            "kind": "hills",
+            "obiettivo": "Resistenza in salita",
+            "hill_sets": 4,
+            "hill_reps": 4,
+            "hill_m": 50,
+            "total_m": 800,
+            "dose_str": "4 × 4 × 50 m (800 m totali)",
+            "intensity": "RPE 6–7/10; regolarità tra le serie",
+            "rest_rep_sec": 35,
+            "rest_set_sec": 180,
+            "rest_label": "30–40\" tra ripetute; 3' tra serie",
+            "tech_notes": "Aumenta una serie rispetto alla settimana 3, senza aumentare la distanza.",
+        },
+        "b": {
+            "obiettivo": "Resistenza aerobica",
+            "reps_200": 6,
+            "reps_150": 3,
+            "total_m": 1650,
+            "dose_str": "6 × 200 m + 3 × 150 m (1.650 m)",
+            "intensity": "RPE 5–6/10; ritmo uniforme",
+            "rest_rep_sec": 50,
+            "rest_block_sec": 150,
+            "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "tech_notes": "Priorità alla ripetibilità dei 200 m.",
+        },
+    },
+    6: {
+        "label": "W6 - SCARICO (Traino 3×15m + Sprint 3×30m | 2×200+5×150m)",
+        "short": "W6 Scarico (A: traino+sprint | B: 1150m)",
+        "phase": "SCARICO",
+        "is_deload": True,
+        "a": {
+            "kind": "sled_sprint",
+            "obiettivo": "Forza con traino + velocità",
+            "sled_reps": 3,
+            "sled_m": 15,
+            "sled_total_m": 45,
+            "sled_rpe": "RPE 7–8/10",
+            "sled_extra_note": "Possibile lieve aumento del carico rispetto a W2/W4 solo se postura e passo restano puliti; non aumentare il numero di ripetizioni.",
+            "sprint_reps": 3,
+            "sprint_m": 30,
+            "sprint_total_m": 90,
+            "sprint_intensity": "95–100% solo se tecnicamente pulito",
+            "dose_str": "3 × 15 m camminata pesante + 3 × 30 m sprint libero",
+            "rest_sled_sec": 165,
+            "transition_sec": 270,
+            "rest_sprint_sec": 210,
+            "rest_label": "2'30\"–3' tra traini; 4'–5' prima degli sprint; 3'–4' tra sprint",
+            "tech_notes": "Volume di scarico; se la tecnica è stabile si può aumentare lievemente il carico della slitta, non il numero di ripetizioni.",
+        },
+        "b": {
+            "obiettivo": "Resistenza aerobica – scarico",
+            "reps_200": 2,
+            "reps_150": 5,
+            "total_m": 1150,
+            "dose_str": "2 × 200 m + 5 × 150 m (1.150 m)",
+            "intensity": "RPE 5/10; ritmo facile e omogeneo",
+            "rest_rep_sec": 50,
+            "rest_block_sec": 150,
+            "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "tech_notes": "Non compensare il volume ridotto aumentando l'intensità.",
+        },
+    },
+    7: {
+        "label": "W7 - CARICO (Salita 4×5×50m | 5×200+5×150m)",
+        "short": "W7 Carico (A: 1000m salita | B: 1750m)",
+        "phase": "CARICO",
+        "is_deload": False,
+        "a": {
+            "kind": "hills",
+            "obiettivo": "Resistenza in salita",
+            "hill_sets": 4,
+            "hill_reps": 5,
+            "hill_m": 50,
+            "total_m": 1000,
+            "dose_str": "4 × 5 × 50 m (1.000 m totali)",
+            "intensity": "RPE 6–7/10; regolarità tecnica",
+            "rest_rep_sec": 35,
+            "rest_set_sec": 180,
+            "rest_label": "30–40\" tra ripetute; 3' tra serie",
+            "tech_notes": "Massimo volume di salita del ciclo. Interrompere se la tecnica decade.",
+        },
+        "b": {
+            "obiettivo": "Resistenza aerobica",
+            "reps_200": 5,
+            "reps_150": 5,
+            "total_m": 1750,
+            "dose_str": "5 × 200 m + 5 × 150 m (1.750 m)",
+            "intensity": "RPE 5–6/10; ritmo uniforme",
+            "rest_rep_sec": 50,
+            "rest_block_sec": 150,
+            "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "tech_notes": "Massimo volume aerobico del ciclo; evitare accelerazioni finali.",
+        },
+    },
+    8: {
+        "label": "W8 - SCARICO (Traino 2×15m + Sprint 2×30m | 3×200+4×150m)",
+        "short": "W8 Scarico finale (A: traino+sprint | B: 1200m)",
+        "phase": "SCARICO",
+        "is_deload": True,
+        "a": {
+            "kind": "sled_sprint",
+            "obiettivo": "Forza con traino + velocità",
+            "sled_reps": 2,
+            "sled_m": 15,
+            "sled_total_m": 30,
+            "sled_rpe": "RPE 7/10",
+            "sled_extra_note": "Scarico finale: carico gestibile, massima pulizia tecnica.",
+            "sprint_reps": 2,
+            "sprint_m": 30,
+            "sprint_total_m": 60,
+            "sprint_intensity": "sprint veloce e rilassato (95–100% solo se pulito)",
+            "dose_str": "2 × 15 m camminata pesante + 2 × 30 m sprint libero",
+            "rest_sled_sec": 165,
+            "transition_sec": 270,
+            "rest_sprint_sec": 210,
+            "rest_label": "2'30\"–3' tra traini; 4'–5' prima degli sprint; 3'–4' tra sprint",
+            "tech_notes": "Scarico finale: poche prove, qualità alta, nessuna fatica residua.",
+        },
+        "b": {
+            "obiettivo": "Resistenza aerobica – scarico",
+            "reps_200": 3,
+            "reps_150": 4,
+            "total_m": 1200,
+            "dose_str": "3 × 200 m + 4 × 150 m (1.200 m)",
+            "intensity": "RPE 5/10; ritmo controllato",
+            "rest_rep_sec": 50,
+            "rest_block_sec": 150,
+            "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "tech_notes": "Chiudere il ciclo con margine; registrare tempi e RPE.",
+        },
+    },
+}
+
+_VOLPE_2_WARMUP_DRILLS_NOTE = (
+    "RISCALDAMENTO FASI 2–10 (Tasto LAP al termine) | "
+    "2) Circonduzioni articolari: 1×10/distretto (3–4', caviglie, anche, spalle) | "
+    "3) Leg swings antero-post: 2×10/gamba (mobilità anca) | "
+    "4) Leg swings laterali: 2×10/gamba (controllo bacino) | "
+    "5) Walking lunges: 2×12 tot (ritmo continuo) | "
+    "6) Glute bridge bilaterale: 2×15 (attivazione) | "
+    "7) High knees run: 2×20 m (frequenza e postura) | "
+    "8) Skip basso continuo: 2×30 m (economia di corsa) | "
+    "9) Progressioni corsa: 4×60 m (60–80%) | "
+    "10) Strides controllate: 2×80 m (non massimali). "
+    "Premi LAP quando sei pronto per il lavoro principale."
+)
+
+
+def build_volpe_2_workout(seduta: str = "A", week: int = 1) -> WorkoutProposal:
+    """
+    Costruisce il WorkoutProposal per il nuovo ciclo Team Volpe Ciclo 2 (W1..W8, 16 sedute):
+    - Seduta A (Martedì):
+      - Settimane CARICO (W1/3/5/7): `running` con serie in salita <=50 m (3×4, 3×5, 4×4, 4×5 × 50 m).
+      - Settimane SCARICO (W2/4/6/8): `strength_training` con `SLED:FORWARD_DRAG` (camminata pesante 15 m,
+        carico individualizzato) + transizione 4'–5' + `RUN:SPRINT` (30 m sprint libero 95–100%).
+    - Seduta B (Giovedì, W1..W8): `running` con blocco 200 m + recupero 2'–3' + blocco 150 m (1.000–1.750 m).
+    """
+    s_key = (seduta or "A").strip().upper()
+    if s_key not in ("A", "B"):
+        s_key = "A"
+
+    w_num = max(1, min(8, int(week)))
+    w_info = VOLPE_2_WEEK_CONFIG[w_num]
+    spec = w_info["a"] if s_key == "A" else w_info["b"]
+
+    if s_key == "A" and spec["kind"] == "sled_sprint":
+        # Seduta A - SCARICO (strength_training: traino camminata pesante + transizione + sprint libero)
+        items: list[WorkoutItem] = [
+            _make_empty_item(
+                item_type="warmup",
+                duration_seconds=540,
+                category="RUN",
+                exercise_name="JOG",
+                notes=(
+                    "RISCALDAMENTO FASE 1 — Jogging progressivo (8–10 min) | "
+                    "Da molto facile a medio."
+                ),
+            ),
+            _make_empty_item(
+                item_type="warmup",
+                use_lap_button=True,
+                duration_seconds=0,
+                category="WARM_UP",
+                exercise_name="WALKING_HIGH_KNEES",
+                notes=_VOLPE_2_WARMUP_DRILLS_NOTE,
+            ),
+            _make_empty_item(
+                item_type="exercise_sets",
+                sets=int(spec["sled_reps"]),
+                reps=int(spec["sled_m"]),
+                weight_kg=0.0,
+                rest_seconds=int(spec["rest_sled_sec"]),
+                rest_use_lap_button=True,
+                rest_description=(
+                    "Recupero completo 2'30\"–3' tra camminate con traino (timer 2'45\" + LAP alla partenza)."
+                ),
+                category="SLED",
+                exercise_name="FORWARD_DRAG",
+                notes=(
+                    f"BLOCCO 1 — TRAINO CAMMINATA PESANTE ({w_info['phase']}): "
+                    f"{spec['sled_reps']} × {spec['sled_m']} m ({spec['sled_total_m']} m totali) | "
+                    f"{spec['sled_rpe']} | {spec['sled_extra_note']} "
+                    "Camminata forte e controllata; bacino stabile; passi continui; evitare cedimento tecnico. "
+                    "Annotare carico slitta, superficie e percezione sforzo. "
+                    f"Indicazioni: {spec['tech_notes']}"
+                ),
+            ),
+            _make_empty_item(
+                item_type="recovery",
+                duration_seconds=int(spec["transition_sec"]),
+                notes=(
+                    "TRANSIZIONE TRAINO → VELOCITÀ (4'–5') | "
+                    "Recupero completo prima del blocco di sprint libero (non accoppiare rep per rep)."
+                ),
+            ),
+            _make_empty_item(
+                item_type="recovery",
+                use_lap_button=True,
+                duration_seconds=0,
+                notes="Posizionati per lo sprint libero da 30 m e premi LAP quando sei pronto.",
+            ),
+            _make_empty_item(
+                item_type="exercise_sets",
+                sets=int(spec["sprint_reps"]),
+                reps=0,
+                duration_seconds=0,
+                use_lap_button=True,
+                rest_seconds=int(spec["rest_sprint_sec"]),
+                rest_use_lap_button=True,
+                rest_description=(
+                    "Recupero completo 3'–4' tra sprint liberi (timer 3'30\" + LAP alla partenza)."
+                ),
+                category="RUN",
+                exercise_name="SPRINT",
+                notes=(
+                    f"BLOCCO 2 — VELOCITÀ PURA ({w_info['phase']}): "
+                    f"{spec['sprint_reps']} × {spec['sprint_m']} m ({spec['sprint_total_m']} m totali) | "
+                    f"Intensità: {spec['sprint_intensity']} | "
+                    "Premi LAP a fine dei 30 m. Tecnica pulita; interrompere se la qualità cala o compare dolore >2/10."
+                ),
+            ),
+            _make_empty_item(
+                item_type="cooldown",
+                duration_seconds=540,
+                category="RUN",
+                exercise_name="WALK",
+                notes=(
+                    "DEFATICAMENTO (8–10 min) | "
+                    "Corsa molto blanda o camminata + mobilità leggera. "
+                    "Annotare RPE complessivo della seduta, carico slitta e superficie."
+                ),
+            ),
+        ]
+        workout_name = f"Martedì - Volpe 2 Seduta A (W{w_num})"
+        description = (
+            f"Team Volpe Ciclo 2 - Seduta A | {w_info['label']} ({w_info['phase']}). "
+            f"Obiettivo: {spec['obiettivo']}. Lavoro: {spec['dose_str']}. "
+            f"Recuperi: {spec['rest_label']}."
+        )
+        return WorkoutProposal(
+            workout_name=workout_name,
+            sport_type="strength_training",
+            description=description,
+            items=items,
+        )
+
+    # Modalità running: Seduta A CARICO (salite) oppure Seduta B (200 m + 150 m)
+    items_run: list[WorkoutItem] = [
+        _make_empty_item(
+            item_type="warmup",
+            duration_seconds=540,
+            notes=(
+                "RISCALDAMENTO FASE 1 — Jogging progressivo (8–10 min) | "
+                "Da molto facile a medio."
+            ),
+        ),
+        _make_empty_item(
+            item_type="warmup",
+            use_lap_button=True,
+            duration_seconds=0,
+            notes=_VOLPE_2_WARMUP_DRILLS_NOTE,
+        ),
+    ]
+
+    if s_key == "A":
+        hill_sets = int(spec["hill_sets"])
+        hill_reps = int(spec["hill_reps"])
+        hill_m = float(spec["hill_m"])
+        for s_idx in range(1, hill_sets + 1):
+            items_run.append(
+                _make_empty_item(
+                    item_type="repeat_intervals",
+                    sets=hill_reps,
+                    distance_meters=hill_m,
+                    rest_seconds=int(spec["rest_rep_sec"]),
+                    rest_use_lap_button=True,
+                    rest_description=(
+                        "Recupero 30–40\" tra ripetute in salita (timer 35\" + LAP alla partenza)."
+                    ),
+                    hr_zone=0,
+                    notes=(
+                        f"SERIE {s_idx}/{hill_sets} — RESISTENZA IN SALITA ({w_info['phase']}): "
+                        f"{hill_reps} × {int(hill_m)} m (Totale seduta: {spec['total_m']} m) | "
+                        f"{spec['intensity']} | Premi LAP al cono se GPS ritarda. "
+                        f"Annota tempo e qualità tecnica (stessa pendenza). "
+                        f"Indicazioni: {spec['tech_notes']} Stop se dolore >2/10."
+                    ),
+                )
+            )
+            if s_idx < hill_sets:
+                items_run.append(
+                    _make_empty_item(
+                        item_type="recovery",
+                        duration_seconds=int(spec["rest_set_sec"]),
+                        notes=(
+                            f"RECUPERO TRA SERIE {s_idx}/{hill_sets} (3') | "
+                            "Recupero completo prima della serie successiva in salita."
+                        ),
+                    )
+                )
+                items_run.append(
+                    _make_empty_item(
+                        item_type="recovery",
+                        use_lap_button=True,
+                        duration_seconds=0,
+                        notes=f"Premi LAP quando sei pronto per iniziare la serie {s_idx + 1}/{hill_sets}.",
+                    )
+                )
+
+        workout_name = f"Martedì - Volpe 2 Seduta A (W{w_num})"
+        description = (
+            f"Team Volpe Ciclo 2 - Seduta A | {w_info['label']} ({w_info['phase']}). "
+            f"Obiettivo: {spec['obiettivo']}. Lavoro: {spec['dose_str']}. "
+            f"Recuperi: {spec['rest_label']}."
+        )
+    else:
+        # Seduta B: blocco 200 m + recupero 2'30" + LAP + blocco 150 m
+        reps_200 = int(spec["reps_200"])
+        reps_150 = int(spec["reps_150"])
+        items_run.append(
+            _make_empty_item(
+                item_type="repeat_intervals",
+                sets=reps_200,
+                distance_meters=200.0,
+                rest_seconds=int(spec["rest_rep_sec"]),
+                rest_use_lap_button=True,
+                rest_description=(
+                    "Recupero 45–60\" tra ripetute aerobiche (timer 50\" + LAP alla partenza)."
+                ),
+                hr_zone=0,
+                notes=(
+                    f"BLOCCO 1 — {reps_200} × 200 m (Totale aerobico seduta: {spec['total_m']} m) | "
+                    f"Ordine: prima 200 m, poi 150 m | {spec['intensity']} (~65–75% vel. rif., evitare prove massimali) | "
+                    "Cronometraggio: confrontare prima e ultima ripetuta. "
+                    f"Indicazioni: {spec['tech_notes']} Stop se dolore >2/10."
+                ),
+            )
+        )
+        items_run.append(
+            _make_empty_item(
+                item_type="recovery",
+                duration_seconds=int(spec["rest_block_sec"]),
+                notes=(
+                    "RECUPERO TRA BLOCCHI 200 m → 150 m (2'–3') | "
+                    "Recupero attivo leggero prima del blocco dei 150 m."
+                ),
+            )
+        )
+        items_run.append(
+            _make_empty_item(
+                item_type="recovery",
+                use_lap_button=True,
+                duration_seconds=0,
+                notes="Posizionati per il blocco dei 150 m e premi LAP quando sei pronto.",
+            )
+        )
+        items_run.append(
+            _make_empty_item(
+                item_type="repeat_intervals",
+                sets=reps_150,
+                distance_meters=150.0,
+                rest_seconds=int(spec["rest_rep_sec"]),
+                rest_use_lap_button=True,
+                rest_description=(
+                    "Recupero 45–60\" tra ripetute aerobiche (timer 50\" + LAP alla partenza)."
+                ),
+                hr_zone=0,
+                notes=(
+                    f"BLOCCO 2 — {reps_150} × 150 m (Totale aerobico seduta: {spec['total_m']} m) | "
+                    f"{spec['intensity']} (~65–75% vel. rif., evitare prove massimali) | "
+                    "Cronometraggio: confrontare prima e ultima ripetuta. "
+                    f"Indicazioni: {spec['tech_notes']} Stop se dolore >2/10."
+                ),
+            )
+        )
+        workout_name = f"Giovedì - Volpe 2 Seduta B (W{w_num})"
+        description = (
+            f"Team Volpe Ciclo 2 - Seduta B | {w_info['label']} ({w_info['phase']}). "
+            f"Obiettivo: {spec['obiettivo']}. Lavoro: {spec['dose_str']}. "
+            f"Recuperi: {spec['rest_label']}."
+        )
+
+    items_run.append(
+        _make_empty_item(
+            item_type="cooldown",
+            duration_seconds=540,
+            notes=(
+                "DEFATICAMENTO (8–10 min) | "
+                "Corsa molto blanda o camminata + mobilità leggera. "
+                "Annotare RPE complessivo della seduta"
+                + (" e tempi 200 m / 150 m (differenza prima vs ultima)." if s_key == "B" else " e tempi/qualità tecnica salite.")
+            ),
+        )
+    )
+    return WorkoutProposal(
+        workout_name=workout_name,
+        sport_type="running",
+        description=description,
+        items=items_run,
+    )
+
+
 # Configurazione del Piano 13 Settimane: CORSA 10K (28 Dicembre 2026 - 28 Marzo 2027)
-# Obiettivo: 10 km a ~6:00/km con FC controllata in concurrent training (Palestra Lun/Mer/Ven + Volpe Gio + Sab Riposo)
+# W1-W2: transizione con Volpe 1 (W8-W9) -> 2 corse solo (MAR + DOM)
+# Da W3 (11 gen): Team Volpe 2 occupa Mar (A) + Gio (B) -> 1 sola corsa solo (DOM)
+# Target realistico fine marzo (W13): Checkpoint / Test 10 km ~6:15–6:25/km (tarabile al CP2 W9)
+# verso Fase 2 aprile–maggio a 6:00/km.
 CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
     1: {
-        "label": "W1 - Base Aerobica Introduttiva",
+        "label": "W1 - Base Aerobica Introduttiva (Transizione Volpe 1 W8)",
         "short": "W1 Base (Mar 35'+4x60m | Dom 40' Z2)",
         "phase": "M1 BASE",
         "is_deload": False,
@@ -842,7 +1415,7 @@ CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         },
     },
     2: {
-        "label": "W2 - Base Aerobica Progressiva",
+        "label": "W2 - Base Aerobica Progressiva (Transizione Volpe 1 W9)",
         "short": "W2 Base (Mar 38'+4x60m | Dom 45' Z2)",
         "phase": "M1 BASE",
         "is_deload": False,
@@ -862,60 +1435,37 @@ CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         },
     },
     3: {
-        "label": "W3 - Base Aerobica Consolidamento",
-        "short": "W3 Base (Mar 40'+4x80m | Dom 50' Z2)",
+        "label": "W3 - Base Aerobica (1 corsa/sett | Volpe 2 W1 CARICO)",
+        "short": "W3 Base (Dom 50' Z2 — Mar Volpe 2 W1)",
         "phase": "M1 BASE",
         "is_deload": False,
-        "mar": {
-            "warmup_sec": 300,
-            "main_sec": 2400,
-            "strides_reps": 4,
-            "strides_m": 80,
-            "cooldown_sec": 300,
-            "summary": "40' Z2 continua + 4×80m allunghi fluidi",
-        },
+        "mar": None,
         "dom": {
             "warmup_sec": 300,
             "main_sec": 3000,
             "cooldown_sec": 300,
-            "summary": "50' Z2 continua",
+            "summary": "50' Z2 continua rigorosa",
         },
     },
     4: {
-        "label": "W4 - Scarico 1 + Checkpoint 1",
-        "short": "W4 Scarico (Mar 30'+4x60m | Dom 35' Z2)",
+        "label": "W4 - Scarico 1 + Checkpoint 1 (Volpe 2 W2 SCARICO)",
+        "short": "W4 Scarico + CP1 (Dom 40' Z2 — Volpe 2 W2)",
         "phase": "SCARICO 1",
         "is_deload": True,
-        "mar": {
-            "warmup_sec": 300,
-            "main_sec": 1800,
-            "strides_reps": 4,
-            "strides_m": 60,
-            "cooldown_sec": 300,
-            "summary": "30' Z2 facile + 4×60m allunghi fluidi",
-        },
+        "mar": None,
         "dom": {
             "warmup_sec": 300,
-            "main_sec": 2100,
+            "main_sec": 2400,
             "cooldown_sec": 300,
-            "summary": "35' Z2 facile (Checkpoint 1 passo/FC vs W1)",
+            "summary": "40' Z2 facile (Checkpoint 1 passo/FC vs W1)",
         },
     },
     5: {
-        "label": "W5 - Volume & Economia",
-        "short": "W5 Vol/Econ (Mar 4x3' Z3 | Dom 55' Z2)",
+        "label": "W5 - Volume Aerobico (Volpe 2 W3 CARICO)",
+        "short": "W5 Volume (Dom 55' Z2 — Volpe 2 W3)",
         "phase": "M2 VOLUME",
         "is_deload": False,
-        "mar": {
-            "warmup_sec": 720,
-            "interval_reps": 4,
-            "interval_sec": 180,
-            "interval_rest_sec": 120,
-            "interval_hr_zone": 3,
-            "interval_pace_note": "~6:25–6:35/km (Z3 bassa controllata)",
-            "cooldown_sec": 480,
-            "summary": "12' Z2 + 4×3' Z3 bassa (rec 2' Z2) + 8' defat",
-        },
+        "mar": None,
         "dom": {
             "warmup_sec": 300,
             "main_sec": 3300,
@@ -924,42 +1474,25 @@ CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         },
     },
     6: {
-        "label": "W6 - Volume & Economia",
-        "short": "W6 Vol/Econ (Mar 5x3' Z3 | Dom 60' Z2)",
+        "label": "W6 - Volume & Economia (Volpe 2 W4 SCARICO)",
+        "short": "W6 Vol/Econ (Dom 50' Z2 + 10' Z3 — Volpe 2 W4)",
         "phase": "M2 VOLUME",
         "is_deload": False,
-        "mar": {
-            "warmup_sec": 720,
-            "interval_reps": 5,
-            "interval_sec": 180,
-            "interval_rest_sec": 120,
-            "interval_hr_zone": 3,
-            "interval_pace_note": "~6:20–6:30/km (Z3 bassa controllata)",
-            "cooldown_sec": 480,
-            "summary": "12' Z2 + 5×3' Z3 bassa (rec 2' Z2) + 8' defat",
-        },
+        "mar": None,
         "dom": {
             "warmup_sec": 300,
-            "main_sec": 3600,
+            "main_sec": 3000,
+            "finish_z3_sec": 600,
             "cooldown_sec": 300,
-            "summary": "60' Z2 continua",
+            "summary": "50' Z2 + 10' Z3 bassa (~6:30–6:40/km, solo se Verde; altrimenti 60' Z2)",
         },
     },
     7: {
-        "label": "W7 - Volume & Economia",
-        "short": "W7 Vol/Econ (Mar 4x4' Z3 | Dom 65' Z2)",
+        "label": "W7 - Volume Aerobico (Volpe 2 W5 CARICO)",
+        "short": "W7 Volume (Dom 65' Z2 — Volpe 2 W5)",
         "phase": "M2 VOLUME",
         "is_deload": False,
-        "mar": {
-            "warmup_sec": 720,
-            "interval_reps": 4,
-            "interval_sec": 240,
-            "interval_rest_sec": 120,
-            "interval_hr_zone": 3,
-            "interval_pace_note": "~6:15–6:25/km (Z3 bassa controllata)",
-            "cooldown_sec": 480,
-            "summary": "12' Z2 + 4×4' Z3 bassa (rec 2' Z2) + 8' defat",
-        },
+        "mar": None,
         "dom": {
             "warmup_sec": 300,
             "main_sec": 3900,
@@ -968,156 +1501,121 @@ CORSA_10K_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         },
     },
     8: {
-        "label": "W8 - Scarico 2 Tendineo",
-        "short": "W8 Scarico (Mar 30'+4x80m | Dom 40' Z2)",
+        "label": "W8 - Scarico 2 Sistemico (Volpe 2 W6 SCARICO)",
+        "short": "W8 Scarico 2 (Dom 45' Z2 — Volpe 2 W6)",
         "phase": "SCARICO 2",
         "is_deload": True,
-        "mar": {
-            "warmup_sec": 300,
-            "main_sec": 1800,
-            "strides_reps": 4,
-            "strides_m": 80,
-            "cooldown_sec": 300,
-            "summary": "30' Z2 facile + 4×80m allunghi fluidi",
-        },
-        "dom": {
-            "warmup_sec": 300,
-            "main_sec": 2400,
-            "cooldown_sec": 300,
-            "summary": "40' Z2 facile (consolidamento tendineo)",
-        },
-    },
-    9: {
-        "label": "W9 - Specifico 10K + Checkpoint 2",
-        "short": "W9 Spec (Mar 3x8' @6:05-6:15 | Dom 65' Z2)",
-        "phase": "M3 SPECIFICO",
-        "is_deload": False,
-        "mar": {
-            "warmup_sec": 600,
-            "interval_reps": 3,
-            "interval_sec": 480,
-            "interval_rest_sec": 180,
-            "pace_fast": "6:05",
-            "pace_slow": "6:15",
-            "interval_pace_note": "6:05–6:15/km (ritmo target controllato)",
-            "cooldown_sec": 300,
-            "summary": "10' Z2 + 3×8' @6:05–6:15/km (rec 3' Z2) + 5' defat",
-        },
-        "dom": {
-            "warmup_sec": 300,
-            "main_sec": 3900,
-            "cooldown_sec": 300,
-            "summary": "65' Z2 (Checkpoint 2 conferma target 10K)",
-        },
-    },
-    10: {
-        "label": "W10 - Specifico 10K",
-        "short": "W10 Spec (Mar 3x9' @6:00-6:10 | Dom 70' Z2)",
-        "phase": "M3 SPECIFICO",
-        "is_deload": False,
-        "mar": {
-            "warmup_sec": 600,
-            "interval_reps": 3,
-            "interval_sec": 540,
-            "interval_rest_sec": 180,
-            "pace_fast": "6:00",
-            "pace_slow": "6:10",
-            "interval_pace_note": "6:00–6:10/km (ritmo target 10K)",
-            "cooldown_sec": 300,
-            "summary": "10' Z2 + 3×9' @6:00–6:10/km (rec 3' Z2) + 5' defat",
-        },
-        "dom": {
-            "warmup_sec": 300,
-            "main_sec": 4200,
-            "cooldown_sec": 300,
-            "summary": "70' Z2 continua",
-        },
-    },
-    11: {
-        "label": "W11 - Picco Specifico 10K",
-        "short": "W11 Picco (Mar 2x12' @6:00 | Dom 60'+15')",
-        "phase": "M3 PICCO",
-        "is_deload": False,
-        "mar": {
-            "warmup_sec": 600,
-            "interval_reps": 2,
-            "interval_sec": 720,
-            "interval_rest_sec": 180,
-            "pace_fast": "5:55",
-            "pace_slow": "6:05",
-            "interval_pace_note": "6:00/km (range 5:55–6:05/km)",
-            "cooldown_sec": 480,
-            "summary": "10' Z2 + 2×12' @6:00/km (rec 3' Z2) + 8' defat",
-        },
-        "dom": {
-            "warmup_sec": 300,
-            "main_sec": 3600,
-            "finish_z3_sec": 900,
-            "cooldown_sec": 300,
-            "summary": "60' Z2 + 15' finali Z3 bassa (solo se semaforo Verde)",
-        },
-    },
-    12: {
-        "label": "W12 - Tapering Pre-Test",
-        "short": "W12 Tapering (Mar 3x3' @6:00 | Dom 45' Z2)",
-        "phase": "TAPERING",
-        "is_deload": True,
-        "mar": {
-            "warmup_sec": 600,
-            "interval_reps": 3,
-            "interval_sec": 180,
-            "interval_rest_sec": 120,
-            "pace_fast": "5:55",
-            "pace_slow": "6:05",
-            "interval_pace_note": "6:00/km (richiamo brillante senza fatica)",
-            "cooldown_sec": 600,
-            "summary": "10' Z2 + 3×3' @6:00/km (rec 2' Z2) + 10' defat",
-        },
+        "mar": None,
         "dom": {
             "warmup_sec": 300,
             "main_sec": 2700,
             "cooldown_sec": 300,
-            "summary": "45' Z2 facile (scarico pre-test)",
+            "summary": "45' Z2 facile (scarico sistemico)",
+        },
+    },
+    9: {
+        "label": "W9 - Ponte + Checkpoint 2 (Volpe 2 W7 CARICO MAX)",
+        "short": "W9 Ponte + CP2 (Dom 60' Z2 — Volpe 2 W7)",
+        "phase": "M3 PONTE",
+        "is_deload": False,
+        "mar": None,
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 3600,
+            "cooldown_sec": 300,
+            "summary": "60' Z2 continua controllata (CP2: conferma ritmo test W13 senza sovraccaricare su Volpe 2 W7)",
+        },
+    },
+    10: {
+        "label": "W10 - Specifico 10K (Volpe 2 W8 SCARICO FINALE)",
+        "short": "W10 Spec (Dom 35' Z2 + 2x10' @6:15-6:25)",
+        "phase": "M3 SPECIFICO",
+        "is_deload": False,
+        "mar": None,
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 2100,
+            "interval_reps": 2,
+            "interval_sec": 600,
+            "interval_rest_sec": 180,
+            "pace_fast": "6:15",
+            "pace_slow": "6:25",
+            "interval_pace_note": "6:15–6:25/km (ritmo checkpoint 10K)",
+            "cooldown_sec": 300,
+            "summary": "35' Z2 + 2×10' @6:15–6:25/km (rec 3' Z2) + 5' defat",
+        },
+    },
+    11: {
+        "label": "W11 - Picco Specifico 10K",
+        "short": "W11 Picco (Dom 30' Z2 + 2x15' @6:10-6:20)",
+        "phase": "M3 PICCO",
+        "is_deload": False,
+        "mar": None,
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 1800,
+            "interval_reps": 2,
+            "interval_sec": 900,
+            "interval_rest_sec": 180,
+            "pace_fast": "6:10",
+            "pace_slow": "6:20",
+            "interval_pace_note": "6:10–6:20/km (picco specifico 10K)",
+            "cooldown_sec": 300,
+            "summary": "30' Z2 + 2×15' @6:10–6:20/km (rec 3' Z2) + 5' defat",
+        },
+    },
+    12: {
+        "label": "W12 - Tapering Pre-Test (-35%)",
+        "short": "W12 Tapering (Dom 30' Z2 + 2x5' @6:10-6:20)",
+        "phase": "TAPERING",
+        "is_deload": True,
+        "mar": None,
+        "dom": {
+            "warmup_sec": 300,
+            "main_sec": 1800,
+            "interval_reps": 2,
+            "interval_sec": 300,
+            "interval_rest_sec": 120,
+            "pace_fast": "6:10",
+            "pace_slow": "6:20",
+            "interval_pace_note": "6:10–6:20/km (richiamo brillante senza fatica)",
+            "cooldown_sec": 300,
+            "summary": "30' Z2 facile + 2×5' @6:10–6:20/km (rec 2' Z2) + 5' defat",
         },
     },
     13: {
-        "label": "W13 - Settimana Test 10K",
-        "short": "W13 Test 10K (Mar 25'+4x60m | Dom Test 10 km)",
+        "label": "W13 - Test / Checkpoint 10K (Fine Marzo)",
+        "short": "W13 Test 10K (Dom 10 km @6:10-6:25/km)",
         "phase": "TEST 10K",
         "is_deload": True,
-        "mar": {
-            "warmup_sec": 300,
-            "main_sec": 1500,
-            "strides_reps": 4,
-            "strides_m": 60,
-            "cooldown_sec": 300,
-            "summary": "25' Z2 facilissimi + 4×60m allunghi fluidi",
-        },
+        "mar": None,
         "dom": {
             "warmup_sec": 600,
             "test_distance_m": 10000,
-            "pace_fast": "5:55",
-            "pace_slow": "6:15",
+            "pace_fast": "6:10",
+            "pace_slow": "6:25",
             "cooldown_sec": 300,
-            "summary": "Test 10 km (partenza 6:10/km, progressione a 6:00/km)",
+            "summary": "Test / Checkpoint 10 km (partenza 6:25/km → 6:15–6:20/km; progressione finale se FC/tecnica pulite)",
         },
     },
 }
 
 
-def build_corsa_10k_workout(seduta: str = "MAR", week: int = 1) -> WorkoutProposal:
+def build_corsa_10k_workout(seduta: str = "DOM", week: int = 1) -> WorkoutProposal:
     """
     Costruisce il WorkoutProposal di corsa (`sport_type="running"`) per il piano
-    CORSA_10K (W1..W13, Dicembre 2026 - Marzo 2027), supportando:
-    - `MAR` (Martedì, 40-50 min: base Z2 + allunghi fluidi, variazioni Z3 o blocchi ritmo 10K)
-    - `DOM` (Domenica, 60-75 min: lungo aerobico Z2 o Test 10 km in W13).
+    CORSA_10K (W1..W13, Dicembre 2026 - Marzo 2027):
+    - W1–W2 (transizione Volpe 1 W8–W9): `MAR` + `DOM`.
+    - Da W3 (11 gen, inizio Volpe 2): solo `DOM` (se richiesto `MAR`, coerce a `DOM`).
     """
-    s_key = (seduta or "MAR").strip().upper()
+    s_key = (seduta or "DOM").strip().upper()
     if s_key not in ("MAR", "DOM"):
-        s_key = "MAR"
+        s_key = "DOM"
 
     w_num = max(1, min(13, int(week)))
     w_info = CORSA_10K_WEEK_CONFIG[w_num]
+    if s_key == "MAR" and not w_info.get("mar"):
+        s_key = "DOM"
     spec = w_info["mar"] if s_key == "MAR" else w_info["dom"]
 
     items: list[WorkoutItem] = [
@@ -1133,29 +1631,7 @@ def build_corsa_10k_workout(seduta: str = "MAR", week: int = 1) -> WorkoutPropos
         )
     ]
 
-    if "interval_reps" in spec:
-        pace_fast = spec.get("pace_fast", "")
-        pace_slow = spec.get("pace_slow", "")
-        hr_z = 0 if (pace_fast and pace_slow) else int(spec.get("interval_hr_zone", 3))
-        items.append(
-            _make_empty_item(
-                item_type="repeat_intervals",
-                sets=int(spec["interval_reps"]),
-                duration_seconds=int(spec["interval_sec"]),
-                rest_seconds=int(spec["interval_rest_sec"]),
-                rest_use_lap_button=False,
-                rest_description="Recupero attivo in Z2 facile o cammino veloce per abbassare la FC.",
-                hr_zone=hr_z,
-                pace_min_per_km_fast=pace_fast,
-                pace_min_per_km_slow=pace_slow,
-                notes=(
-                    f"BLOCCO QUALITÀ ({w_info['phase']}): {spec['interval_reps']}×{spec['interval_sec'] // 60}' "
-                    f"@ {spec['interval_pace_note']} | "
-                    "Regola semaforo: con HRV Giallo converti in corsa facile Z2."
-                ),
-            )
-        )
-    elif "test_distance_m" in spec:
+    if "test_distance_m" in spec:
         items.append(
             _make_empty_item(
                 item_type="interval",
@@ -1163,24 +1639,26 @@ def build_corsa_10k_workout(seduta: str = "MAR", week: int = 1) -> WorkoutPropos
                 pace_min_per_km_fast=spec.get("pace_fast", ""),
                 pace_min_per_km_slow=spec.get("pace_slow", ""),
                 notes=(
-                    "TEST 10 KM: Parti controllato (~6:10/km primi 3 km), "
-                    "stabilizza a 6:00-6:05/km dal 4° al 7° km, chiudi in progressione solo se FC e tecnica restano pulite."
+                    "TEST / CHECKPOINT 10 KM (FINE MARZO): Parti controllato (~6:25/km primi 3 km), "
+                    "stabilizza a 6:15–6:20/km dal 4° al 7° km, chiudi in progressione solo se FC e tecnica restano pulite. "
+                    "Ritmo definitivo tarato al CP2 W9 (base per Fase 2 aprile–maggio verso 6:00/km)."
                 ),
             )
         )
     else:
-        items.append(
-            _make_empty_item(
-                item_type="interval",
-                duration_seconds=int(spec["main_sec"]),
-                hr_zone=2,
-                notes=(
-                    f"CORSA AEROBICA Z2 ({spec['main_sec'] // 60} min) | "
-                    "Ritmo conversazionale (Talk Test: devi poter dire frasi intere). "
-                    "Se la FC supera la Z2, inserisci 30-60s di cammino per riportarla giù."
-                ),
+        if spec.get("main_sec"):
+            items.append(
+                _make_empty_item(
+                    item_type="interval",
+                    duration_seconds=int(spec["main_sec"]),
+                    hr_zone=2,
+                    notes=(
+                        f"CORSA AEROBICA Z2 ({spec['main_sec'] // 60} min) | "
+                        "Ritmo conversazionale (Talk Test: devi poter dire frasi intere). "
+                        "Se la FC supera la Z2, inserisci 30-60s di cammino per riportarla giù."
+                    ),
+                )
             )
-        )
         if spec.get("finish_z3_sec"):
             items.append(
                 _make_empty_item(
@@ -1188,8 +1666,30 @@ def build_corsa_10k_workout(seduta: str = "MAR", week: int = 1) -> WorkoutPropos
                     duration_seconds=int(spec["finish_z3_sec"]),
                     hr_zone=3,
                     notes=(
-                        f"PROGRESSIONE FINALE Z3 BASSA ({spec['finish_z3_sec'] // 60} min) | "
+                        f"PROGRESSIONE FINALE Z3 BASSA ({spec['finish_z3_sec'] // 60} min, ~6:30–6:40/km) | "
                         "SOLO con semaforo HRV Verde e tecnica pulita; altrimenti resta in Z2."
+                    ),
+                )
+            )
+        if "interval_reps" in spec:
+            pace_fast = spec.get("pace_fast", "")
+            pace_slow = spec.get("pace_slow", "")
+            hr_z = 0 if (pace_fast and pace_slow) else int(spec.get("interval_hr_zone", 3))
+            items.append(
+                _make_empty_item(
+                    item_type="repeat_intervals",
+                    sets=int(spec["interval_reps"]),
+                    duration_seconds=int(spec["interval_sec"]),
+                    rest_seconds=int(spec["interval_rest_sec"]),
+                    rest_use_lap_button=False,
+                    rest_description="Recupero attivo in Z2 facile o cammino veloce per abbassare la FC.",
+                    hr_zone=hr_z,
+                    pace_min_per_km_fast=pace_fast,
+                    pace_min_per_km_slow=pace_slow,
+                    notes=(
+                        f"BLOCCO QUALITÀ ({w_info['phase']}): {spec['interval_reps']}×{spec['interval_sec'] // 60}' "
+                        f"@ {spec['interval_pace_note']} | "
+                        "Regola semaforo: con HRV Giallo converti in corsa facile Z2."
                     ),
                 )
             )
@@ -1243,12 +1743,19 @@ def build_corsa_10k_workout(seduta: str = "MAR", week: int = 1) -> WorkoutPropos
 def detect_coach_seduta_from_name(workout_name: str) -> Optional[tuple[str, int]]:
     """
     Rileva se il nome di un allenamento appartiene al programma del preparatore:
-    - 'A', 'B', 'C' per le sedute di palestra (W1..W8)
-    - 'VOLPE' per il piano di 9 settimane Corsa e traino Volpe (W1..W9)
+    - 'VOLPE_2_A' / 'VOLPE_2_B' per Team Volpe Ciclo 2 (W1..W8) — controllato PRIMA di VOLPE e Seduta A/B!
     - 'CORSA_10K_MAR' / 'CORSA_10K_DOM' per il piano Corsa 10K (W1..W13)
+    - 'VOLPE' per il piano storico di 9 settimane Corsa e traino Volpe (W1..W9)
+    - 'A', 'B', 'C' per le sedute di palestra (W1..W8)
     Restituisce (seduta_code, current_week).
     """
     name_up = (workout_name or "").upper()
+    if "VOLPE 2" in name_up or "VOLPE_2" in name_up:
+        m_v2 = re.search(r"\bW([1-8])\b", name_up)
+        week_v2 = int(m_v2.group(1)) if m_v2 else 1
+        sed_v2 = "VOLPE_2_B" if ("SEDUTA B" in name_up or "GIOVED" in name_up) else "VOLPE_2_A"
+        return sed_v2, week_v2
+
     if "CORSA 10K" in name_up or "LUNGO 10K" in name_up:
         m_c = re.search(r"\bW(1[0-3]|[1-9])\b", name_up)
         week_c = int(m_c.group(1)) if m_c else 1

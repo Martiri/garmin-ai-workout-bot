@@ -28,10 +28,12 @@ for _p in (str(PROJECT_DIR), str(BASE_DIR)):
 from garmin_core.ai_parser import GarminAIParser
 from garmin_core.coach_plan import (
     CORSA_10K_WEEK_CONFIG,
+    VOLPE_2_WEEK_CONFIG,
     VOLPE_WEEK_CONFIG,
     WEEK_CONFIG,
     build_coach_workout,
     build_corsa_10k_workout,
+    build_volpe_2_workout,
     build_volpe_running_workout,
     detect_coach_seduta_from_name,
     garmin_json_to_proposal,
@@ -788,17 +790,43 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 w_name = res.get("workoutName", prop.workout_name)
                 uploaded_workouts.append(w_name)
                 msg = f"✅ Scheda '{w_name}' (W{week}: {v_info['label']}) caricata con successo su Garmin Connect!"
+            elif plan == "VOLPE_2":
+                v2_week = max(1, min(8, week))
+                v2_info = VOLPE_2_WEEK_CONFIG.get(v2_week, VOLPE_2_WEEK_CONFIG[1])
+                if seduta == "ALL":
+                    for s_code in ("A", "B"):
+                        prop = build_volpe_2_workout(s_code, v2_week)
+                        res = mgr.upload_proposal(prop, replace_existing=replace_existing)
+                        uploaded_workouts.append(res.get("workoutName", prop.workout_name))
+                    msg = (
+                        f"✅ Team Volpe 2 W{v2_week} ({v2_info['label']}) completata: "
+                        "Seduta A (Martedì) e Seduta B (Giovedì) caricate su Garmin Connect!"
+                    )
+                else:
+                    s_code = seduta if seduta in ("A", "B") else "A"
+                    prop = build_volpe_2_workout(s_code, v2_week)
+                    res = mgr.upload_proposal(prop, replace_existing=replace_existing)
+                    w_name = res.get("workoutName", prop.workout_name)
+                    uploaded_workouts.append(w_name)
+                    msg = f"✅ Team Volpe 2 Seduta {s_code} W{v2_week} ({v2_info['label']}) caricata su Garmin Connect!"
             elif plan == "CORSA_10K":
                 c_week = max(1, min(13, week))
                 c_info = CORSA_10K_WEEK_CONFIG.get(c_week, CORSA_10K_WEEK_CONFIG[1])
+                available = ("MAR", "DOM") if c_info.get("mar") else ("DOM",)
                 if seduta == "ALL":
-                    for s_code in ("MAR", "DOM"):
+                    for s_code in available:
                         prop = build_corsa_10k_workout(s_code, c_week)
                         res = mgr.upload_proposal(prop, replace_existing=replace_existing)
                         uploaded_workouts.append(res.get("workoutName", prop.workout_name))
-                    msg = f"✅ Corsa 10K W{c_week} ({c_info['label']}) completata: Martedì e Domenica caricate su Garmin Connect!"
+                    if len(available) == 2:
+                        msg = f"✅ Corsa 10K W{c_week} ({c_info['label']}) completata: Martedì e Domenica caricate su Garmin Connect!"
+                    else:
+                        msg = (
+                            f"✅ Corsa 10K W{c_week} ({c_info['label']}) caricata: solo Domenica "
+                            "(da W3 Martedì è riservato a Team Volpe 2)."
+                        )
                 else:
-                    s_code = seduta if seduta in ("MAR", "DOM") else "MAR"
+                    s_code = seduta if seduta in available else available[0]
                     prop = build_corsa_10k_workout(s_code, c_week)
                     res = mgr.upload_proposal(prop, replace_existing=replace_existing)
                     w_name = res.get("workoutName", prop.workout_name)

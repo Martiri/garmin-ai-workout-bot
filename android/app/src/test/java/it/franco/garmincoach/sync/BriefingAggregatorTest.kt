@@ -212,7 +212,6 @@ class BriefingAggregatorTest {
     @Test
     fun `supports CORSA_10K plan with two-digit weeks W10 and W13`() {
         val workoutsW10 = listOf(
-            GarminApiClient.WorkoutItemModel(801L, "Martedì - Corsa 10K (W10)", "running", "2027-03-01T08:00:00"),
             GarminApiClient.WorkoutItemModel(802L, "Domenica - Lungo 10K (W10)", "running", "2027-03-01T08:05:00")
         )
         val jsonW10 = BriefingAggregator.buildBriefingJson(
@@ -221,15 +220,15 @@ class BriefingAggregatorTest {
                 generatedAt = ZonedDateTime.of(2027, 3, 2, 6, 0, 0, 0, ZoneId.of("Europe/Rome")),
                 plannedWorkouts = workoutsW10,
                 workoutsOk = true,
-                weeklyPlanState = SyncStateStore.WeeklyPlanState("CORSA_10K", 1, "MAR", "")
+                weeklyPlanState = SyncStateStore.WeeklyPlanState("CORSA_10K", 1, "DOM", "")
             )
         )
         val weekly10 = JSONObject(jsonW10).getJSONObject("weekly_plan_state")
         assertEquals("CORSA_10K", weekly10.getString("active_plan"))
         assertEquals(10, weekly10.getInt("active_week"))
-        assertEquals("MAR", weekly10.getString("active_seduta"))
+        assertEquals("DOM", weekly10.getString("active_seduta"))
         assertEquals("W10", weekly10.getJSONArray("inferred_weeks_from_garmin").getString(0))
-        assertEquals("W10 - Spec 10K (Mar 3x9' @6:00-6:10 | Dom 70' Z2)", weekly10.getString("week_label"))
+        assertEquals("W10 - Spec 10K (Dom 35' Z2+2x10' @6:15-6:25)", weekly10.getString("week_label"))
 
         val workoutsW13 = listOf(
             GarminApiClient.WorkoutItemModel(803L, "Domenica - Lungo 10K (W13)", "running", "2027-03-22T08:00:00")
@@ -248,6 +247,45 @@ class BriefingAggregatorTest {
         assertEquals(13, weekly13.getInt("active_week"))
         assertEquals("ALL", weekly13.getString("active_seduta"))
         assertEquals("W13", weekly13.getJSONArray("inferred_weeks_from_garmin").getString(0))
-        assertEquals("W13 - Test 10K (Mar 25'+4x60m | Dom Test 10 km)", weekly13.getString("week_label"))
+        assertEquals("W13 - Test / Checkpoint 10K (Dom 10 km @6:10-6:25)", weekly13.getString("week_label"))
+    }
+
+    @Test
+    fun `supports VOLPE_2 plan inference, seduta preservation and week labels`() {
+        val workoutsW2 = listOf(
+            GarminApiClient.WorkoutItemModel(901L, "Martedì - Volpe 2 Seduta A (W2)", "strength_training", "2027-01-18T08:00:00"),
+            GarminApiClient.WorkoutItemModel(902L, "Giovedì - Volpe 2 Seduta B (W2)", "running", "2027-01-18T08:05:00")
+        )
+        val jsonW2 = BriefingAggregator.buildBriefingJson(
+            BriefingAggregator.BriefingInput(
+                trigger = DriveSyncScheduler.TRIGGER_MANUAL,
+                generatedAt = ZonedDateTime.of(2027, 1, 19, 6, 0, 0, 0, ZoneId.of("Europe/Rome")),
+                plannedWorkouts = workoutsW2,
+                workoutsOk = true,
+                weeklyPlanState = SyncStateStore.WeeklyPlanState("PALESTRA", 1, "ALL", "")
+            )
+        )
+        val weekly2 = JSONObject(jsonW2).getJSONObject("weekly_plan_state")
+        assertEquals("VOLPE_2", weekly2.getString("active_plan"))
+        assertEquals(2, weekly2.getInt("active_week"))
+        assertEquals("ALL", weekly2.getString("active_seduta"))
+        assertEquals("W2", weekly2.getJSONArray("inferred_weeks_from_garmin").getString(0))
+        assertEquals(
+            "W2 - SCARICO (A: Traino 3x15m + Sprint 3x30m | B: 2x200+4x150m)",
+            weekly2.getString("week_label")
+        )
+
+        assertEquals(
+            "W1 - CARICO (A: Salita 3x4x50m | B: 4x200+4x150m)",
+            BriefingAggregator.describeWeekLabel("VOLPE_2", 1)
+        )
+        assertEquals(
+            "W7 - CARICO (A: Salita 4x5x50m | B: 5x200+5x150m)",
+            BriefingAggregator.describeWeekLabel("VOLPE_2", 7)
+        )
+        assertEquals(
+            "W8 - SCARICO finale (A: Traino 2x15m + Sprint 2x30m | B: 3x200+4x150m)",
+            BriefingAggregator.describeWeekLabel("VOLPE_2", 8)
+        )
     }
 }

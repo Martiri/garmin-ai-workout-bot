@@ -302,7 +302,7 @@ class SyncStateStore(context: Context) {
     fun getWeeklyPlanState(): WeeklyPlanState {
         val plan = statePrefs.getString(KEY_ACTIVE_PLAN, "PALESTRA").orEmpty().ifBlank { "PALESTRA" }
         val maxWeek = when (plan.uppercase()) {
-            "PALESTRA" -> 8
+            "PALESTRA", "VOLPE_2" -> 8
             "VOLPE" -> 9
             "CORSA_10K" -> 13
             else -> 13

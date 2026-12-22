@@ -588,8 +588,8 @@ class GarminWorkoutManager:
         deleted_ids = []
         if replace_existing:
             existing = self.find_workouts_by_name(proposal.workout_name)
-            # Se il nome è del tipo "Lunedì - Seduta A (W2)" o "Mercoledì - Corsa & Traino (W9)", cerchiamo anche eventuali vecchie settimane
-            base_prefix_match = re.match(r"^(.+?)\s*\(W[1-9]\)\s*$", proposal.workout_name.strip(), re.IGNORECASE)
+            # Se il nome è del tipo "Lunedì - Seduta A (W2)" o "Domenica - Lungo 10K (W10)", cerchiamo anche eventuali vecchie settimane
+            base_prefix_match = re.match(r"^(.+?)\s*\(W(?:1[0-3]|[1-9])\)\s*$", proposal.workout_name.strip(), re.IGNORECASE)
             if base_prefix_match:
                 base_prefix = base_prefix_match.group(1).strip().lower()
                 all_w = self.list_workouts(limit=50)

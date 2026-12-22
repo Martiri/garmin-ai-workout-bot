@@ -59,12 +59,12 @@ fun WorkoutScreen(
     var isLoading by remember { mutableStateOf(false) }
     var statusBanner by remember { mutableStateOf<BannerState?>(null) }
     var selectedWeek by remember { mutableIntStateOf(initialPlanState.week) }
-    var selectedPlan by remember { mutableStateOf(initialPlanState.plan) } // PALESTRA, VOLPE o CORSA_10K
+    var selectedPlan by remember { mutableStateOf(initialPlanState.plan) } // PALESTRA, VOLPE, VOLPE_2 o CORSA_10K
     var selectedSeduta by remember { mutableStateOf(initialPlanState.seduta) } // ALL, A, B, C, MAR, DOM
     var isApplyingWeek by remember { mutableStateOf(false) }
 
     val maxWeekForPlan = when (selectedPlan) {
-        "PALESTRA" -> 8
+        "PALESTRA", "VOLPE_2" -> 8
         "VOLPE" -> 9
         else -> 13
     }
@@ -76,7 +76,12 @@ fun WorkoutScreen(
         }
         val normalizedSeduta = when (selectedPlan) {
             "PALESTRA" -> if (selectedSeduta in setOf("ALL", "A", "B", "C")) selectedSeduta else "ALL"
-            "CORSA_10K" -> if (selectedSeduta in setOf("ALL", "MAR", "DOM")) selectedSeduta else "ALL"
+            "VOLPE_2" -> if (selectedSeduta in setOf("ALL", "A", "B")) selectedSeduta else "ALL"
+            "CORSA_10K" -> if (clampedWeek <= 2) {
+                if (selectedSeduta in setOf("ALL", "MAR", "DOM")) selectedSeduta else "ALL"
+            } else {
+                "DOM"
+            }
             else -> "VOLPE"
         }
         if (normalizedSeduta != selectedSeduta) {
@@ -264,7 +269,7 @@ fun WorkoutScreen(
                             },
                             label = {
                                 Text(
-                                    "Corsa Volpe (W1-W9)",
+                                    "Volpe 1 (W1-W9)",
                                     style = TabularTextStyle,
                                     maxLines = 1
                                 )
@@ -280,6 +285,42 @@ fun WorkoutScreen(
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = selectedPlan == "VOLPE",
+                                borderColor = BorderSubtle,
+                                selectedBorderColor = Accent.copy(alpha = 0.5f)
+                            )
+                        )
+                        FilterChip(
+                            selected = selectedPlan == "VOLPE_2",
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                selectedPlan = "VOLPE_2"
+                            },
+                            shape = PillShape,
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Bolt,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            },
+                            label = {
+                                Text(
+                                    "Volpe 2 (W1-W8)",
+                                    style = TabularTextStyle,
+                                    maxLines = 1
+                                )
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = BgHover,
+                                labelColor = TextMuted,
+                                iconColor = TextMuted,
+                                selectedContainerColor = Accent.copy(alpha = 0.16f),
+                                selectedLabelColor = Accent,
+                                selectedLeadingIconColor = Accent
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selectedPlan == "VOLPE_2",
                                 borderColor = BorderSubtle,
                                 selectedBorderColor = Accent.copy(alpha = 0.5f)
                             )
@@ -346,7 +387,7 @@ fun WorkoutScreen(
                         )
                     )
 
-                    if (selectedPlan == "PALESTRA" || selectedPlan == "CORSA_10K") {
+                    if (selectedPlan == "PALESTRA" || selectedPlan == "VOLPE_2" || (selectedPlan == "CORSA_10K" && displayWeek <= 2)) {
                         Text(
                             text = "Seduta:",
                             color = TextMuted,
@@ -359,15 +400,19 @@ fun WorkoutScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            val sedute = if (selectedPlan == "PALESTRA") {
-                                listOf(
+                            val sedute = when (selectedPlan) {
+                                "PALESTRA" -> listOf(
                                     "ALL" to "Tutte (A+B+C)",
                                     "A" to "Lun A",
                                     "B" to "Mer B",
                                     "C" to "Ven C"
                                 )
-                            } else {
-                                listOf(
+                                "VOLPE_2" -> listOf(
+                                    "ALL" to "Tutte (A+B)",
+                                    "A" to if (displayWeek % 2 == 1) "Mar A (Salita)" else "Mar A (Traino+Sprint)",
+                                    "B" to "Gio B (200/150m)"
+                                )
+                                else -> listOf(
                                     "ALL" to "Tutte (Mar+Dom)",
                                     "MAR" to "Mar (40-50')",
                                     "DOM" to "Dom Lungo"
@@ -399,6 +444,13 @@ fun WorkoutScreen(
                             }
                         }
                         Spacer(modifier = Modifier.height(12.dp))
+                    } else if (selectedPlan == "CORSA_10K" && displayWeek >= 3) {
+                        Text(
+                            text = "Da W3: 1 corsa/sett (Domenica) — Martedì riservato a Volpe 2",
+                            color = TextMuted,
+                            fontSize = 12.sp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
                     val applyInteraction = remember { MutableInteractionSource() }
@@ -412,7 +464,11 @@ fun WorkoutScreen(
                                     BannerKind.INFO
                                 )
                                 coroutineScope.launch {
-                                    val sedutaArg = if (selectedPlan == "VOLPE") "VOLPE" else selectedSeduta
+                                    val sedutaArg = when (selectedPlan) {
+                                        "VOLPE" -> "VOLPE"
+                                        "CORSA_10K" -> if (displayWeek >= 3) "DOM" else selectedSeduta
+                                        else -> selectedSeduta
+                                    }
                                     val res = garminClient.applyPlanWeek(
                                         plan = selectedPlan,
                                         week = displayWeek,
@@ -473,9 +529,14 @@ fun WorkoutScreen(
                                 } else {
                                     "Carica Seduta $selectedSeduta W$displayWeek"
                                 }
-                                "CORSA_10K" -> when (selectedSeduta) {
-                                    "MAR" -> "Carica Corsa Martedì W$displayWeek"
-                                    "DOM" -> "Carica Lungo Domenica W$displayWeek"
+                                "VOLPE_2" -> when (selectedSeduta) {
+                                    "A" -> "Carica Volpe 2 Martedì A W$displayWeek"
+                                    "B" -> "Carica Volpe 2 Giovedì B W$displayWeek"
+                                    else -> "Carica Volpe 2 W$displayWeek (A+B)"
+                                }
+                                "CORSA_10K" -> when {
+                                    displayWeek >= 3 || selectedSeduta == "DOM" -> "Carica Lungo Domenica W$displayWeek"
+                                    selectedSeduta == "MAR" -> "Carica Corsa Martedì W$displayWeek"
                                     else -> "Carica Corsa 10K W$displayWeek (Mar+Dom)"
                                 }
                                 else -> "Carica Tabella Volpe W$displayWeek"

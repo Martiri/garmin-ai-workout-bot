@@ -75,16 +75,28 @@ object BriefingAggregator {
                 it.workoutName.contains("corsa 10k", ignoreCase = true) ||
                     it.workoutName.contains("lungo 10k", ignoreCase = true)
             }
-            val hasVolpe = plannedWorkouts.any { it.workoutName.contains("volpe", ignoreCase = true) }
+            val hasVolpe2 = plannedWorkouts.any {
+                it.workoutName.contains("volpe 2", ignoreCase = true) ||
+                    it.workoutName.contains("volpe_2", ignoreCase = true)
+            }
+            val hasVolpe = plannedWorkouts.any {
+                it.workoutName.contains("volpe", ignoreCase = true) &&
+                    !it.workoutName.contains("volpe 2", ignoreCase = true) &&
+                    !it.workoutName.contains("volpe_2", ignoreCase = true)
+            }
             val hasStrength = plannedWorkouts.any {
-                it.sportType.equals("strength_training", ignoreCase = true) ||
-                    it.workoutName.contains("seduta", ignoreCase = true) ||
-                    it.workoutName.contains("coach", ignoreCase = true)
+                val isVolpe = it.workoutName.contains("volpe", ignoreCase = true)
+                !isVolpe && (
+                    it.sportType.equals("strength_training", ignoreCase = true) ||
+                        it.workoutName.contains("seduta", ignoreCase = true) ||
+                        it.workoutName.contains("coach", ignoreCase = true)
+                    )
             }
             when {
-                hasCorsa10k && !hasStrength && !hasVolpe -> "CORSA_10K"
-                hasVolpe && !hasStrength && !hasCorsa10k -> "VOLPE"
-                hasStrength && !hasVolpe && !hasCorsa10k -> "PALESTRA"
+                hasVolpe2 && !hasStrength && !hasVolpe && !hasCorsa10k -> "VOLPE_2"
+                hasCorsa10k && !hasStrength && !hasVolpe && !hasVolpe2 -> "CORSA_10K"
+                hasVolpe && !hasStrength && !hasCorsa10k && !hasVolpe2 -> "VOLPE"
+                hasStrength && !hasVolpe && !hasCorsa10k && !hasVolpe2 -> "PALESTRA"
                 else -> state.plan
             }
         } else {
@@ -106,7 +118,7 @@ object BriefingAggregator {
         inferredWeekNumbers.forEach { inferredArr.put("W$it") }
 
         val resolvedSeduta = when (resolvedPlan.uppercase()) {
-            "PALESTRA", "CORSA_10K" -> state.seduta
+            "PALESTRA", "CORSA_10K", "VOLPE_2" -> state.seduta
             else -> "VOLPE"
         }
 
@@ -280,20 +292,30 @@ object BriefingAggregator {
 
     fun describeWeekLabel(plan: String, week: Int): String {
         return when {
+            plan.equals("VOLPE_2", ignoreCase = true) -> when (week) {
+                1 -> "W1 - CARICO (A: Salita 3x4x50m | B: 4x200+4x150m)"
+                2 -> "W2 - SCARICO (A: Traino 3x15m + Sprint 3x30m | B: 2x200+4x150m)"
+                3 -> "W3 - CARICO (A: Salita 3x5x50m | B: 4x200+5x150m)"
+                4 -> "W4 - SCARICO (A: Traino 3x15m + Sprint 3x30m | B: 4x200+2x150m)"
+                5 -> "W5 - CARICO (A: Salita 4x4x50m | B: 6x200+3x150m)"
+                6 -> "W6 - SCARICO (A: Traino 3x15m + Sprint 3x30m | B: 2x200+5x150m)"
+                7 -> "W7 - CARICO (A: Salita 4x5x50m | B: 5x200+5x150m)"
+                else -> "W8 - SCARICO finale (A: Traino 2x15m + Sprint 2x30m | B: 3x200+4x150m)"
+            }
             plan.equals("CORSA_10K", ignoreCase = true) -> when (week) {
                 1 -> "W1 - Base Aerobica (Mar 35'+4x60m | Dom 40' Z2)"
                 2 -> "W2 - Base Aerobica (Mar 38'+4x60m | Dom 45' Z2)"
-                3 -> "W3 - Base Aerobica (Mar 40'+4x80m | Dom 50' Z2)"
-                4 -> "W4 - Scarico 1 + Checkpoint (Mar 30' | Dom 35' Z2)"
-                5 -> "W5 - Vol/Econ (Mar 4x3' Z3 | Dom 55' Z2)"
-                6 -> "W6 - Vol/Econ (Mar 5x3' Z3 | Dom 60' Z2)"
-                7 -> "W7 - Vol/Econ (Mar 4x4' Z3 | Dom 65' Z2)"
-                8 -> "W8 - Scarico 2 Tendineo (Mar 30'+4x80m | Dom 40' Z2)"
-                9 -> "W9 - Spec 10K + CP2 (Mar 3x8' @6:05-6:15 | Dom 65' Z2)"
-                10 -> "W10 - Spec 10K (Mar 3x9' @6:00-6:10 | Dom 70' Z2)"
-                11 -> "W11 - Picco 10K (Mar 2x12' @6:00 | Dom 60'+15')"
-                12 -> "W12 - Tapering (Mar 3x3' @6:00 | Dom 45' Z2)"
-                else -> "W13 - Test 10K (Mar 25'+4x60m | Dom Test 10 km)"
+                3 -> "W3 - Base Aerobica (Dom 50' Z2 | Mar Volpe 2 W1)"
+                4 -> "W4 - Scarico 1 + CP1 (Dom 40' Z2 | Volpe 2 W2)"
+                5 -> "W5 - Volume Aerobico (Dom 55' Z2 | Volpe 2 W3)"
+                6 -> "W6 - Vol/Econ (Dom 50' Z2+10' Z3 | Volpe 2 W4)"
+                7 -> "W7 - Volume Aerobico (Dom 65' Z2 | Volpe 2 W5)"
+                8 -> "W8 - Scarico 2 Sistemico (Dom 45' Z2 | Volpe 2 W6)"
+                9 -> "W9 - Ponte + CP2 (Dom 60' Z2 | Volpe 2 W7)"
+                10 -> "W10 - Spec 10K (Dom 35' Z2+2x10' @6:15-6:25)"
+                11 -> "W11 - Picco 10K (Dom 30' Z2+2x15' @6:10-6:20)"
+                12 -> "W12 - Tapering (Dom 30' Z2+2x5' @6:10-6:20)"
+                else -> "W13 - Test / Checkpoint 10K (Dom 10 km @6:10-6:25)"
             }
             plan.equals("VOLPE", ignoreCase = true) -> when (week) {
                 1 -> "W1 - 4x400m rec 90s (Aerobico)"
