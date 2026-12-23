@@ -28,11 +28,13 @@ for _p in (str(PROJECT_DIR), str(BASE_DIR)):
 from garmin_core.ai_parser import GarminAIParser
 from garmin_core.coach_plan import (
     CORSA_10K_WEEK_CONFIG,
+    CYCLETTE_Z2_WEEK_CONFIG,
     VOLPE_2_WEEK_CONFIG,
     VOLPE_WEEK_CONFIG,
     WEEK_CONFIG,
     build_coach_workout,
     build_corsa_10k_workout,
+    build_cyclette_z2_workout,
     build_volpe_2_workout,
     build_volpe_running_workout,
     detect_coach_seduta_from_name,
@@ -783,7 +785,17 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
             mgr = GarminWorkoutManager()
             uploaded_workouts: list[str] = []
 
-            if plan == "VOLPE":
+            if plan in ("CYCLETTE", "CYCLETTE_Z2") or (
+                plan in ("PALESTRA", "CORSA_10K") and seduta in ("CYCLETTE", "CYCLETTE_Z2")
+            ):
+                c_week = max(1, min(13, week))
+                cy_info = CYCLETTE_Z2_WEEK_CONFIG.get(c_week, CYCLETTE_Z2_WEEK_CONFIG[1])
+                prop = build_cyclette_z2_workout(c_week)
+                res = mgr.upload_proposal(prop, replace_existing=replace_existing)
+                w_name = res.get("workoutName", prop.workout_name)
+                uploaded_workouts.append(w_name)
+                msg = f"✅ Scheda '{w_name}' ({cy_info['label']}) caricata con successo su Garmin Connect!"
+            elif plan == "VOLPE":
                 v_info = VOLPE_WEEK_CONFIG.get(week, VOLPE_WEEK_CONFIG[1])
                 prop = build_volpe_running_workout(week)
                 res = mgr.upload_proposal(prop, replace_existing=replace_existing)

@@ -75,7 +75,7 @@ fun WorkoutScreen(
             selectedWeek = clampedWeek
         }
         val normalizedSeduta = when (selectedPlan) {
-            "PALESTRA" -> if (selectedSeduta in setOf("ALL", "A", "B", "C")) selectedSeduta else "ALL"
+            "PALESTRA" -> if (selectedSeduta in setOf("ALL", "A", "B", "C", "CYCLETTE")) selectedSeduta else "ALL"
             "VOLPE_2" -> if (selectedSeduta in setOf("ALL", "A", "B")) selectedSeduta else "ALL"
             "CORSA_10K" -> if (clampedWeek == 1) {
                 if (selectedSeduta in setOf("ALL", "MAR", "DOM")) selectedSeduta else "ALL"
@@ -405,7 +405,8 @@ fun WorkoutScreen(
                                     "ALL" to "Tutte (A+B+C)",
                                     "A" to "Lun A",
                                     "B" to "Mer B",
-                                    "C" to "Ven C"
+                                    "C" to "Ven C",
+                                    "CYCLETTE" to "Cyclette Z2"
                                 )
                                 "VOLPE_2" -> listOf(
                                     "ALL" to "Tutte (A+B)",
@@ -524,10 +525,10 @@ fun WorkoutScreen(
                             Icon(Icons.Default.Upload, contentDescription = null, tint = OnAccent, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             val btnLabel = when (selectedPlan) {
-                                "PALESTRA" -> if (selectedSeduta == "ALL") {
-                                    "Carica Tutte e 3 le Sedute W$displayWeek"
-                                } else {
-                                    "Carica Seduta $selectedSeduta W$displayWeek"
+                                "PALESTRA" -> when (selectedSeduta) {
+                                    "ALL" -> "Carica Tutte e 3 le Sedute W$displayWeek"
+                                    "CYCLETTE" -> "Carica Cyclette Z2 W$displayWeek"
+                                    else -> "Carica Seduta $selectedSeduta W$displayWeek"
                                 }
                                 "VOLPE_2" -> when (selectedSeduta) {
                                     "A" -> "Carica Volpe 2 Martedì A W$displayWeek"

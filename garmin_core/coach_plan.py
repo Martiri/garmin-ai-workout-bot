@@ -1734,11 +1734,203 @@ def build_corsa_10k_workout(seduta: str = "DOM", week: int = 1) -> WorkoutPropos
     )
 
 
+CYCLETTE_Z2_WEEK_CONFIG: dict[int, dict[str, Any]] = {
+    1: {
+        "label": "W1 - Adattamento (20' totali)",
+        "phase": "ADATTAMENTO",
+        "is_deload": False,
+        "warmup_sec": 120,
+        "main_sec": 900,
+        "cooldown_sec": 180,
+        "hr_zone": 2,
+        "summary": "2' risc + 15' Z2 bassa agile (85–95 rpm) + 3' defat",
+    },
+    2: {
+        "label": "W2 - Adattamento (20' totali)",
+        "phase": "ADATTAMENTO",
+        "is_deload": False,
+        "warmup_sec": 120,
+        "main_sec": 900,
+        "cooldown_sec": 180,
+        "hr_zone": 2,
+        "summary": "2' risc + 15' Z2 bassa agile (85–95 rpm) + 3' defat",
+    },
+    3: {
+        "label": "W3 - Regime (25' totali)",
+        "phase": "REGIME",
+        "is_deload": False,
+        "warmup_sec": 120,
+        "main_sec": 1200,
+        "cooldown_sec": 180,
+        "hr_zone": 2,
+        "summary": "2' risc + 20' Z2 bassa agile (85–95 rpm) + 3' defat",
+    },
+    4: {
+        "label": "W4 - Regime (25' totali)",
+        "phase": "REGIME",
+        "is_deload": False,
+        "warmup_sec": 120,
+        "main_sec": 1200,
+        "cooldown_sec": 180,
+        "hr_zone": 2,
+        "summary": "2' risc + 20' Z2 bassa agile (85–95 rpm) + 3' defat",
+    },
+    5: {
+        "label": "W5 - Scarico 1 (15' opzionale)",
+        "phase": "SCARICO 1",
+        "is_deload": True,
+        "warmup_sec": 120,
+        "main_sec": 600,
+        "cooldown_sec": 180,
+        "hr_zone": 1,
+        "summary": "Opzionale in scarico (preferibilmente saltare): 2' risc + 10' Z1 blanda + 3' defat",
+    },
+    6: {
+        "label": "W6 - Regime (25' totali)",
+        "phase": "REGIME",
+        "is_deload": False,
+        "warmup_sec": 120,
+        "main_sec": 1200,
+        "cooldown_sec": 180,
+        "hr_zone": 2,
+        "summary": "2' risc + 20' Z2 bassa agile (85–95 rpm) + 3' defat",
+    },
+    7: {
+        "label": "W7 - Regime (25' totali)",
+        "phase": "REGIME",
+        "is_deload": False,
+        "warmup_sec": 120,
+        "main_sec": 1200,
+        "cooldown_sec": 180,
+        "hr_zone": 2,
+        "summary": "2' risc + 20' Z2 bassa agile (85–95 rpm) + 3' defat",
+    },
+    8: {
+        "label": "W8 - Regime (25' totali)",
+        "phase": "REGIME",
+        "is_deload": False,
+        "warmup_sec": 120,
+        "main_sec": 1200,
+        "cooldown_sec": 180,
+        "hr_zone": 2,
+        "summary": "2' risc + 20' Z2 bassa agile (85–95 rpm) + 3' defat",
+    },
+    9: {
+        "label": "W9 - Scarico 2 (15' opzionale)",
+        "phase": "SCARICO 2",
+        "is_deload": True,
+        "warmup_sec": 120,
+        "main_sec": 600,
+        "cooldown_sec": 180,
+        "hr_zone": 1,
+        "summary": "Opzionale in scarico (preferibilmente saltare): 2' risc + 10' Z1 blanda + 3' defat",
+    },
+    10: {
+        "label": "W10 - Regime (25' totali)",
+        "phase": "REGIME",
+        "is_deload": False,
+        "warmup_sec": 120,
+        "main_sec": 1200,
+        "cooldown_sec": 180,
+        "hr_zone": 2,
+        "summary": "2' risc + 20' Z2 bassa agile (85–95 rpm) + 3' defat",
+    },
+    11: {
+        "label": "W11 - Regime (25' totali)",
+        "phase": "REGIME",
+        "is_deload": False,
+        "warmup_sec": 120,
+        "main_sec": 1200,
+        "cooldown_sec": 180,
+        "hr_zone": 2,
+        "summary": "2' risc + 20' Z2 bassa agile (85–95 rpm) + 3' defat",
+    },
+    12: {
+        "label": "W12 - Tapering (15' opzionale)",
+        "phase": "TAPERING",
+        "is_deload": True,
+        "warmup_sec": 120,
+        "main_sec": 600,
+        "cooldown_sec": 180,
+        "hr_zone": 1,
+        "summary": "Opzionale in tapering (preferibilmente saltare): 2' risc + 10' Z1 blanda + 3' defat",
+    },
+    13: {
+        "label": "W13 - Test 10K (15' opzionale)",
+        "phase": "TEST 10K",
+        "is_deload": True,
+        "warmup_sec": 120,
+        "main_sec": 600,
+        "cooldown_sec": 180,
+        "hr_zone": 1,
+        "summary": "Opzionale in settimana test (preferibilmente saltare): 2' risc + 10' Z1 blanda + 3' defat",
+    },
+}
+
+
+def build_cyclette_z2_workout(week: int = 1) -> WorkoutProposal:
+    """
+    Costruisce il WorkoutProposal dedicato di Cyclette Z2 post-palestra (sport_type='cycling')
+    per le settimane W1..W13 allineate a CORSA_10K.
+    """
+    w_num = max(1, min(13, int(week)))
+    cfg = CYCLETTE_Z2_WEEK_CONFIG[w_num]
+    is_deload = bool(cfg["is_deload"])
+
+    if is_deload:
+        main_notes = (
+            f"SCARICO/TEST ({cfg['main_sec'] // 60} min Z1 blanda - OPZIONALE, preferibilmente saltare) | "
+            "Solo con semaforo Verde e caviglia 0/10. Cadenza agile 85–95 rpm, resistenza leggera. "
+            "Tetto Palestra + Cyclette <= 90 min."
+        )
+    else:
+        main_notes = (
+            f"CYCLETTE Z2 BASSA ({cfg['main_sec'] // 60} min, RPE 4 / Talk Test facile) | "
+            "Cadenza agile 85–95 rpm, resistenza leggera: MAI spingere di quadricipite (specie Lunedì pre-Volpe 2 A). "
+            "Solo con semaforo Verde e caviglia 0/10. Tetto Palestra + Cyclette <= 90 min."
+        )
+
+    items: list[WorkoutItem] = [
+        _make_empty_item(
+            item_type="warmup",
+            duration_seconds=int(cfg["warmup_sec"]),
+            hr_zone=1,
+            notes=(
+                f"RISCALDAMENTO CYCLETTE ({cfg['warmup_sec'] // 60} min) | "
+                "Cadenza agile 85–95 rpm, resistenza molto leggera. Stop immediato se fastidio caviglia > 0/10."
+            ),
+        ),
+        _make_empty_item(
+            item_type="interval",
+            duration_seconds=int(cfg["main_sec"]),
+            hr_zone=int(cfg["hr_zone"]),
+            notes=main_notes,
+        ),
+        _make_empty_item(
+            item_type="cooldown",
+            duration_seconds=int(cfg["cooldown_sec"]),
+            hr_zone=1,
+            notes=(
+                f"DEFATICAMENTO ({cfg['cooldown_sec'] // 60} min) | "
+                "Pedalata molto blanda a resistenza minima per favorire il recupero."
+            ),
+        ),
+    ]
+
+    return WorkoutProposal(
+        workout_name=f"Cyclette Z2 Post-Palestra (W{w_num})",
+        sport_type="cycling",
+        description=f"Cyclette Z2 Post-Palestra | {cfg['label']} ({cfg['phase']}). {cfg['summary']}.",
+        items=items,
+    )
+
+
 def detect_coach_seduta_from_name(workout_name: str) -> Optional[tuple[str, int]]:
     """
     Rileva se il nome di un allenamento appartiene al programma del preparatore:
     - 'VOLPE_2_A' / 'VOLPE_2_B' per Team Volpe Ciclo 2 (W1..W8) — controllato PRIMA di VOLPE e Seduta A/B!
     - 'CORSA_10K_MAR' / 'CORSA_10K_DOM' per il piano Corsa 10K (W1..W13)
+    - 'CYCLETTE_Z2' per la cyclette aerobica post-palestra (W1..W13)
     - 'VOLPE' per il piano storico di 9 settimane Corsa e traino Volpe (W1..W9)
     - 'A', 'B', 'C' per le sedute di palestra (W1..W8)
     Restituisce (seduta_code, current_week).
@@ -1755,6 +1947,10 @@ def detect_coach_seduta_from_name(workout_name: str) -> Optional[tuple[str, int]
         week_c = int(m_c.group(1)) if m_c else 1
         sed_c = "CORSA_10K_DOM" if ("LUNGO" in name_up or "DOMENICA" in name_up) else "CORSA_10K_MAR"
         return sed_c, week_c
+
+    if "CYCLETTE Z2" in name_up or "CYCLETTE POST-PALESTRA" in name_up:
+        m_cy = re.search(r"\bW(1[0-3]|[1-9])\b", name_up)
+        return "CYCLETTE_Z2", (int(m_cy.group(1)) if m_cy else 1)
 
     if any(k in name_up for k in ("CORSA & TRAINO", "CORSA E TRAINO", "TRAINO VOLPE", "TEAM VOLPE", "PIANO 9 SETTIMANE")):
         m_v = re.search(r"\bW([1-9])\b", name_up)

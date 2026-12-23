@@ -11,16 +11,16 @@ Skill operativa per il Coach AI mobile (`GarminAICoach`). Da leggere **sempre** 
   - **Fase 2 (aprile–maggio 2027)**: consolidare la tenuta specifica e progredire verso **`10 km @ ~6:00/km`**.
 - **Nota di calibrazione realistica**: data la base recente (`5 km @ 7:00/km` a `181 bpm` medi; uscite Z2 `3.6 km @ 9:00/km` a `162–166 bpm`), solo **W1 (`28 dic – 3 gen`)** è di transizione (**2 corse/sett `MAR`+`DOM`** con **Volpe 1 W9**, poiché Volpe 1 W8 è già completata), mentre **da W2 (`4 gen`)** resta **1 sola corsa dedicata/sett (`DOM`)** con **Team Volpe Ciclo 2 (`4 gen – 28 feb`, W2–W9)** e mantenimento a `DOM` anche in W10–W12. I checkpoint **W5 (CP1)**, **W9 (CP2)** e **W13 (Test 10K)** verificano i progressi reali dell'efficienza aerobica prima di ritoccare il ritmo.
 - **Incastro settimanale fisso (Anti-Overtraining)**:
-  - **Lunedì**: Palestra — Seduta A (Macchine / Full body)
+  - **Lunedì**: Palestra — Seduta A (Macchine / Full body) + **Cyclette Z2 Post-Palestra** (`15–20'` in W1–W2, `20–25'` da W3, max `30'` se Palestra+Cyclette ≤ `90'`; agile `85–95 rpm`, Z2 bassa RPE 4, solo 🟢 Verde e caviglia `0/10`)
   - **Martedì**: **Team Volpe 2 — Seduta A** (`CARICO`: salite `≤50 m` · `SCARICO`: traino camminata pesante `15 m` + sprint libero `30 m`, in W2–W9). *Solo in W1 (transizione): Corsa 10K `MAR`.*
-  - **Mercoledì**: Palestra — Seduta B (Macchine / Full body)
+  - **Mercoledì**: Palestra — Seduta B (Macchine / Full body) + **Cyclette Z2 Post-Palestra** (stesse regole del Lunedì)
   - **Giovedì**: **Team Volpe 2 — Seduta B** (ripetute aerobiche `200 m + 150 m`, in W2–W9). *Solo in W1 (transizione): Volpe 1 W9 (Scarico finale `4×400 m`).*
-  - **Venerdì**: Palestra — Seduta C (Macchine / Richiamo controllato)
+  - **Venerdì**: Palestra — Seduta C (Macchine / Richiamo controllato) + **Cyclette Z2 Post-Palestra** (stesse regole del Lunedì)
   - **Sabato**: **RIPOSO ASSOLUTO OBBLIGATORIO** (48 ore di recupero neuromuscolare pre-lungo)
   - **Domenica**: **Unica Corsa 10K settimanale (`DOM`)** — base/lungo aerobico o specifico (`40–65'` / Test 10K)
 
 ### Regole Invalicabili di Sicurezza & Clearance
-1. **MAI doppie sedute forza + corsa nello stesso giorno**: combinare palestra e corsa nella stessa giornata produce picchi di carico neuromuscolare/simpatico (es. carico `83.3` + `UNBALANCED` HRV osservato).
+1. **MAI doppie sedute forza + corsa nello stesso giorno**: combinare palestra e corsa nella stessa giornata produce picchi di carico neuromuscolare/simpatico (es. carico `83.3` + `UNBALANCED` HRV osservato). È invece **consentita la Cyclette Z2 facile post-palestra** (workout dedicato `Cyclette Z2 Post-Palestra (W1–W13)`), perché a impatto zero, agile (`85–95 rpm`), RPE 4 e dentro il tetto **`≤ 90'` totali** (sospesa negli scarichi W5/W9/W12 e Test W13, solo con 🟢 Verde e caviglia `0/10`).
 2. **Clearance confermata (Team Volpe Ciclo 2)**: via libera a **salite `≤50 m`** (RPE `6–7/10`, non sprint) e **sprint liberi `30 m`** (`95–100%` *solo* se tecnicamente puliti e in blocco separato dopo `4'–5'` di transizione dal traino), come da foglio Team Volpe Ciclo 2.
 3. **Stop immediato e precauzioni articolari** (caviglia, ischiocrurali prossimali, spalla, colonna):
    - Interrompere subito in caso di **calo tecnico marcato** o **dolore localizzato `> 2/10`** durante o dopo la seduta.
@@ -83,6 +83,7 @@ Valuta i valori di `recovery_7d` in `garmin_coach_briefing.json` confrontando **
 ### Mesocicli W1–W13 (28 Dicembre 2026 – 28 Marzo 2027)
 
 *Da W2 (4 gen) `CORSA_10K` prevede **1 sola corsa dedicata/settimana (`DOM`)**, coordinata con **Team Volpe Ciclo 2** (Martedì + Giovedì, W2–W9) e mantenuta in W10–W12.*
+*Supporto aerobico a impatto zero (**Cyclette Z2 Post-Palestra** su Lun/Mer/Ven): **W1–W2** `20'` tot (`2'` risc + `15'` Z2 + `3'` defat); **W3–W4, W6–W8, W10–W11** `25'` tot (`2'` risc + `20'` Z2 + `3'` defat, max `30'` se Palestra+Cyclette ≤ `90'`); **W5, W9, W12, W13** sospesa (o `15'` Z1 blanda opzionale).*
 
 | Sett. | Date (Lun–Dom) | Fase | Slot Mar / Gio (concomitante) | Domenica (`DOM` — `CORSA_10K`) |
 | :--- | :--- | :--- | :--- | :--- |

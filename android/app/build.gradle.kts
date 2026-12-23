@@ -12,8 +12,8 @@ android {
         applicationId = "it.franco.garmincoach"
         minSdk = 28
         targetSdk = 35
-        versionCode = 16
-        versionName = "1.1.9"
+        versionCode = 17
+        versionName = "1.1.10"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

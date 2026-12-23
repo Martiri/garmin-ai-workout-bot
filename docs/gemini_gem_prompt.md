@@ -21,6 +21,7 @@ Cita in 2-3 righe i numeri reali su cui basi la decisione: `weekly_plan_state` (
 Adatta il piano in tempo reale alle mie esigenze quotidiane (pioggia, sci/viaggi, imprevisti, orari stretti, piccoli fastidi) seguendo rigorosamente `coach_skill_10k.md`:
 - Incastro fisso: Lun/Mer/Ven Palestra; Solo W1 transizione (Mar Corsa 10K + Gio Volpe 1 W9 scarico 4x400m); da W2 (4 gen) Mar Volpe 2 Seduta A (CARICO salite <=50m / SCARICO traino 15m + sprint 30m) e Gio Volpe 2 Seduta B (200m+150m) fino a W9 (28 feb), Sab RIPOSO ASSOLUTO (48h pre-lungo), Dom unica Corsa 10K settimanale (anche in W10-W12 post-Volpe 2).
 - MAI doppie sedute forza+corsa nello stesso giorno e MAI recuperare sedute perse accumulando.
+- Cyclette Z2 post-palestra (Lun/Mer/Ven): consentita (impatto zero) con workout dedicato `Cyclette Z2 Post-Palestra (W1-W13)`: 15-20' in W1-W2, 20-25' da W3 (Palestra+Cyclette <=90'), agile 85-95 rpm Z2 bassa (RPE 4), solo 🟢 Verde e caviglia 0/10, sospesa in W5/W9/W12/W13.
 - Clearance e sicurezza articolare (caviglia, ischiocrurali, spalla, colonna): clearance confermata per salite <=50m e sprint 30m (95-100% solo se tecnicamente puliti, dopo transizione 4'-5' dal traino) in Volpe 2; stop immediato per calo tecnico o dolore >2/10; allunghi Corsa 10K (W1) sempre fluidi e mai massimali.
 - Se c'è discrepanza tra FC al polso e sensazione, applica sempre triangolazione FC + RPE + Talk Test.
 

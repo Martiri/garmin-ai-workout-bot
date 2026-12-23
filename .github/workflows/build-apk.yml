@@ -115,10 +115,10 @@ jobs:
           APK_VERSIONED="android/app/build/outputs/apk/release/Garmin_AI_Coach_v${VERSION}.apk"
           APK_GENERIC="garmin-ai-coach-release.apk"
           cat << EOF > release_notes.md
-          ### Garmin AI Coach ${TAG} — Riallineamento Volpe 2 da W2 (4 Gen), Corsa 10K DOM da W2 & Scarichi W5/W9 (Xiaomi POCO F7)
-          - 📅 **Transizione Volpe 1 → Volpe 2 anticipata di 1 settimana**: `Volpe 1 W8` già completata, resta solo `W9` in `W1 (28 dic – 3 gen)`; **`Volpe 2 (W1–W8)`** parte in `W2 (4 gen – 28 feb, W2–W9)`.
-          - 🏃 **Corsa 10K a 1 corsa/sett (`DOM`) già da W2**: solo `W1` con `Mar+Dom`, poi `DOM` fino a `W13`; scarichi e checkpoint riallineati a **`W5 (CP1)`** e **`W9 (CP2)`** sulle settimane `SCARICO` di Volpe 2 (`W4`/`W8`), `W7` con `50' Z2 + 10' Z3`, `W8` controllata `60' Z2`.
-          - 🛠️ **Continuity & Fix confermati**: supporto completo `Volpe 2 (W1–W8)` nel briefing Drive, fix regex `replace_existing` `W10–W13` e Soft Glass UI (Haze 1.3.1) con firma permanente RSA-2048 per aggiornamento in-place su Xiaomi POCO F7.
+          ### Garmin AI Coach ${TAG} — Cyclette Z2 Post-Palestra (W1–W13) & Chip Android (Xiaomi POCO F7)
+          - 🚴 **Workout dedicato Cyclette Z2 Post-Palestra (`cycling`)**: supporto completo `W1–W13` su backend (`/api/apply_plan_week`), CLI (`--seduta CYCLETTE`) e Coach AI (`docs/coach_skill_10k.md` + `docs/gemini_gem_prompt.md`), pensato per Lun/Mer/Ven (`15–20'` W1–W2, `20–25'` da W3, tetto Palestra+Cyclette ≤ 90', agile 85–95 rpm, solo 🟢 Verde e caviglia 0/10, sospeso in W5/W9/W12/W13).
+          - 📱 **App Android `v1.1.10`**: aggiunto il chip **`Cyclette Z2`** nel tab `PALESTRA` con pulsante diretto `Carica Cyclette Z2 W{n}`.
+          - 🛠️ **Continuity & Fix confermati**: supporto completo `Volpe 2 (W1–W8)` e `Corsa 10K (W1–W13)` con firma permanente RSA-2048 per aggiornamento in-place su Xiaomi POCO F7.
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then

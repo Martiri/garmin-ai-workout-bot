@@ -18,8 +18,10 @@ if str(PROJECT_ROOT) not in sys.path:
 import main
 from garmin_core.coach_plan import (
     CORSA_10K_WEEK_CONFIG,
+    CYCLETTE_Z2_WEEK_CONFIG,
     VOLPE_2_WEEK_CONFIG,
     build_corsa_10k_workout,
+    build_cyclette_z2_workout,
     build_volpe_2_workout,
     detect_coach_seduta_from_name,
 )
@@ -319,6 +321,50 @@ class Corsa10KPlanTest(unittest.TestCase):
         self.assertEqual(data["status"], "ok")
         self.assertEqual(data["deleted_workout_id"], 12345)
         fake_mgr.delete_workout.assert_called_once_with(12345)
+
+    def test_cyclette_z2_config_payload_detect_and_apply(self):
+        self.assertEqual(sorted(CYCLETTE_Z2_WEEK_CONFIG.keys()), list(range(1, 14)))
+        deload_weeks = [w for w, c in CYCLETTE_Z2_WEEK_CONFIG.items() if c["is_deload"]]
+        self.assertEqual(deload_weeks, [5, 9, 12, 13])
+
+        for week in range(1, 14):
+            cfg = CYCLETTE_Z2_WEEK_CONFIG[week]
+            total_sec = cfg["warmup_sec"] + cfg["main_sec"] + cfg["cooldown_sec"]
+            if week in (1, 2):
+                self.assertEqual(total_sec, 1200)  # 20'
+            elif week in (5, 9, 12, 13):
+                self.assertEqual(total_sec, 900)  # 15'
+            else:
+                self.assertEqual(total_sec, 1500)  # 25'
+
+            prop = build_cyclette_z2_workout(week)
+            self.assertEqual(prop.workout_name, f"Cyclette Z2 Post-Palestra (W{week})")
+            self.assertEqual(prop.sport_type, "cycling")
+            payload = build_garmin_workout_payload(prop)
+            self.assertEqual(payload["sportType"]["sportTypeKey"], "cycling")
+            steps = payload["workoutSegments"][0]["workoutSteps"]
+            self.assertEqual(len(steps), 3)
+            expected_zone = 1 if week in (5, 9, 12, 13) else 2
+            self.assertEqual(steps[1]["zoneNumber"], expected_zone)
+
+        self.assertEqual(
+            detect_coach_seduta_from_name("Cyclette Z2 Post-Palestra (W3)"),
+            ("CYCLETTE_Z2", 3),
+        )
+
+        fake_mgr = MagicMock()
+        fake_mgr.upload_proposal.side_effect = lambda prop, replace_existing=True: {
+            "workoutId": 3001,
+            "workoutName": prop.workout_name,
+        }
+        with patch.object(main, "GarminWorkoutManager", return_value=fake_mgr):
+            st1, d1 = self._call_apply({"plan": "PALESTRA", "week": 3, "seduta": "CYCLETTE"})
+            self.assertEqual(st1, "200 OK")
+            self.assertEqual(d1["workouts"], ["Cyclette Z2 Post-Palestra (W3)"])
+
+            st2, d2 = self._call_apply({"plan": "CYCLETTE_Z2", "week": 5, "seduta": "ALL"})
+            self.assertEqual(st2, "200 OK")
+            self.assertEqual(d2["workouts"], ["Cyclette Z2 Post-Palestra (W5)"])
 
 
 if __name__ == "__main__":

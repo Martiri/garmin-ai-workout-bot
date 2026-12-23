@@ -101,6 +101,7 @@ def cmd_coach(week: int, seduta: str, upload: bool, replace: bool) -> None:
         CORSA_10K_WEEK_CONFIG,
         build_coach_workout,
         build_corsa_10k_workout,
+        build_cyclette_z2_workout,
         build_volpe_2_workout,
         build_volpe_running_workout,
     )
@@ -138,6 +139,20 @@ def cmd_coach(week: int, seduta: str, upload: bool, replace: bool) -> None:
                 if res["deletedIds"]:
                     print(f"🔄 Sostituito allenamento precedente (ID eliminati: {res['deletedIds']})")
                 print(f"✅ Caricato su Garmin Connect: '{res['workoutName']}' (ID: {res['workoutId']})")
+        return
+
+    if sed_up in ("CYCLETTE", "CYCLETTE_Z2"):
+        c_week = max(1, min(13, week))
+        p = build_cyclette_z2_workout(c_week)
+        out_path = out_dir / f"cyclette_z2_w{c_week}.json"
+        out_path.write_text(p.model_dump_json(indent=2), encoding="utf-8")
+        print(f"\n{'='*60}\n📄 Salvato in: {out_path}\n{'='*60}")
+        print(format_workout_preview(p))
+        if mgr is not None:
+            res = mgr.upload_proposal(p, replace_existing=replace)
+            if res["deletedIds"]:
+                print(f"🔄 Sostituito allenamento precedente (ID eliminati: {res['deletedIds']})")
+            print(f"✅ Caricato su Garmin Connect: '{res['workoutName']}' (ID: {res['workoutId']})")
         return
 
     if sed_up in ("MAR", "DOM", "CORSA_10K"):
@@ -340,10 +355,10 @@ def main() -> None:
         type=str,
         default="ALL",
         choices=[
-            "A", "B", "C", "ALL", "VOLPE", "VOLPE_2", "VOLPE_2_A", "VOLPE_2_B", "MAR", "DOM", "CORSA_10K",
-            "a", "b", "c", "all", "volpe", "volpe_2", "volpe_2_a", "volpe_2_b", "mar", "dom", "corsa_10k",
+            "A", "B", "C", "ALL", "VOLPE", "VOLPE_2", "VOLPE_2_A", "VOLPE_2_B", "MAR", "DOM", "CORSA_10K", "CYCLETTE", "CYCLETTE_Z2",
+            "a", "b", "c", "all", "volpe", "volpe_2", "volpe_2_a", "volpe_2_b", "mar", "dom", "corsa_10k", "cyclette", "cyclette_z2",
         ],
-        help="Seduta A, B, C, ALL, VOLPE, VOLPE_2, VOLPE_2_A, VOLPE_2_B oppure MAR, DOM, CORSA_10K",
+        help="Seduta A, B, C, ALL, VOLPE, VOLPE_2, VOLPE_2_A, VOLPE_2_B, MAR, DOM, CORSA_10K, CYCLETTE o CYCLETTE_Z2",
     )
     p_coach.add_argument("--upload", action="store_true", help="Carica direttamente su Garmin Connect")
     p_coach.add_argument("--replace", action="store_true", default=True, help="Sostituisce la versione precedente su Garmin Connect")
