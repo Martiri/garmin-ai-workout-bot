@@ -5,17 +5,34 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.CloudSync
+import androidx.compose.material.icons.filled.FitnessCenter
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,6 +43,8 @@ import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import it.franco.garmincoach.data.GarminApiClient
 import it.franco.garmincoach.data.GeminiApiClient
+import it.franco.garmincoach.ui.components.PillShape
+import it.franco.garmincoach.ui.components.softPressScale
 import it.franco.garmincoach.ui.screens.DriveSyncScreen
 import it.franco.garmincoach.ui.screens.ScannerScreen
 import it.franco.garmincoach.ui.screens.WorkoutScreen
@@ -88,8 +107,8 @@ fun MainAppScaffold(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var chatInitialPrompt by remember { mutableStateOf<String?>(null) }
-    val haptic = LocalHapticFeedback.current
     val hazeState = remember { HazeState() }
+    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
     // Cache in memoria degli allenamenti per rendere il cambio tab istantaneo (0ms)
     var cachedWorkouts by remember { mutableStateOf<List<GarminApiClient.WorkoutItemModel>>(emptyList()) }
@@ -105,102 +124,18 @@ fun MainAppScaffold(
         )
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = BgBase,
-        bottomBar = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .hazeEffect(state = hazeState) {
-                        style = HazeStyle(
-                            backgroundColor = BgGlass,
-                            tint = HazeTint(BgGlass),
-                            blurRadius = 20.dp
-                        )
-                    }
-            ) {
-                HorizontalDivider(thickness = 1.dp, color = BorderGlass)
-                NavigationBar(
-                    containerColor = Color.Transparent,
-                    tonalElevation = 0.dp
-                ) {
-                    val navColors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Accent,
-                        selectedTextColor = TextPrimary,
-                        indicatorColor = Accent.copy(alpha = 0.16f),
-                        unselectedIconColor = TextMuted,
-                        unselectedTextColor = TextMuted
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 0,
-                        onClick = {
-                            if (selectedTab != 0) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedTab = 0
-                            }
-                        },
-                        icon = { Icon(Icons.Default.FitnessCenter, contentDescription = "Allenamenti") },
-                        label = {
-                            Text(
-                                "Allenamenti",
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        colors = navColors
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 1,
-                        onClick = {
-                            if (selectedTab != 1) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedTab = 1
-                            }
-                        },
-                        icon = { Icon(Icons.Default.Chat, contentDescription = "Assistente AI") },
-                        label = {
-                            Text(
-                                "Assistente AI",
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        colors = navColors
-                    )
-                    NavigationBarItem(
-                        selected = selectedTab == 2,
-                        onClick = {
-                            if (selectedTab != 2) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedTab = 2
-                            }
-                        },
-                        icon = { Icon(Icons.Default.CloudSync, contentDescription = "Drive Sync") },
-                        label = {
-                            Text(
-                                "Drive Sync",
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        colors = navColors
-                    )
-                }
-            }
-        }
-    ) { innerPadding ->
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(BgBase)
+    ) {
         Crossfade(
             targetState = selectedTab,
             animationSpec = tween(durationMillis = 160),
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(state = hazeState)
-                .padding(innerPadding)
-                .consumeWindowInsets(innerPadding),
+                .statusBarsPadding(),
             label = "main_tab_crossfade"
         ) { tab ->
             when (tab) {
@@ -227,5 +162,119 @@ fun MainAppScaffold(
                 2 -> DriveSyncScreen()
             }
         }
+
+        AnimatedVisibility(
+            visible = !isImeVisible,
+            enter = fadeIn(tween(150)) + slideInVertically(tween(180)) { it / 2 },
+            exit = fadeOut(tween(120)) + slideOutVertically(tween(140)) { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            FloatingSolidGlassDock(
+                selectedTab = selectedTab,
+                hazeState = hazeState,
+                onSelectTab = { selectedTab = it }
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloatingSolidGlassDock(
+    selectedTab: Int,
+    hazeState: HazeState,
+    onSelectTab: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 380.dp)
+            .clip(PillShape)
+            .hazeEffect(state = hazeState) {
+                style = HazeStyle(
+                    backgroundColor = BgGlass,
+                    tint = HazeTint(BgGlass),
+                    blurRadius = 24.dp
+                )
+            }
+            .border(width = 1.dp, color = BorderDock, shape = PillShape)
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        DockTabItem(
+            selected = selectedTab == 0,
+            icon = Icons.Default.FitnessCenter,
+            label = "Allenamenti",
+            onClick = { onSelectTab(0) },
+            modifier = Modifier.weight(1f)
+        )
+        DockTabItem(
+            selected = selectedTab == 1,
+            icon = Icons.Default.Psychology,
+            label = "Assistente AI",
+            onClick = { onSelectTab(1) },
+            modifier = Modifier.weight(1f)
+        )
+        DockTabItem(
+            selected = selectedTab == 2,
+            icon = Icons.Default.CloudSync,
+            label = "Drive Sync",
+            onClick = { onSelectTab(2) },
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun DockTabItem(
+    selected: Boolean,
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val bgColor = if (selected) Primary else Color.Transparent
+    val contentColor = if (selected) OnPrimary else TextMuted
+
+    Column(
+        modifier = modifier
+            .softPressScale(interactionSource, pressedScale = 0.96f)
+            .clip(PillShape)
+            .background(bgColor, PillShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    if (!selected) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onClick()
+                    }
+                }
+            )
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            tint = contentColor,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Text(
+            text = label,
+            color = contentColor,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

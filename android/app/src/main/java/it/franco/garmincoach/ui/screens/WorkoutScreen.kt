@@ -26,11 +26,14 @@ import it.franco.garmincoach.sync.BriefingAggregator
 import it.franco.garmincoach.sync.SyncStateStore
 import it.franco.garmincoach.ui.components.BannerKind
 import it.franco.garmincoach.ui.components.BannerState
+import it.franco.garmincoach.ui.components.DockClearance
+import it.franco.garmincoach.ui.components.GlassIconBadge
 import it.franco.garmincoach.ui.components.PillShape
 import it.franco.garmincoach.ui.components.SkeletonBox
 import it.franco.garmincoach.ui.components.SoftCardShape
 import it.franco.garmincoach.ui.components.SoftDialogShape
 import it.franco.garmincoach.ui.components.SoftInnerShape
+import it.franco.garmincoach.ui.components.SolidGlassCard
 import it.franco.garmincoach.ui.components.StatusBanner
 import it.franco.garmincoach.ui.components.WorkoutListSkeleton
 import it.franco.garmincoach.ui.components.softPressScale
@@ -135,7 +138,7 @@ fun WorkoutScreen(
         modifier = modifier
             .fillMaxSize()
             .background(BgBase),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = DockClearance),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "header", contentType = "header") {
@@ -149,7 +152,7 @@ fun WorkoutScreen(
                         text = "I Tuoi Allenamenti",
                         color = TextPrimary,
                         fontSize = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -161,20 +164,12 @@ fun WorkoutScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                val refreshInteraction = remember { MutableInteractionSource() }
-                IconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        refreshWorkouts(showBannerOnSuccess = true)
-                    },
-                    interactionSource = refreshInteraction,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .softPressScale(refreshInteraction)
-                        .background(BgSurface, SoftInnerShape)
-                ) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Aggiorna", tint = Accent)
-                }
+                GlassIconBadge(
+                    icon = Icons.Default.Refresh,
+                    contentDescription = "Aggiorna",
+                    tint = Accent,
+                    onClick = { refreshWorkouts(showBannerOnSuccess = true) }
+                )
             }
         }
 
@@ -186,12 +181,7 @@ fun WorkoutScreen(
 
         // Selettore Rapido Settimane
         item(key = "week_selector", contentType = "week_selector") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = BgSurface),
-                shape = SoftCardShape,
-                border = BorderStroke(1.dp, BorderGlass),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SolidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
@@ -239,18 +229,18 @@ fun WorkoutScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = BgHover,
+                                containerColor = BgGlassPill,
                                 labelColor = TextMuted,
                                 iconColor = TextMuted,
-                                selectedContainerColor = Accent.copy(alpha = 0.16f),
-                                selectedLabelColor = Accent,
-                                selectedLeadingIconColor = Accent
+                                selectedContainerColor = Primary,
+                                selectedLabelColor = OnPrimary,
+                                selectedLeadingIconColor = OnPrimary
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = selectedPlan == "PALESTRA",
-                                borderColor = BorderSubtle,
-                                selectedBorderColor = Accent.copy(alpha = 0.5f)
+                                borderColor = BorderGlass,
+                                selectedBorderColor = Accent.copy(alpha = 0.4f)
                             )
                         )
                         FilterChip(
@@ -275,18 +265,18 @@ fun WorkoutScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = BgHover,
+                                containerColor = BgGlassPill,
                                 labelColor = TextMuted,
                                 iconColor = TextMuted,
-                                selectedContainerColor = Accent.copy(alpha = 0.16f),
-                                selectedLabelColor = Accent,
-                                selectedLeadingIconColor = Accent
+                                selectedContainerColor = Primary,
+                                selectedLabelColor = OnPrimary,
+                                selectedLeadingIconColor = OnPrimary
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = selectedPlan == "VOLPE",
-                                borderColor = BorderSubtle,
-                                selectedBorderColor = Accent.copy(alpha = 0.5f)
+                                borderColor = BorderGlass,
+                                selectedBorderColor = Accent.copy(alpha = 0.4f)
                             )
                         )
                         FilterChip(
@@ -311,18 +301,18 @@ fun WorkoutScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = BgHover,
+                                containerColor = BgGlassPill,
                                 labelColor = TextMuted,
                                 iconColor = TextMuted,
-                                selectedContainerColor = Accent.copy(alpha = 0.16f),
-                                selectedLabelColor = Accent,
-                                selectedLeadingIconColor = Accent
+                                selectedContainerColor = Primary,
+                                selectedLabelColor = OnPrimary,
+                                selectedLeadingIconColor = OnPrimary
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = selectedPlan == "VOLPE_2",
-                                borderColor = BorderSubtle,
-                                selectedBorderColor = Accent.copy(alpha = 0.5f)
+                                borderColor = BorderGlass,
+                                selectedBorderColor = Accent.copy(alpha = 0.4f)
                             )
                         )
                         FilterChip(
@@ -347,18 +337,18 @@ fun WorkoutScreen(
                                 )
                             },
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = BgHover,
+                                containerColor = BgGlassPill,
                                 labelColor = TextMuted,
                                 iconColor = TextMuted,
-                                selectedContainerColor = Accent.copy(alpha = 0.16f),
-                                selectedLabelColor = Accent,
-                                selectedLeadingIconColor = Accent
+                                selectedContainerColor = Primary,
+                                selectedLabelColor = OnPrimary,
+                                selectedLeadingIconColor = OnPrimary
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = selectedPlan == "CORSA_10K",
-                                borderColor = BorderSubtle,
-                                selectedBorderColor = Accent.copy(alpha = 0.5f)
+                                borderColor = BorderGlass,
+                                selectedBorderColor = Accent.copy(alpha = 0.4f)
                             )
                         )
                     }
@@ -382,7 +372,7 @@ fun WorkoutScreen(
                         steps = maxWeekForPlan - 2,
                         colors = SliderDefaults.colors(
                             thumbColor = Accent,
-                            activeTrackColor = Accent,
+                            activeTrackColor = Primary,
                             inactiveTrackColor = BgElevated
                         )
                     )
@@ -430,15 +420,15 @@ fun WorkoutScreen(
                                     shape = PillShape,
                                     label = { Text(label, fontSize = 11.sp, maxLines = 1) },
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = BgHover,
+                                        containerColor = BgGlassPill,
                                         labelColor = TextMuted,
-                                        selectedContainerColor = Accent.copy(alpha = 0.16f),
+                                        selectedContainerColor = Primary.copy(alpha = 0.28f),
                                         selectedLabelColor = Accent
                                     ),
                                     border = FilterChipDefaults.filterChipBorder(
                                         enabled = true,
                                         selected = isSel,
-                                        borderColor = BorderSubtle,
+                                        borderColor = BorderGlass,
                                         selectedBorderColor = Accent.copy(alpha = 0.5f)
                                     )
                                 )
@@ -498,8 +488,8 @@ fun WorkoutScreen(
                         interactionSource = applyInteraction,
                         enabled = !isApplyingWeek,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Accent,
-                            disabledContainerColor = Accent.copy(alpha = 0.45f)
+                            containerColor = Primary,
+                            disabledContainerColor = Primary.copy(alpha = 0.45f)
                         ),
                         shape = PillShape,
                         modifier = Modifier
@@ -509,20 +499,20 @@ fun WorkoutScreen(
                     ) {
                         if (isApplyingWeek) {
                             CircularProgressIndicator(
-                                color = OnAccent,
+                                color = OnPrimary,
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Invio in corso a Garmin...",
-                                color = OnAccent,
+                                color = OnPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         } else {
-                            Icon(Icons.Default.Upload, contentDescription = null, tint = OnAccent, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Upload, contentDescription = null, tint = OnPrimary, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(8.dp))
                             val btnLabel = when (selectedPlan) {
                                 "PALESTRA" -> when (selectedSeduta) {
@@ -544,7 +534,7 @@ fun WorkoutScreen(
                             }
                             Text(
                                 text = btnLabel,
-                                color = OnAccent,
+                                color = OnPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 style = TabularTextStyle,
                                 maxLines = 1,
@@ -615,10 +605,7 @@ fun WorkoutScreen(
                 contentType = { "workout_card" }
             ) { item ->
                 val cardInteraction = remember { MutableInteractionSource() }
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = BgSurface),
-                    shape = SoftCardShape,
-                    border = BorderStroke(1.dp, BorderGlass),
+                SolidGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .softPressScale(cardInteraction, pressedScale = 0.99f)
@@ -641,41 +628,58 @@ fun WorkoutScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp)
+                            .padding(14.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                                Text(
-                                    text = item.workoutName,
-                                    color = TextPrimary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 15.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(3.dp))
-                                Text(
-                                    text = "Tipo: ${item.sportType} | ID: ${item.workoutId}",
-                                    color = TextMuted,
-                                    fontSize = 12.sp,
-                                    style = TabularTextStyle,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            Row(
+                                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val sportIcon = when {
+                                    item.sportType.contains("run", ignoreCase = true) -> Icons.Default.DirectionsRun
+                                    item.sportType.contains("cycl", ignoreCase = true) -> Icons.Default.PedalBike
+                                    else -> Icons.Default.FitnessCenter
+                                }
+                                Surface(
+                                    color = BgGlassPill,
+                                    shape = SoftInnerShape,
+                                    border = BorderStroke(1.dp, BorderGlass),
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = sportIcon,
+                                            contentDescription = null,
+                                            tint = Accent,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.workoutName,
+                                        color = TextPrimary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(
+                                        text = "${item.sportType} • ID ${item.workoutId}",
+                                        color = TextMuted,
+                                        fontSize = 12.sp,
+                                        style = MonoTabularTextStyle,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
-                            Icon(
-                                imageVector = if (item.sportType.contains("run", ignoreCase = true)) {
-                                    Icons.Default.DirectionsRun
-                                } else {
-                                    Icons.Default.FitnessCenter
-                                },
-                                contentDescription = null,
-                                tint = Accent
-                            )
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -702,7 +706,8 @@ fun WorkoutScreen(
                                     }
                                 },
                                 shape = PillShape,
-                                border = BorderStroke(1.dp, BorderSubtle),
+                                border = BorderStroke(1.dp, BorderGlass),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = BgGlassPill),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -725,8 +730,8 @@ fun WorkoutScreen(
                                     onEditWithAi?.invoke(item.workoutName, item.workoutId)
                                 },
                                 shape = PillShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = BgHover),
-                                border = BorderStroke(1.dp, BorderSubtle),
+                                colors = ButtonDefaults.buttonColors(containerColor = Accent.copy(alpha = 0.14f)),
+                                border = BorderStroke(1.dp, Accent.copy(alpha = 0.30f)),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                 modifier = Modifier
                                     .weight(1.15f)
@@ -738,6 +743,7 @@ fun WorkoutScreen(
                                     "Modifica AI",
                                     color = Accent,
                                     fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -745,7 +751,7 @@ fun WorkoutScreen(
 
                             IconButton(
                                 onClick = { workoutToDelete = item },
-                                modifier = Modifier.size(48.dp)
+                                modifier = Modifier.size(44.dp)
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = "Elimina", tint = Danger.copy(alpha = 0.85f))
                             }
@@ -982,11 +988,11 @@ fun WorkoutScreen(
                             onEditWithAi?.invoke(detail.workoutName, detail.workoutId)
                         },
                         shape = PillShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                        colors = ButtonDefaults.buttonColors(containerColor = Primary)
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, tint = OnAccent, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Edit, contentDescription = null, tint = OnPrimary, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Modifica con AI", color = OnAccent, fontWeight = FontWeight.SemiBold)
+                        Text("Modifica con AI", color = OnPrimary, fontWeight = FontWeight.SemiBold)
                     }
                 }
             },

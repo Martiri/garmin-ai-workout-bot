@@ -10,10 +10,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 val TabularTextStyle = TextStyle(fontFeatureSettings = "tnum")
+val MonoTabularTextStyle = TextStyle(
+    fontFamily = FontFamily.Monospace,
+    fontFeatureSettings = "tnum"
+)
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Accent,
-    onPrimary = OnAccent,
+    primary = Primary,
+    onPrimary = OnPrimary,
     secondary = Accent,
     onSecondary = OnAccent,
     tertiary = Accent,
@@ -26,29 +30,29 @@ private val DarkColorScheme = darkColorScheme(
     onSurfaceVariant = TextMuted,
     outline = BorderSubtle,
     error = Danger,
-    onError = TextPrimary
+    onError = OnAccent
 )
 
 private val AppTypography = Typography(
     titleLarge = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
         lineHeight = 28.sp,
-        letterSpacing = (-0.3).sp
+        letterSpacing = (-0.4).sp
     ),
     titleMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 15.sp,
+        lineHeight = 20.sp,
         letterSpacing = (-0.1).sp
     ),
     bodyMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontSize = 13.5.sp,
+        lineHeight = 19.sp
     ),
     labelMedium = TextStyle(
         fontFamily = FontFamily.SansSerif,

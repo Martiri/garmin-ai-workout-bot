@@ -45,11 +45,14 @@ import it.franco.garmincoach.sync.HealthConnectReader
 import it.franco.garmincoach.sync.SyncStateStore
 import it.franco.garmincoach.ui.components.BannerKind
 import it.franco.garmincoach.ui.components.BannerState
+import it.franco.garmincoach.ui.components.DockClearance
+import it.franco.garmincoach.ui.components.GlassIconBadge
 import it.franco.garmincoach.ui.components.PillShape
-import it.franco.garmincoach.ui.components.SoftCardShape
 import it.franco.garmincoach.ui.components.SoftDialogShape
 import it.franco.garmincoach.ui.components.SoftInnerShape
+import it.franco.garmincoach.ui.components.SolidGlassCard
 import it.franco.garmincoach.ui.components.StatusBanner
+import it.franco.garmincoach.ui.components.StatusPill
 import it.franco.garmincoach.ui.components.softPressScale
 import it.franco.garmincoach.ui.theme.*
 import kotlinx.coroutines.launch
@@ -162,7 +165,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .background(BgBase),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = DockClearance),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item(key = "drive_header", contentType = "header") {
@@ -176,7 +179,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                         text = "Briefing & Google Drive",
                         color = TextPrimary,
                         fontSize = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -189,21 +192,15 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(
+                GlassIconBadge(
+                    icon = Icons.Default.Settings,
+                    contentDescription = "Configura Web Client ID",
+                    tint = Accent,
                     onClick = {
                         clientIdDraft = snapshot.customWebClientId
                         showConfigDialog = true
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(BgSurface, SoftInnerShape)
-                ) {
-                    Icon(
-                        Icons.Default.Settings,
-                        contentDescription = "Configura Web Client ID",
-                        tint = Accent
-                    )
-                }
+                    }
+                )
             }
         }
 
@@ -215,12 +212,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
 
         // Card 1: Account Google Drive (`drive.file`)
         item(key = "drive_account_card", contentType = "card") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = BgSurface),
-                shape = SoftCardShape,
-                border = BorderStroke(1.dp, BorderGlass),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SolidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -246,19 +238,10 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Surface(
-                            color = (if (snapshot.isDriveConnected) Success else Warning).copy(alpha = 0.15f),
-                            shape = PillShape
-                        ) {
-                            Text(
-                                text = if (snapshot.isDriveConnected) "Collegato" else "Non collegato",
-                                color = if (snapshot.isDriveConnected) Success else Warning,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
+                        StatusPill(
+                            text = if (snapshot.isDriveConnected) "Collegato" else "Non collegato",
+                            color = if (snapshot.isDriveConnected) Success else Warning
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -340,7 +323,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                             },
                             interactionSource = connectInteraction,
                             enabled = !authBusy && snapshot.effectiveWebClientId.isNotBlank(),
-                            colors = ButtonDefaults.buttonColors(containerColor = Accent),
+                            colors = ButtonDefaults.buttonColors(containerColor = Primary),
                             shape = PillShape,
                             modifier = Modifier
                                 .weight(1f)
@@ -349,18 +332,18 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                         ) {
                             if (authBusy) {
                                 CircularProgressIndicator(
-                                    color = OnAccent,
+                                    color = OnPrimary,
                                     modifier = Modifier.size(18.dp),
                                     strokeWidth = 2.dp
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                Text("Autorizzazione...", color = OnAccent, fontWeight = FontWeight.SemiBold)
+                                Text("Autorizzazione...", color = OnPrimary, fontWeight = FontWeight.SemiBold)
                             } else {
-                                Icon(Icons.Default.AccountCircle, contentDescription = null, tint = OnAccent, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.AccountCircle, contentDescription = null, tint = OnPrimary, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = if (snapshot.isDriveConnected) "Ricollega Google" else "Collega Google Drive",
-                                    color = OnAccent,
+                                    color = OnPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp,
                                     maxLines = 1,
@@ -396,12 +379,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
 
         // Card 2: Schedulazione 06:00 & Pulsante Manuale "Sincronizza ora su Drive"
         item(key = "drive_schedule_card", contentType = "card") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = BgSurface),
-                shape = SoftCardShape,
-                border = BorderStroke(1.dp, BorderGlass),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SolidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -459,8 +437,8 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                                 refreshLocalState()
                             },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = OnAccent,
-                                checkedTrackColor = Accent,
+                                checkedThumbColor = OnPrimary,
+                                checkedTrackColor = Primary,
                                 uncheckedThumbColor = TextMuted,
                                 uncheckedTrackColor = BgHover,
                                 uncheckedBorderColor = BorderSubtle
@@ -492,8 +470,8 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                         interactionSource = syncInteraction,
                         enabled = !isManualRunning,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Accent,
-                            disabledContainerColor = Accent.copy(alpha = 0.45f)
+                            containerColor = Primary,
+                            disabledContainerColor = Primary.copy(alpha = 0.45f)
                         ),
                         shape = PillShape,
                         modifier = Modifier
@@ -503,24 +481,24 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                     ) {
                         if (isManualRunning) {
                             CircularProgressIndicator(
-                                color = OnAccent,
+                                color = OnPrimary,
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Sincronizzazione su Drive in corso...",
-                                color = OnAccent,
+                                color = OnPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         } else {
-                            Icon(Icons.Default.CloudUpload, contentDescription = null, tint = OnAccent)
+                            Icon(Icons.Default.CloudUpload, contentDescription = null, tint = OnPrimary)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = "Sincronizza ora su Drive",
-                                color = OnAccent,
+                                color = OnPrimary,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -577,7 +555,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                                     text = "Ultimo caricamento riuscito: ${formatEpochIt(snapshot.lastSuccessEpochMs)}",
                                     color = TextPrimary,
                                     fontSize = 12.sp,
-                                    style = TabularTextStyle
+                                    style = MonoTabularTextStyle
                                 )
                             } else if (snapshot.lastSyncEpochMs > 0L) {
                                 Spacer(modifier = Modifier.height(6.dp))
@@ -585,7 +563,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                                     text = "Ultimo tentativo: ${formatEpochIt(snapshot.lastSyncEpochMs)}",
                                     color = TextMuted,
                                     fontSize = 12.sp,
-                                    style = TabularTextStyle
+                                    style = MonoTabularTextStyle
                                 )
                             }
 
@@ -619,12 +597,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
 
         // Card 3: Health Connect (Opzionale in sola lettura + background)
         item(key = "drive_hc_card", contentType = "card") {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = BgSurface),
-                shape = SoftCardShape,
-                border = BorderStroke(1.dp, BorderGlass),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            SolidGlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -687,12 +660,7 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
         // Card 4: Anteprima JSON Briefing
         if (snapshot.lastBriefingPreview.isNotBlank()) {
             item(key = "drive_preview_card", contentType = "preview_card") {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = BgSurface),
-                    shape = SoftCardShape,
-                    border = BorderStroke(1.dp, BorderGlass),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                SolidGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(
                             modifier = Modifier
@@ -818,9 +786,9 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                         uiFeedback = BannerState("Web Client ID aggiornato.", BannerKind.SUCCESS)
                     },
                     shape = PillShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent)
+                    colors = ButtonDefaults.buttonColors(containerColor = Primary)
                 ) {
-                    Text("Salva", color = OnAccent, fontWeight = FontWeight.SemiBold)
+                    Text("Salva", color = OnPrimary, fontWeight = FontWeight.SemiBold)
                 }
             },
             dismissButton = {

@@ -115,10 +115,10 @@ jobs:
           APK_VERSIONED="android/app/build/outputs/apk/release/Garmin_AI_Coach_v${VERSION}.apk"
           APK_GENERIC="garmin-ai-coach-release.apk"
           cat << EOF > release_notes.md
-          ### Garmin AI Coach ${TAG} — Cyclette Z2 Post-Palestra (W1–W13) & Chip Android (Xiaomi POCO F7)
-          - 🚴 **Workout dedicato Cyclette Z2 Post-Palestra (`cycling`)**: supporto completo `W1–W13` su backend (`/api/apply_plan_week`), CLI (`--seduta CYCLETTE`) e Coach AI (`docs/coach_skill_10k.md` + `docs/gemini_gem_prompt.md`), pensato per Lun/Mer/Ven (`15–20'` W1–W2, `20–25'` da W3, tetto Palestra+Cyclette ≤ 90', agile 85–95 rpm, solo 🟢 Verde e caviglia 0/10, sospeso in W5/W9/W12/W13).
-          - 📱 **App Android `v1.1.10`**: aggiunto il chip **`Cyclette Z2`** nel tab `PALESTRA` con pulsante diretto `Carica Cyclette Z2 W{n}`.
-          - 🛠️ **Continuity & Fix confermati**: supporto completo `Volpe 2 (W1–W8)` e `Corsa 10K (W1–W13)` con firma permanente RSA-2048 per aggiornamento in-place su Xiaomi POCO F7.
+          ### Garmin AI Coach ${TAG} — UI Solid Glass Dark (Stitch)
+          - **Restyling completo Jetpack Compose** disegnato su Stitch (\`projects/6821013416841551227\`): layout **Option 1 — Solid Glass & Floating Dock** unito alla palette **Option 3 — AMOLED \`#050507\` & Blu elettrico (\`#0066CC\` / \`#60A5FA\`)**.
+          - **Nuovi componenti**: \`FloatingSolidGlassDock\` con blur \`Haze\` 24dp (si nasconde automaticamente con tastiera aperta), \`SolidGlassCard\` con bordo speculare GPU-only, \`GlassIconBadge\`, \`StatusPill\` e tipografia monospaziata tabulare (\`MonoTabularTextStyle\`).
+          - **Zero nuove dipendenze Gradle**, animazioni 120 Hz GPU-only, logica sync/API invariata e firma permanente RSA-2048 per aggiornamento in-place su Xiaomi POCO F7.
           EOF
 
           if gh release view "$TAG" >/dev/null 2>&1; then
