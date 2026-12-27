@@ -1,5 +1,7 @@
 package it.franco.garmincoach
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -30,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
@@ -41,9 +44,12 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
+import it.franco.garmincoach.data.AppUpdateClient
+import it.franco.garmincoach.data.AppUpdateInfo
 import it.franco.garmincoach.data.GarminApiClient
 import it.franco.garmincoach.data.GeminiApiClient
 import it.franco.garmincoach.ui.components.PillShape
+import it.franco.garmincoach.ui.components.UpdateAvailableSheet
 import it.franco.garmincoach.ui.components.softPressScale
 import it.franco.garmincoach.ui.screens.DriveSyncScreen
 import it.franco.garmincoach.ui.screens.ScannerScreen
@@ -107,8 +113,14 @@ fun MainAppScaffold(
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var chatInitialPrompt by remember { mutableStateOf<String?>(null) }
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    val context = LocalContext.current
     val hazeState = remember { HazeState() }
     val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+
+    LaunchedEffect(Unit) {
+        availableUpdate = AppUpdateClient().checkLatestRelease()
+    }
 
     // Cache in memoria degli allenamenti per rendere il cambio tab istantaneo (0ms)
     var cachedWorkouts by remember { mutableStateOf<List<GarminApiClient.WorkoutItemModel>>(emptyList()) }
@@ -178,6 +190,19 @@ fun MainAppScaffold(
                 onSelectTab = { selectedTab = it }
             )
         }
+    }
+
+    availableUpdate?.let { update ->
+        UpdateAvailableSheet(
+            currentVersion = BuildConfig.VERSION_NAME,
+            update = update,
+            onDownload = {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+                runCatching { context.startActivity(intent) }
+                availableUpdate = null
+            },
+            onDismiss = { availableUpdate = null }
+        )
     }
 }
 
