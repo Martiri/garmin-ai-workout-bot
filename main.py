@@ -39,6 +39,7 @@ from garmin_core.coach_plan import (
     build_volpe_running_workout,
     detect_coach_seduta_from_name,
     garmin_json_to_proposal,
+    resolve_plan_schedule_dates,
 )
 from garmin_core.garmin_client import GarminWorkoutManager
 from garmin_core.workout_schema import WorkoutProposal
@@ -781,9 +782,45 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
             week = int(req_data.get("week", 1))
             seduta = req_data.get("seduta", "ALL").upper()
             replace_existing = bool(req_data.get("replace_existing", True))
+            schedule_calendar = bool(req_data.get("schedule_calendar", True))
+            week_start_date = req_data.get("week_start_date")
 
             mgr = GarminWorkoutManager()
             uploaded_workouts: list[str] = []
+            scheduled_items: list[dict[str, Any]] = []
+            schedule_warnings: list[str] = []
+
+            def _upload_and_schedule(
+                prop: WorkoutProposal,
+                sched_plan: str,
+                sched_seduta: str,
+                sched_week: int,
+            ) -> str:
+                res = mgr.upload_proposal(prop, replace_existing=replace_existing)
+                w_id = res.get("workoutId")
+                w_name = res.get("workoutName", prop.workout_name)
+                uploaded_workouts.append(w_name)
+                if schedule_calendar and w_id:
+                    for iso_date, day_lbl in resolve_plan_schedule_dates(
+                        sched_plan,
+                        sched_seduta,
+                        sched_week,
+                        week_start_date=week_start_date,
+                    ):
+                        try:
+                            mgr.schedule_workout(w_id, iso_date)
+                            scheduled_items.append(
+                                {
+                                    "workout_id": w_id,
+                                    "workout_name": w_name,
+                                    "date": iso_date,
+                                    "label": day_lbl,
+                                }
+                            )
+                        except Exception as sched_err:
+                            logger.warning(f"Errore pianificazione calendario {w_name} ({iso_date}): {sched_err}")
+                            schedule_warnings.append(f"{w_name} ({day_lbl}): {sched_err}")
+                return w_name
 
             if plan in ("CYCLETTE", "CYCLETTE_Z2") or (
                 plan in ("PALESTRA", "CORSA_10K") and seduta in ("CYCLETTE", "CYCLETTE_Z2")
@@ -791,16 +828,12 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 c_week = max(1, min(13, week))
                 cy_info = CYCLETTE_Z2_WEEK_CONFIG.get(c_week, CYCLETTE_Z2_WEEK_CONFIG[1])
                 prop = build_cyclette_z2_workout(c_week)
-                res = mgr.upload_proposal(prop, replace_existing=replace_existing)
-                w_name = res.get("workoutName", prop.workout_name)
-                uploaded_workouts.append(w_name)
+                w_name = _upload_and_schedule(prop, "CYCLETTE_Z2", "CYCLETTE", c_week)
                 msg = f"✅ Scheda '{w_name}' ({cy_info['label']}) caricata con successo su Garmin Connect!"
             elif plan == "VOLPE":
                 v_info = VOLPE_WEEK_CONFIG.get(week, VOLPE_WEEK_CONFIG[1])
                 prop = build_volpe_running_workout(week)
-                res = mgr.upload_proposal(prop, replace_existing=replace_existing)
-                w_name = res.get("workoutName", prop.workout_name)
-                uploaded_workouts.append(w_name)
+                w_name = _upload_and_schedule(prop, "VOLPE", "VOLPE", week)
                 msg = f"✅ Scheda '{w_name}' (W{week}: {v_info['label']}) caricata con successo su Garmin Connect!"
             elif plan == "VOLPE_2":
                 v2_week = max(1, min(8, week))
@@ -808,8 +841,7 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 if seduta == "ALL":
                     for s_code in ("A", "B"):
                         prop = build_volpe_2_workout(s_code, v2_week)
-                        res = mgr.upload_proposal(prop, replace_existing=replace_existing)
-                        uploaded_workouts.append(res.get("workoutName", prop.workout_name))
+                        _upload_and_schedule(prop, "VOLPE_2", s_code, v2_week)
                     msg = (
                         f"✅ Team Volpe 2 W{v2_week} ({v2_info['label']}) completata: "
                         "Seduta A (Martedì) e Seduta B (Giovedì) caricate su Garmin Connect!"
@@ -817,9 +849,7 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 else:
                     s_code = seduta if seduta in ("A", "B") else "A"
                     prop = build_volpe_2_workout(s_code, v2_week)
-                    res = mgr.upload_proposal(prop, replace_existing=replace_existing)
-                    w_name = res.get("workoutName", prop.workout_name)
-                    uploaded_workouts.append(w_name)
+                    w_name = _upload_and_schedule(prop, "VOLPE_2", s_code, v2_week)
                     msg = f"✅ Team Volpe 2 Seduta {s_code} W{v2_week} ({v2_info['label']}) caricata su Garmin Connect!"
             elif plan == "CORSA_10K":
                 c_week = max(1, min(13, week))
@@ -828,8 +858,7 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 if seduta == "ALL":
                     for s_code in available:
                         prop = build_corsa_10k_workout(s_code, c_week)
-                        res = mgr.upload_proposal(prop, replace_existing=replace_existing)
-                        uploaded_workouts.append(res.get("workoutName", prop.workout_name))
+                        _upload_and_schedule(prop, "CORSA_10K", s_code, c_week)
                     if len(available) == 2:
                         msg = f"✅ Corsa 10K W{c_week} ({c_info['label']}) completata: Martedì e Domenica caricate su Garmin Connect!"
                     else:
@@ -840,9 +869,7 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 else:
                     s_code = seduta if seduta in available else available[0]
                     prop = build_corsa_10k_workout(s_code, c_week)
-                    res = mgr.upload_proposal(prop, replace_existing=replace_existing)
-                    w_name = res.get("workoutName", prop.workout_name)
-                    uploaded_workouts.append(w_name)
+                    w_name = _upload_and_schedule(prop, "CORSA_10K", s_code, c_week)
                     msg = f"✅ Corsa 10K ({s_code}) W{c_week} ({c_info['label']}) caricata su Garmin Connect!"
             else:
                 # PALESTRA
@@ -850,21 +877,25 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 if seduta == "ALL":
                     for s_letter in ("A", "B", "C"):
                         prop = build_coach_workout(s_letter, week)
-                        res = mgr.upload_proposal(prop, replace_existing=replace_existing)
-                        uploaded_workouts.append(res.get("workoutName", prop.workout_name))
+                        _upload_and_schedule(prop, "PALESTRA", s_letter, week)
                     msg = f"✅ Settimana W{week} ({w_info['label']}) completata: Sedute A, B e C caricate su Garmin Connect!"
                 else:
                     prop = build_coach_workout(seduta, week)
-                    res = mgr.upload_proposal(prop, replace_existing=replace_existing)
-                    w_name = res.get("workoutName", prop.workout_name)
-                    uploaded_workouts.append(w_name)
+                    w_name = _upload_and_schedule(prop, "PALESTRA", seduta, week)
                     msg = f"✅ Seduta {seduta} Settimana W{week} ({w_info['label']}) caricata su Garmin Connect!"
 
-            resp_payload = {
+            if scheduled_items:
+                labels = ", ".join(item["label"] for item in scheduled_items)
+                msg = f"{msg} Calendario Garmin: {labels}."
+
+            resp_payload: dict[str, Any] = {
                 "status": "ok",
                 "message": msg,
                 "workouts": uploaded_workouts,
+                "scheduled": scheduled_items,
             }
+            if schedule_warnings:
+                resp_payload["schedule_warnings"] = schedule_warnings
             start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
             return [json.dumps(resp_payload).encode("utf-8")]
         except Exception as e:

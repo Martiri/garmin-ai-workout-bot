@@ -7,29 +7,40 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.FitnessCenter
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -49,6 +60,7 @@ import it.franco.garmincoach.data.AppUpdateInfo
 import it.franco.garmincoach.data.GarminApiClient
 import it.franco.garmincoach.data.GeminiApiClient
 import it.franco.garmincoach.ui.components.PillShape
+import it.franco.garmincoach.ui.components.SolidGlassBackground
 import it.franco.garmincoach.ui.components.UpdateAvailableSheet
 import it.franco.garmincoach.ui.components.softPressScale
 import it.franco.garmincoach.ui.screens.DriveSyncScreen
@@ -128,7 +140,7 @@ fun MainAppScaffold(
 
     // Cronologia persistente della chat: non sparisce MAI passando da una schermata all'altra!
     val chatMessages = remember {
-        mutableStateListOf<ChatMessageItem>(
+        mutableStateListOf(
             ChatMessageItem(
                 role = "assistant",
                 text = "Ciao Francesco! Sono il tuo assistente Garmin.\n\nPuoi scrivermi qualsiasi modifica (es. recuperi, serie, pesi), caricare foto di nuove schede, oppure usare i comandi rapidi '/'."
@@ -136,19 +148,34 @@ fun MainAppScaffold(
         )
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BgBase)
+    val tabAmbientColor = when (selectedTab) {
+        0 -> AmbientBlueGlow
+        1 -> AmbientCyanGlow
+        else -> AmbientEmeraldGlow
+    }
+
+    SolidGlassBackground(
+        accentColor = tabAmbientColor,
+        secondaryColor = if (selectedTab == 2) AmbientBlueGlow else AmbientEmeraldGlow
     ) {
-        Crossfade(
+        AnimatedContent(
             targetState = selectedTab,
-            animationSpec = tween(durationMillis = 160),
+            transitionSpec = {
+                val forward = targetState > initialState
+                val enterSlide = slideInHorizontally(
+                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f)
+                ) { width -> if (forward) width / 10 else -width / 10 }
+                val exitSlide = slideOutHorizontally(
+                    animationSpec = tween(durationMillis = 150)
+                ) { width -> if (forward) -width / 12 else width / 12 }
+                (enterSlide + fadeIn(tween(220)) + scaleIn(initialScale = 0.985f, animationSpec = tween(220)))
+                    .togetherWith(exitSlide + fadeOut(tween(150)))
+            },
             modifier = Modifier
                 .fillMaxSize()
                 .hazeSource(state = hazeState)
                 .statusBarsPadding(),
-            label = "main_tab_crossfade"
+            label = "main_tab_animated_content"
         ) { tab ->
             when (tab) {
                 0 -> WorkoutScreen(
@@ -177,7 +204,9 @@ fun MainAppScaffold(
 
         AnimatedVisibility(
             visible = !isImeVisible,
-            enter = fadeIn(tween(150)) + slideInVertically(tween(180)) { it / 2 },
+            enter = fadeIn(tween(160)) + slideInVertically(
+                animationSpec = spring(dampingRatio = 0.8f, stiffness = 420f)
+            ) { it / 2 },
             exit = fadeOut(tween(120)) + slideOutVertically(tween(140)) { it / 2 },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -213,10 +242,18 @@ private fun FloatingSolidGlassDock(
     onSelectTab: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    val tabItems = remember {
+        listOf(
+            Icons.Rounded.FitnessCenter to "Allenamenti",
+            Icons.Rounded.Psychology to "Assistente AI",
+            Icons.Rounded.CloudSync to "Drive Sync"
+        )
+    }
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .widthIn(max = 380.dp)
+            .widthIn(max = 388.dp)
             .clip(PillShape)
             .hazeEffect(state = hazeState) {
                 style = HazeStyle(
@@ -225,32 +262,59 @@ private fun FloatingSolidGlassDock(
                     blurRadius = 24.dp
                 )
             }
-            .border(width = 1.dp, color = BorderDock, shape = PillShape)
-            .padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.08f), BgGlass, BgSurfaceLow.copy(alpha = 0.94f))
+                ),
+                PillShape
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(listOf(GlassBevelTop, GlassBevelBottom)),
+                shape = PillShape
+            )
+            .padding(6.dp)
     ) {
-        DockTabItem(
-            selected = selectedTab == 0,
-            icon = Icons.Default.FitnessCenter,
-            label = "Allenamenti",
-            onClick = { onSelectTab(0) },
-            modifier = Modifier.weight(1f)
+        val tabWidth = maxWidth / tabItems.size
+        val indicatorOffset by animateDpAsState(
+            targetValue = tabWidth * selectedTab,
+            animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+            label = "dock_sliding_indicator"
         )
-        DockTabItem(
-            selected = selectedTab == 1,
-            icon = Icons.Default.Psychology,
-            label = "Assistente AI",
-            onClick = { onSelectTab(1) },
-            modifier = Modifier.weight(1f)
+
+        // Pillola glass scorrevole dietro al tab attivo
+        Box(
+            modifier = Modifier
+                .offset(x = indicatorOffset)
+                .width(tabWidth)
+                .height(54.dp)
+                .padding(horizontal = 2.dp)
+                .clip(PillShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Accent.copy(alpha = 0.28f), Accent.copy(alpha = 0.14f))
+                    ),
+                    PillShape
+                )
+                .border(1.dp, Accent.copy(alpha = 0.52f), PillShape)
         )
-        DockTabItem(
-            selected = selectedTab == 2,
-            icon = Icons.Default.CloudSync,
-            label = "Drive Sync",
-            onClick = { onSelectTab(2) },
-            modifier = Modifier.weight(1f)
-        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            tabItems.forEachIndexed { index, (icon, label) ->
+                DockTabItem(
+                    selected = selectedTab == index,
+                    icon = icon,
+                    label = label,
+                    onClick = { onSelectTab(index) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(54.dp)
+                )
+            }
+        }
     }
 }
 
@@ -264,14 +328,26 @@ private fun DockTabItem(
 ) {
     val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
-    val bgColor = if (selected) Primary else Color.Transparent
-    val contentColor = if (selected) OnPrimary else TextMuted
+    val iconColor by animateColorAsState(
+        targetValue = if (selected) Accent else TextMuted,
+        animationSpec = tween(durationMillis = 180),
+        label = "dock_icon_color"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) TextPrimary else TextMuted,
+        animationSpec = tween(durationMillis = 180),
+        label = "dock_label_color"
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 450f),
+        label = "dock_icon_scale"
+    )
 
     Column(
         modifier = modifier
-            .softPressScale(interactionSource, pressedScale = 0.96f)
+            .softPressScale(interactionSource, pressedScale = 0.94f)
             .clip(PillShape)
-            .background(bgColor, PillShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -282,21 +358,26 @@ private fun DockTabItem(
                     }
                 }
             )
-            .padding(vertical = 8.dp, horizontal = 4.dp),
+            .padding(vertical = 6.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = contentColor,
-            modifier = Modifier.size(20.dp)
+            tint = iconColor,
+            modifier = Modifier
+                .size(20.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
         )
         Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = label,
-            color = contentColor,
-            fontSize = 12.sp,
+            color = labelColor,
+            fontSize = 11.5.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

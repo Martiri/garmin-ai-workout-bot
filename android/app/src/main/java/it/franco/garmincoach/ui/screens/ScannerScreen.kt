@@ -5,9 +5,22 @@ import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.launch
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -15,16 +28,21 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -37,15 +55,21 @@ import it.franco.garmincoach.ChatMessageItem
 import it.franco.garmincoach.data.GarminApiClient
 import it.franco.garmincoach.data.GeminiApiClient
 import it.franco.garmincoach.ui.components.DockClearance
-import it.franco.garmincoach.ui.components.GlassIconBadge
-import it.franco.garmincoach.ui.components.PillShape
+import it.franco.garmincoach.ui.components.GlassIconButton
+import it.franco.garmincoach.ui.components.GlassPillChip
+import it.franco.garmincoach.ui.components.GlassPrimaryButton
+import it.franco.garmincoach.ui.components.GlassTier
 import it.franco.garmincoach.ui.components.SkeletonBox
 import it.franco.garmincoach.ui.components.SoftDialogShape
 import it.franco.garmincoach.ui.components.SoftInnerShape
+import it.franco.garmincoach.ui.components.SquircleIconBadge
+import it.franco.garmincoach.ui.components.TypingIndicatorBubble
 import it.franco.garmincoach.ui.components.softPressScale
+import it.franco.garmincoach.ui.components.solidGlassSurface
 import it.franco.garmincoach.ui.theme.*
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScannerScreen(
     geminiClient: GeminiApiClient,
@@ -161,7 +185,7 @@ fun ScannerScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(BgBase)
+            .background(Color.Transparent)
             .imePadding()
             .padding(horizontal = 16.dp)
     ) {
@@ -175,8 +199,9 @@ fun ScannerScreen(
                 Text(
                     text = "Assistente AI",
                     color = TextPrimary,
-                    fontSize = 22.sp,
+                    fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -190,26 +215,29 @@ fun ScannerScreen(
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                GlassIconBadge(
-                    icon = Icons.Default.Key,
+                GlassIconButton(
+                    icon = Icons.Rounded.Key,
                     contentDescription = "Chiave API Gemini",
                     tint = if (effectiveApiKey.isNotBlank()) Accent else TextMuted,
+                    size = 42.dp,
                     onClick = { showApiKeyDialog = true }
                 )
 
-                GlassIconBadge(
-                    icon = Icons.Default.Image,
+                GlassIconButton(
+                    icon = Icons.Rounded.Image,
                     contentDescription = "Galleria",
                     tint = Accent,
+                    size = 42.dp,
                     onClick = { galleryLauncher.launch("image/*") }
                 )
 
-                GlassIconBadge(
-                    icon = Icons.Default.PhotoCamera,
+                GlassIconButton(
+                    icon = Icons.Rounded.PhotoCamera,
                     contentDescription = "Scatta Foto",
                     tint = OnPrimary,
                     containerColor = Primary,
-                    borderColor = Accent.copy(alpha = 0.35f),
+                    borderColor = Accent.copy(alpha = 0.45f),
+                    size = 42.dp,
                     onClick = { cameraLauncher.launch() }
                 )
             }
@@ -218,30 +246,35 @@ fun ScannerScreen(
         Spacer(modifier = Modifier.height(12.dp))
 
         // Anteprima Foto se selezionata
-        selectedBitmap?.let { bmp ->
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(130.dp),
-                shape = SoftInnerShape,
-                color = BgHover,
-                border = BorderStroke(1.dp, BorderGlass)
-            ) {
-                Box(contentAlignment = Alignment.TopEnd) {
+        AnimatedVisibility(
+            visible = selectedBitmap != null,
+            enter = fadeIn(tween(180)) + expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+            exit = fadeOut(tween(120)) + shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow))
+        ) {
+            selectedBitmap?.let { bmp ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp)
+                        .height(132.dp)
+                        .solidGlassSurface(16.dp, tier = GlassTier.WELL),
+                    contentAlignment = Alignment.TopEnd
+                ) {
                     Image(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = "Foto Scheda",
                         modifier = Modifier.fillMaxSize()
                     )
-                    IconButton(
+                    GlassIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Rimuovi",
+                        tint = TextPrimary,
+                        size = 34.dp,
                         onClick = { selectedBitmap = null },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = "Rimuovi", tint = TextPrimary)
-                    }
+                        modifier = Modifier.padding(8.dp)
+                    )
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
         }
 
         // Cronologia Messaggi Chat
@@ -259,23 +292,51 @@ fun ScannerScreen(
                 contentType = { if (it.role == "user") "user_msg" else "assistant_msg" }
             ) { msg ->
                 val isUser = msg.role == "user"
+                val bubbleShape = RoundedCornerShape(
+                    topStart = 20.dp,
+                    topEnd = 20.dp,
+                    bottomStart = if (isUser) 20.dp else 6.dp,
+                    bottomEnd = if (isUser) 6.dp else 20.dp
+                )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateItem(),
                     horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
                 ) {
-                    Surface(
-                        color = if (isUser) Primary.copy(alpha = 0.22f) else BgSurface,
-                        shape = RoundedCornerShape(
-                            topStart = 18.dp,
-                            topEnd = 18.dp,
-                            bottomStart = if (isUser) 18.dp else 6.dp,
-                            bottomEnd = if (isUser) 6.dp else 18.dp
-                        ),
-                        border = BorderStroke(
-                            1.dp,
-                            if (isUser) Accent.copy(alpha = 0.45f) else BorderGlass
-                        ),
-                        modifier = Modifier.widthIn(max = 330.dp)
+                    Box(
+                        modifier = Modifier
+                            .widthIn(max = 330.dp)
+                            .clip(bubbleShape)
+                            .then(
+                                if (isUser) {
+                                    Modifier
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(ElectricBlue.copy(alpha = 0.28f), Primary.copy(alpha = 0.16f))
+                                            ),
+                                            bubbleShape
+                                        )
+                                        .border(
+                                            1.dp,
+                                            Brush.verticalGradient(
+                                                listOf(Accent.copy(alpha = 0.52f), ElectricBlue.copy(alpha = 0.20f))
+                                            ),
+                                            bubbleShape
+                                        )
+                                } else {
+                                    Modifier
+                                        .background(
+                                            Brush.verticalGradient(listOf(BgSurfaceTop, BgSurfaceBottom)),
+                                            bubbleShape
+                                        )
+                                        .border(
+                                            1.dp,
+                                            Brush.verticalGradient(listOf(GlassBevelTop, GlassBevelBottom)),
+                                            bubbleShape
+                                        )
+                                }
+                            )
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
                             Text(
@@ -291,61 +352,53 @@ fun ScannerScreen(
                                 var uploadSuccessMessage by remember { mutableStateOf<String?>(null) }
                                 var uploadError by remember { mutableStateOf(false) }
 
-                                if (uploadSuccessMessage != null) {
-                                    Text(
-                                        text = uploadSuccessMessage.orEmpty(),
-                                        color = if (uploadError) Danger else Success,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        style = TabularTextStyle
-                                    )
-                                } else {
-                                    val uploadInteraction = remember { MutableInteractionSource() }
-                                    Button(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            isUploadingProposal = true
-                                            coroutineScope.launch {
-                                                val upRes = garminClient.uploadWorkout(msg.proposalJson)
-                                                if (upRes.isSuccess) {
-                                                    uploadError = false
-                                                    uploadSuccessMessage = "Caricato su Garmin Connect (ID: ${upRes.getOrThrow()})"
-                                                } else {
-                                                    uploadError = true
-                                                    uploadSuccessMessage = "Errore caricamento: ${upRes.exceptionOrNull()?.localizedMessage}"
-                                                }
-                                                isUploadingProposal = false
-                                            }
-                                        },
-                                        interactionSource = uploadInteraction,
-                                        enabled = !isUploadingProposal,
-                                        colors = ButtonDefaults.buttonColors(containerColor = Primary),
-                                        shape = PillShape,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 44.dp)
-                                            .softPressScale(uploadInteraction)
-                                    ) {
-                                        if (isUploadingProposal) {
-                                            CircularProgressIndicator(
-                                                color = OnPrimary,
-                                                modifier = Modifier.size(16.dp),
-                                                strokeWidth = 2.dp
+                                AnimatedContent(
+                                    targetState = uploadSuccessMessage,
+                                    transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(120)) },
+                                    label = "upload_proposal_state"
+                                ) { resultMsg ->
+                                    if (resultMsg != null) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (uploadError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle,
+                                                contentDescription = null,
+                                                tint = if (uploadError) Danger else Success,
+                                                modifier = Modifier.size(16.dp)
                                             )
-                                            Spacer(modifier = Modifier.width(6.dp))
-                                            Text("Invio a Garmin...", color = OnPrimary, fontSize = 12.sp)
-                                        } else {
-                                            Icon(Icons.Default.CloudUpload, contentDescription = null, tint = OnPrimary, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(6.dp))
                                             Text(
-                                                text = "Carica subito su Garmin Connect",
-                                                color = OnPrimary,
-                                                fontWeight = FontWeight.SemiBold,
+                                                text = resultMsg,
+                                                color = if (uploadError) Danger else Success,
                                                 fontSize = 12.sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                fontWeight = FontWeight.SemiBold,
+                                                style = TabularTextStyle
                                             )
                                         }
+                                    } else {
+                                        GlassPrimaryButton(
+                                            text = "Carica subito su Garmin Connect",
+                                            icon = Icons.Rounded.CloudUpload,
+                                            isLoading = isUploadingProposal,
+                                            loadingText = "Invio a Garmin...",
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                isUploadingProposal = true
+                                                coroutineScope.launch {
+                                                    val upRes = garminClient.uploadWorkout(msg.proposalJson)
+                                                    if (upRes.isSuccess) {
+                                                        uploadError = false
+                                                        uploadSuccessMessage = "Caricato su Garmin Connect (ID: ${upRes.getOrThrow()})"
+                                                    } else {
+                                                        uploadError = true
+                                                        uploadSuccessMessage = "Errore caricamento: ${upRes.exceptionOrNull()?.localizedMessage}"
+                                                    }
+                                                    isUploadingProposal = false
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
                                     }
                                 }
                             }
@@ -357,37 +410,24 @@ fun ScannerScreen(
             if (isAnalyzing) {
                 item(key = "analyzing_indicator", contentType = "analyzing") {
                     Row(
-                        modifier = Modifier.padding(vertical = 6.dp, horizontal = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem()
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.Start
                     ) {
-                        CircularProgressIndicator(
-                            color = Accent,
-                            modifier = Modifier.size(18.dp),
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Text(
-                            text = "Elaborazione in corso...",
-                            color = TextMuted,
-                            fontSize = 13.sp
-                        )
+                        TypingIndicatorBubble()
                     }
                 }
             }
         }
 
         // Comandi Rapidi '/'
-        if (showQuickCommands || inputText.startsWith("/")) {
-            val chipColors = SuggestionChipDefaults.suggestionChipColors(
-                containerColor = BgGlassPill,
-                labelColor = TextPrimary,
-                iconContentColor = Accent
-            )
-            val chipBorder = SuggestionChipDefaults.suggestionChipBorder(
-                enabled = true,
-                borderColor = BorderGlass
-            )
-
+        AnimatedVisibility(
+            visible = showQuickCommands || inputText.startsWith("/"),
+            enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.85f, stiffness = 420f)),
+            exit = fadeOut(tween(120)) + shrinkVertically(spring(stiffness = 420f))
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -395,7 +435,11 @@ fun ScannerScreen(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SuggestionChip(
+                GlassPillChip(
+                    label = "/seleziona_e_modifica",
+                    selected = false,
+                    icon = Icons.Rounded.Edit,
+                    accentColor = Accent,
                     onClick = {
                         isLoadingPicker = true
                         showWorkoutPicker = true
@@ -407,79 +451,112 @@ fun ScannerScreen(
                             }
                             isLoadingPicker = false
                         }
-                    },
-                    shape = PillShape,
-                    icon = { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                    label = { Text("/seleziona_e_modifica", fontSize = 12.sp) },
-                    colors = chipColors,
-                    border = chipBorder
+                    }
                 )
-                SuggestionChip(
+                GlassPillChip(
+                    label = "/lap_riscaldamento",
+                    selected = false,
+                    icon = Icons.Rounded.Timer,
+                    accentColor = Accent,
                     onClick = {
                         inputText = "Imposta il tasto LAP come completamento per la mobilità nel riscaldamento in palestra, e dopo il riscaldamento nella corsa per tecnica e preparazione prima delle ripetute."
                         showQuickCommands = false
-                    },
-                    shape = PillShape,
-                    icon = { Icon(Icons.Default.Timer, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                    label = { Text("/lap_riscaldamento", fontSize = 12.sp) },
-                    colors = chipColors,
-                    border = chipBorder
+                    }
                 )
-                SuggestionChip(
+                GlassPillChip(
+                    label = "/recupero_90s",
+                    selected = false,
+                    icon = Icons.Rounded.HourglassBottom,
+                    accentColor = Warning,
                     onClick = {
                         inputText = "Modifica il tempo di recupero tra le serie impostandolo a 90 secondi."
                         showQuickCommands = false
-                    },
-                    shape = PillShape,
-                    icon = { Icon(Icons.Default.HourglassBottom, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                    label = { Text("/recupero_90s", fontSize = 12.sp) },
-                    colors = chipColors,
-                    border = chipBorder
+                    }
                 )
-                SuggestionChip(
+                GlassPillChip(
+                    label = "/aggiungi_serie",
+                    selected = false,
+                    icon = Icons.Rounded.Add,
+                    accentColor = Success,
                     onClick = {
                         inputText = "Aggiungi 1 serie a tutti gli esercizi di questo allenamento."
                         showQuickCommands = false
-                    },
-                    shape = PillShape,
-                    icon = { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                    label = { Text("/aggiungi_serie", fontSize = 12.sp) },
-                    colors = chipColors,
-                    border = chipBorder
+                    }
                 )
-                SuggestionChip(
+                GlassPillChip(
+                    label = "/togli_serie",
+                    selected = false,
+                    icon = Icons.Rounded.Remove,
+                    accentColor = Danger,
                     onClick = {
                         inputText = "Togli 1 serie a tutti gli esercizi di questo allenamento."
                         showQuickCommands = false
-                    },
-                    shape = PillShape,
-                    icon = { Icon(Icons.Default.Remove, contentDescription = null, modifier = Modifier.size(15.dp)) },
-                    label = { Text("/togli_serie", fontSize = 12.sp) },
-                    colors = chipColors,
-                    border = chipBorder
+                    }
                 )
             }
         }
 
-        // Barra Input con Tasto '/'
+        // Barra Composer Glass Pill unificata
+        val canSend = inputText.isNotBlank() && !isAnalyzing
+        val sendBg by animateColorAsState(
+            targetValue = if (canSend) Primary else BgElevated,
+            animationSpec = tween(200),
+            label = "composer_send_bg"
+        )
+        val sendTint by animateColorAsState(
+            targetValue = if (canSend) OnPrimary else TextSubtle,
+            animationSpec = tween(200),
+            label = "composer_send_tint"
+        )
+        val sendScale by animateFloatAsState(
+            targetValue = if (canSend) 1f else 0.92f,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+            label = "composer_send_scale"
+        )
+        val slashRotation by animateFloatAsState(
+            targetValue = if (showQuickCommands) 45f else 0f,
+            animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+            label = "composer_slash_rotation"
+        )
+        val slashBg by animateColorAsState(
+            targetValue = if (showQuickCommands) Accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.06f),
+            animationSpec = tween(180),
+            label = "composer_slash_bg"
+        )
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 8.dp, bottom = if (isImeVisible) 8.dp else DockClearance),
+                .padding(top = 6.dp, bottom = if (isImeVisible) 8.dp else DockClearance)
+                .solidGlassSurface(26.dp, tier = GlassTier.STANDARD)
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            IconButton(
-                onClick = { showQuickCommands = !showQuickCommands },
+            val slashInteraction = remember { MutableInteractionSource() }
+            Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .background(if (showQuickCommands) Primary else BgSurface, SoftInnerShape)
+                    .size(40.dp)
+                    .softPressScale(slashInteraction, pressedScale = 0.92f)
+                    .clip(CircleShape)
+                    .background(slashBg, CircleShape)
+                    .clickable(
+                        interactionSource = slashInteraction,
+                        indication = null,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showQuickCommands = !showQuickCommands
+                        }
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "/",
-                    color = if (showQuickCommands) OnPrimary else Accent,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Comandi rapidi",
+                    tint = if (showQuickCommands) Accent else TextMuted,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = slashRotation }
                 )
             }
 
@@ -488,7 +565,7 @@ fun ScannerScreen(
                 onValueChange = { inputText = it },
                 placeholder = {
                     Text(
-                        "Scrivi o tocca '/'...",
+                        "Scrivi o usa comandi rapidi...",
                         color = TextSubtle,
                         fontSize = 14.sp,
                         maxLines = 1,
@@ -496,56 +573,91 @@ fun ScannerScreen(
                     )
                 },
                 colors = TextFieldDefaults.colors(
-                    focusedContainerColor = BgSurface,
-                    unfocusedContainerColor = BgSurface,
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
                     focusedTextColor = TextPrimary,
                     unfocusedTextColor = TextPrimary,
                     cursorColor = Accent,
                     focusedIndicatorColor = Color.Transparent,
                     unfocusedIndicatorColor = Color.Transparent
                 ),
-                shape = SoftInnerShape,
                 modifier = Modifier.weight(1f)
             )
 
-            IconButton(
-                onClick = {
-                    if (inputText.isNotBlank() && !isAnalyzing) {
-                        sendMessage(inputText, selectedBitmap)
-                    }
-                },
+            val sendInteraction = remember { MutableInteractionSource() }
+            Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .background(Primary, SoftInnerShape)
+                    .size(40.dp)
+                    .graphicsLayer {
+                        scaleX = sendScale
+                        scaleY = sendScale
+                    }
+                    .softPressScale(sendInteraction, pressedScale = 0.90f)
+                    .clip(CircleShape)
+                    .background(sendBg, CircleShape)
+                    .clickable(
+                        interactionSource = sendInteraction,
+                        indication = null,
+                        enabled = canSend,
+                        onClick = { sendMessage(inputText, selectedBitmap) }
+                    ),
+                contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Send, contentDescription = "Invia", tint = OnPrimary)
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                    contentDescription = "Invia",
+                    tint = sendTint,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }
 
-    // Dialog Selezione Allenamento per Modifica con AI
+    // ModalBottomSheet Selezione Allenamento (Solid Glass opaco)
     if (showWorkoutPicker) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = { showWorkoutPicker = false },
-            containerColor = BgSurface,
-            shape = SoftDialogShape,
-            title = {
-                Text(
-                    text = "Seleziona Allenamento da Modificare",
-                    color = TextPrimary,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.sp
-                )
-            },
-            text = {
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = BgSheet,
+            contentColor = TextPrimary,
+            scrimColor = Color(0x99000000)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Seleziona Allenamento",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp
+                    )
+                    GlassIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Chiudi",
+                        tint = TextMuted,
+                        size = 36.dp,
+                        onClick = { showWorkoutPicker = false }
+                    )
+                }
+
                 if (isLoadingPicker) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(48.dp))
-                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(48.dp))
-                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(48.dp))
+                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(56.dp))
+                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(56.dp))
+                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(56.dp))
                     }
                 } else if (workoutsForPicker.isEmpty()) {
                     Text("Nessun allenamento trovato su Garmin Connect.", color = TextMuted)
@@ -553,7 +665,7 @@ fun ScannerScreen(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 350.dp),
+                            .heightIn(max = 360.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(
@@ -561,66 +673,55 @@ fun ScannerScreen(
                             key = { it.workoutId },
                             contentType = { "picker_workout" }
                         ) { w ->
-                            Card(
-                                onClick = {
-                                    showWorkoutPicker = false
-                                    inputText = "Voglio modificare l'allenamento '${w.workoutName}' (ID: ${w.workoutId}). Ecco cosa vorrei cambiare: "
-                                },
-                                colors = CardDefaults.cardColors(containerColor = BgHover),
-                                border = BorderStroke(1.dp, BorderSubtle),
-                                shape = SoftInnerShape,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        Icons.Default.FitnessCenter,
-                                        contentDescription = null,
-                                        tint = Accent,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column {
-                                        Text(
-                                            text = w.workoutName,
-                                            color = TextPrimary,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "ID: ${w.workoutId} • ${w.sportType}",
-                                            color = TextMuted,
-                                            fontSize = 12.sp,
-                                            style = TabularTextStyle,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .solidGlassSurface(16.dp, tier = GlassTier.WELL)
+                                    .clickable {
+                                        showWorkoutPicker = false
+                                        inputText = "Voglio modificare l'allenamento '${w.workoutName}' (ID: ${w.workoutId}). Ecco cosa vorrei cambiare: "
                                     }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                SquircleIconBadge(
+                                    icon = Icons.Rounded.FitnessCenter,
+                                    tint = Accent,
+                                    size = 38.dp,
+                                    iconSize = 19.dp
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = w.workoutName,
+                                        color = TextPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "ID: ${w.workoutId} • ${w.sportType}",
+                                        color = TextMuted,
+                                        fontSize = 12.sp,
+                                        style = MonoTabularTextStyle,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
                                 }
                             }
                         }
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { showWorkoutPicker = false }) {
-                    Text("Chiudi", color = Accent)
-                }
             }
-        )
+        }
     }
 
     // Dialog Configurazione Chiave API Gemini
     if (showApiKeyDialog) {
         AlertDialog(
             onDismissRequest = { showApiKeyDialog = false },
-            containerColor = BgSurface,
+            containerColor = BgSheet,
             shape = SoftDialogShape,
             title = {
                 Text(
@@ -654,17 +755,14 @@ fun ScannerScreen(
                 }
             },
             confirmButton = {
-                Button(
+                GlassPrimaryButton(
+                    text = "Salva",
                     onClick = {
                         effectiveApiKey = apiKeyInput.trim()
                         prefs.edit().putString("gemini_api_key", effectiveApiKey).apply()
                         showApiKeyDialog = false
-                    },
-                    shape = PillShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Primary)
-                ) {
-                    Text("Salva", color = OnPrimary, fontWeight = FontWeight.SemiBold)
-                }
+                    }
+                )
             },
             dismissButton = {
                 TextButton(onClick = { showApiKeyDialog = false }) {

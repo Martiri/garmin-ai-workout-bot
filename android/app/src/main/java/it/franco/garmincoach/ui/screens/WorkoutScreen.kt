@@ -1,19 +1,36 @@
 package it.franco.garmincoach.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -27,22 +44,29 @@ import it.franco.garmincoach.sync.SyncStateStore
 import it.franco.garmincoach.ui.components.BannerKind
 import it.franco.garmincoach.ui.components.BannerState
 import it.franco.garmincoach.ui.components.DockClearance
-import it.franco.garmincoach.ui.components.GlassIconBadge
+import it.franco.garmincoach.ui.components.GlassIconButton
+import it.franco.garmincoach.ui.components.GlassPillChip
+import it.franco.garmincoach.ui.components.GlassPrimaryButton
+import it.franco.garmincoach.ui.components.GlassSecondaryButton
+import it.franco.garmincoach.ui.components.GlassSwitch
+import it.franco.garmincoach.ui.components.GlassTier
 import it.franco.garmincoach.ui.components.PillShape
+import it.franco.garmincoach.ui.components.SectionLabel
 import it.franco.garmincoach.ui.components.SkeletonBox
-import it.franco.garmincoach.ui.components.SoftCardShape
 import it.franco.garmincoach.ui.components.SoftDialogShape
-import it.franco.garmincoach.ui.components.SoftInnerShape
 import it.franco.garmincoach.ui.components.SolidGlassCard
+import it.franco.garmincoach.ui.components.SquircleIconBadge
 import it.franco.garmincoach.ui.components.StatusBanner
+import it.franco.garmincoach.ui.components.StatusPill
 import it.franco.garmincoach.ui.components.WorkoutListSkeleton
 import it.franco.garmincoach.ui.components.softPressScale
+import it.franco.garmincoach.ui.components.solidGlassSurface
 import it.franco.garmincoach.ui.theme.*
 import kotlinx.coroutines.launch
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun WorkoutScreen(
     garminClient: GarminApiClient,
@@ -64,6 +88,7 @@ fun WorkoutScreen(
     var selectedWeek by remember { mutableIntStateOf(initialPlanState.week) }
     var selectedPlan by remember { mutableStateOf(initialPlanState.plan) } // PALESTRA, VOLPE, VOLPE_2 o CORSA_10K
     var selectedSeduta by remember { mutableStateOf(initialPlanState.seduta) } // ALL, A, B, C, MAR, DOM
+    var scheduleOnCalendar by remember { mutableStateOf(true) }
     var isApplyingWeek by remember { mutableStateOf(false) }
 
     val maxWeekForPlan = when (selectedPlan) {
@@ -71,6 +96,17 @@ fun WorkoutScreen(
         "VOLPE" -> 9
         else -> 13
     }
+
+    val targetPlanAccent = when (selectedPlan) {
+        "PALESTRA" -> ElectricBlue
+        "VOLPE", "VOLPE_2" -> Warning
+        else -> Success
+    }
+    val planAccent by animateColorAsState(
+        targetValue = targetPlanAccent,
+        animationSpec = tween(durationMillis = 320),
+        label = "plan_accent_color"
+    )
 
     LaunchedEffect(selectedPlan, selectedWeek, selectedSeduta) {
         val clampedWeek = selectedWeek.coerceIn(1, maxWeekForPlan)
@@ -137,7 +173,7 @@ fun WorkoutScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(BgBase),
+            .background(Color.Transparent),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = DockClearance),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
@@ -151,8 +187,9 @@ fun WorkoutScreen(
                     Text(
                         text = "I Tuoi Allenamenti",
                         color = TextPrimary,
-                        fontSize = 22.sp,
+                        fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -164,288 +201,326 @@ fun WorkoutScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                GlassIconBadge(
-                    icon = Icons.Default.Refresh,
+                GlassIconButton(
+                    icon = Icons.Rounded.Refresh,
                     contentDescription = "Aggiorna",
                     tint = Accent,
+                    isSpinning = isLoading,
                     onClick = { refreshWorkouts(showBannerOnSuccess = true) }
                 )
             }
         }
 
-        statusBanner?.let { banner ->
-            item(key = "banner", contentType = "banner") {
-                StatusBanner(banner = banner)
+        item(key = "banner_container", contentType = "banner") {
+            AnimatedVisibility(
+                visible = statusBanner != null,
+                enter = fadeIn(tween(180)) + expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+                exit = fadeOut(tween(140)) + shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow))
+            ) {
+                statusBanner?.let { banner ->
+                    StatusBanner(
+                        banner = banner,
+                        onDismiss = { statusBanner = null }
+                    )
+                }
             }
         }
 
-        // Selettore Rapido Settimane
+        // Hero Card Selettore Rapido Settimane
         item(key = "week_selector", contentType = "week_selector") {
-            SolidGlassCard(modifier = Modifier.fillMaxWidth()) {
+            SolidGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(spring(dampingRatio = 0.85f, stiffness = 380f)),
+                tier = GlassTier.HERO,
+                accentTint = planAccent.copy(alpha = 0.22f)
+            ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.CalendarToday,
-                            contentDescription = null,
-                            tint = Accent,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Cambio Rapido Settimana",
-                            color = TextPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SquircleIconBadge(
+                                icon = Icons.Rounded.CalendarToday,
+                                tint = planAccent,
+                                size = 34.dp,
+                                iconSize = 17.dp
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    text = "Cambio Rapido Settimana",
+                                    color = TextPrimary,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "Seleziona piano e invia a Garmin",
+                                    color = TextMuted,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Spacer(modifier = Modifier.height(14.dp))
 
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        FilterChip(
+                        GlassPillChip(
+                            label = "Palestra (W1-W8)",
                             selected = selectedPlan == "PALESTRA",
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedPlan = "PALESTRA"
-                            },
-                            shape = PillShape,
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.FitnessCenter,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    "Palestra (W1-W8)",
-                                    style = TabularTextStyle,
-                                    maxLines = 1
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = BgGlassPill,
-                                labelColor = TextMuted,
-                                iconColor = TextMuted,
-                                selectedContainerColor = Primary,
-                                selectedLabelColor = OnPrimary,
-                                selectedLeadingIconColor = OnPrimary
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selectedPlan == "PALESTRA",
-                                borderColor = BorderGlass,
-                                selectedBorderColor = Accent.copy(alpha = 0.4f)
-                            )
+                            icon = Icons.Rounded.FitnessCenter,
+                            accentColor = ElectricBlue,
+                            onClick = { selectedPlan = "PALESTRA" }
                         )
-                        FilterChip(
+                        GlassPillChip(
+                            label = "Volpe 1 (W1-W9)",
                             selected = selectedPlan == "VOLPE",
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedPlan = "VOLPE"
-                            },
-                            shape = PillShape,
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.DirectionsRun,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    "Volpe 1 (W1-W9)",
-                                    style = TabularTextStyle,
-                                    maxLines = 1
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = BgGlassPill,
-                                labelColor = TextMuted,
-                                iconColor = TextMuted,
-                                selectedContainerColor = Primary,
-                                selectedLabelColor = OnPrimary,
-                                selectedLeadingIconColor = OnPrimary
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selectedPlan == "VOLPE",
-                                borderColor = BorderGlass,
-                                selectedBorderColor = Accent.copy(alpha = 0.4f)
-                            )
+                            icon = Icons.AutoMirrored.Rounded.DirectionsRun,
+                            accentColor = Warning,
+                            onClick = { selectedPlan = "VOLPE" }
                         )
-                        FilterChip(
+                        GlassPillChip(
+                            label = "Volpe 2 (W1-W8)",
                             selected = selectedPlan == "VOLPE_2",
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedPlan = "VOLPE_2"
-                            },
-                            shape = PillShape,
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.Bolt,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    "Volpe 2 (W1-W8)",
-                                    style = TabularTextStyle,
-                                    maxLines = 1
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = BgGlassPill,
-                                labelColor = TextMuted,
-                                iconColor = TextMuted,
-                                selectedContainerColor = Primary,
-                                selectedLabelColor = OnPrimary,
-                                selectedLeadingIconColor = OnPrimary
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selectedPlan == "VOLPE_2",
-                                borderColor = BorderGlass,
-                                selectedBorderColor = Accent.copy(alpha = 0.4f)
-                            )
+                            icon = Icons.Rounded.Bolt,
+                            accentColor = Warning,
+                            onClick = { selectedPlan = "VOLPE_2" }
                         )
-                        FilterChip(
+                        GlassPillChip(
+                            label = "Corsa 10K (W1-W13)",
                             selected = selectedPlan == "CORSA_10K",
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                selectedPlan = "CORSA_10K"
-                            },
-                            shape = PillShape,
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Default.Timer,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    "Corsa 10K (W1-W13)",
-                                    style = TabularTextStyle,
-                                    maxLines = 1
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = BgGlassPill,
-                                labelColor = TextMuted,
-                                iconColor = TextMuted,
-                                selectedContainerColor = Primary,
-                                selectedLabelColor = OnPrimary,
-                                selectedLeadingIconColor = OnPrimary
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selectedPlan == "CORSA_10K",
-                                borderColor = BorderGlass,
-                                selectedBorderColor = Accent.copy(alpha = 0.4f)
-                            )
+                            icon = Icons.Rounded.Timer,
+                            accentColor = Success,
+                            onClick = { selectedPlan = "CORSA_10K" }
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
+
                     val displayWeek = selectedWeek.coerceIn(1, maxWeekForPlan)
                     val weekInfoText = BriefingAggregator.describeWeekLabel(selectedPlan, displayWeek)
 
-                    Text(
-                        text = weekInfoText,
-                        color = Accent,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        style = TabularTextStyle
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .solidGlassSurface(16.dp, tier = GlassTier.WELL)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            // Odometer ticker pill per la settimana
+                            Box(
+                                modifier = Modifier
+                                    .clip(PillShape)
+                                    .background(planAccent.copy(alpha = 0.20f), PillShape)
+                                    .border(1.dp, planAccent.copy(alpha = 0.50f), PillShape)
+                                    .padding(horizontal = 11.dp, vertical = 5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                AnimatedContent(
+                                    targetState = displayWeek,
+                                    transitionSpec = {
+                                        val up = targetState > initialState
+                                        (slideInVertically(tween(180)) { if (up) it else -it } + fadeIn(tween(160)))
+                                            .togetherWith(slideOutVertically(tween(150)) { if (up) -it else it } + fadeOut(tween(120)))
+                                    },
+                                    label = "week_odometer"
+                                ) { weekNum ->
+                                    Text(
+                                        text = "W$weekNum",
+                                        color = planAccent,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MonoTabularTextStyle
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = weekInfoText,
+                                color = TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                style = TabularTextStyle,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            GlassIconButton(
+                                icon = Icons.Rounded.Remove,
+                                contentDescription = "Settimana precedente",
+                                tint = if (displayWeek > 1) TextPrimary else TextSubtle,
+                                size = 34.dp,
+                                onClick = {
+                                    if (displayWeek > 1) selectedWeek = displayWeek - 1
+                                }
+                            )
+                            GlassIconButton(
+                                icon = Icons.Rounded.Add,
+                                contentDescription = "Settimana successiva",
+                                tint = if (displayWeek < maxWeekForPlan) TextPrimary else TextSubtle,
+                                size = 34.dp,
+                                onClick = {
+                                    if (displayWeek < maxWeekForPlan) selectedWeek = displayWeek + 1
+                                }
+                            )
+                        }
+                    }
 
                     Slider(
                         value = displayWeek.toFloat(),
                         onValueChange = { selectedWeek = it.toInt() },
                         valueRange = 1f..maxWeekForPlan.toFloat(),
-                        steps = maxWeekForPlan - 2,
+                        steps = (maxWeekForPlan - 2).coerceAtLeast(0),
                         colors = SliderDefaults.colors(
-                            thumbColor = Accent,
-                            activeTrackColor = Primary,
+                            thumbColor = planAccent,
+                            activeTrackColor = planAccent,
                             inactiveTrackColor = BgElevated
                         )
                     )
 
-                    if (selectedPlan == "PALESTRA" || selectedPlan == "VOLPE_2" || (selectedPlan == "CORSA_10K" && displayWeek == 1)) {
-                        Text(
-                            text = "Seduta:",
-                            color = TextMuted,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            val sedute = when (selectedPlan) {
-                                "PALESTRA" -> listOf(
-                                    "ALL" to "Tutte (A+B+C)",
-                                    "A" to "Lun A",
-                                    "B" to "Mer B",
-                                    "C" to "Ven C",
-                                    "CYCLETTE" to "Cyclette Z2"
-                                )
-                                "VOLPE_2" -> listOf(
-                                    "ALL" to "Tutte (A+B)",
-                                    "A" to if (displayWeek % 2 == 1) "Mar A (Salita)" else "Mar A (Traino+Sprint)",
-                                    "B" to "Gio B (200/150m)"
-                                )
-                                else -> listOf(
-                                    "ALL" to "Tutte (Mar+Dom)",
-                                    "MAR" to "Mar (40-50')",
-                                    "DOM" to "Dom Lungo"
-                                )
-                            }
-                            sedute.forEach { (code, label) ->
-                                val isSel = selectedSeduta == code
-                                FilterChip(
-                                    selected = isSel,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        selectedSeduta = code
-                                    },
-                                    shape = PillShape,
-                                    label = { Text(label, fontSize = 11.sp, maxLines = 1) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = BgGlassPill,
-                                        labelColor = TextMuted,
-                                        selectedContainerColor = Primary.copy(alpha = 0.28f),
-                                        selectedLabelColor = Accent
-                                    ),
-                                    border = FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
-                                        selected = isSel,
-                                        borderColor = BorderGlass,
-                                        selectedBorderColor = Accent.copy(alpha = 0.5f)
+                    val showSedute = selectedPlan == "PALESTRA" ||
+                        selectedPlan == "VOLPE_2" ||
+                        (selectedPlan == "CORSA_10K" && displayWeek == 1)
+
+                    AnimatedVisibility(
+                        visible = showSedute,
+                        enter = fadeIn(tween(180)) + expandVertically(spring(stiffness = Spring.StiffnessMediumLow)),
+                        exit = fadeOut(tween(120)) + shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow))
+                    ) {
+                        Column(modifier = Modifier.padding(bottom = 12.dp)) {
+                            Text(
+                                text = "SEDUTA",
+                                color = TextMuted,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.8.sp
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val sedute = when (selectedPlan) {
+                                    "PALESTRA" -> listOf(
+                                        "ALL" to "Tutte (A+B+C)",
+                                        "A" to "Lun A",
+                                        "B" to "Mer B",
+                                        "C" to "Ven C",
+                                        "CYCLETTE" to "Cyclette Z2"
                                     )
-                                )
+                                    "VOLPE_2" -> listOf(
+                                        "ALL" to "Tutte (A+B)",
+                                        "A" to if (displayWeek % 2 == 1) "Mar A (Salita)" else "Mar A (Traino+Sprint)",
+                                        "B" to "Gio B (200/150m)"
+                                    )
+                                    else -> listOf(
+                                        "ALL" to "Tutte (Mar+Dom)",
+                                        "MAR" to "Mar (40-50')",
+                                        "DOM" to "Dom Lungo"
+                                    )
+                                }
+                                sedute.forEach { (code, label) ->
+                                    GlassPillChip(
+                                        label = label,
+                                        selected = selectedSeduta == code,
+                                        accentColor = planAccent,
+                                        onClick = { selectedSeduta = code }
+                                    )
+                                }
                             }
                         }
-                        Spacer(modifier = Modifier.height(12.dp))
-                    } else if (selectedPlan == "CORSA_10K" && displayWeek >= 2) {
+                    }
+
+                    if (selectedPlan == "CORSA_10K" && displayWeek >= 2) {
                         Text(
                             text = "Da W2: 1 corsa/sett (Domenica) — Mar/Gio riservati a Volpe 2 (W2–W9)",
                             color = TextMuted,
-                            fontSize = 12.sp
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(bottom = 12.dp)
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
                     }
 
-                    val applyInteraction = remember { MutableInteractionSource() }
-                    Button(
+                    val btnLabel = when (selectedPlan) {
+                        "PALESTRA" -> when (selectedSeduta) {
+                            "ALL" -> "Carica Tutte e 3 le Sedute W$displayWeek"
+                            "CYCLETTE" -> "Carica Cyclette Z2 W$displayWeek"
+                            else -> "Carica Seduta $selectedSeduta W$displayWeek"
+                        }
+                        "VOLPE_2" -> when (selectedSeduta) {
+                            "A" -> "Carica Volpe 2 Martedì A W$displayWeek"
+                            "B" -> "Carica Volpe 2 Giovedì B W$displayWeek"
+                            else -> "Carica Volpe 2 W$displayWeek (A+B)"
+                        }
+                        "CORSA_10K" -> when {
+                            displayWeek >= 2 || selectedSeduta == "DOM" -> "Carica Lungo Domenica W$displayWeek"
+                            selectedSeduta == "MAR" -> "Carica Corsa Martedì W$displayWeek"
+                            else -> "Carica Corsa 10K W$displayWeek (Mar+Dom)"
+                        }
+                        else -> "Carica Tabella Volpe W$displayWeek"
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 12.dp)
+                            .solidGlassSurface(16.dp, tier = GlassTier.WELL)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f).padding(end = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.EventAvailable,
+                                contentDescription = null,
+                                tint = if (scheduleOnCalendar) planAccent else TextMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Pianifica nel calendario Garmin",
+                                color = TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        GlassSwitch(
+                            checked = scheduleOnCalendar,
+                            onCheckedChange = { scheduleOnCalendar = it }
+                        )
+                    }
+
+                    GlassPrimaryButton(
+                        text = btnLabel,
+                        icon = Icons.Rounded.Upload,
+                        isLoading = isApplyingWeek,
+                        loadingText = "Invio in corso a Garmin...",
+                        containerColor = if (selectedPlan == "CORSA_10K") Success else if (selectedPlan == "PALESTRA") Primary else Warning,
+                        contentColor = if (selectedPlan == "PALESTRA") OnPrimary else OnAccent,
                         onClick = {
                             if (!isApplyingWeek) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -463,7 +538,8 @@ fun WorkoutScreen(
                                     val res = garminClient.applyPlanWeek(
                                         plan = selectedPlan,
                                         week = displayWeek,
-                                        seduta = sedutaArg
+                                        seduta = sedutaArg,
+                                        scheduleCalendar = scheduleOnCalendar
                                     )
                                     if (res.isSuccess) {
                                         val info = res.getOrThrow()
@@ -485,74 +561,26 @@ fun WorkoutScreen(
                                 }
                             }
                         },
-                        interactionSource = applyInteraction,
-                        enabled = !isApplyingWeek,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Primary,
-                            disabledContainerColor = Primary.copy(alpha = 0.45f)
-                        ),
-                        shape = PillShape,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .softPressScale(applyInteraction)
-                    ) {
-                        if (isApplyingWeek) {
-                            CircularProgressIndicator(
-                                color = OnPrimary,
-                                modifier = Modifier.size(18.dp),
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Invio in corso a Garmin...",
-                                color = OnPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        } else {
-                            Icon(Icons.Default.Upload, contentDescription = null, tint = OnPrimary, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            val btnLabel = when (selectedPlan) {
-                                "PALESTRA" -> when (selectedSeduta) {
-                                    "ALL" -> "Carica Tutte e 3 le Sedute W$displayWeek"
-                                    "CYCLETTE" -> "Carica Cyclette Z2 W$displayWeek"
-                                    else -> "Carica Seduta $selectedSeduta W$displayWeek"
-                                }
-                                "VOLPE_2" -> when (selectedSeduta) {
-                                    "A" -> "Carica Volpe 2 Martedì A W$displayWeek"
-                                    "B" -> "Carica Volpe 2 Giovedì B W$displayWeek"
-                                    else -> "Carica Volpe 2 W$displayWeek (A+B)"
-                                }
-                                "CORSA_10K" -> when {
-                                    displayWeek >= 2 || selectedSeduta == "DOM" -> "Carica Lungo Domenica W$displayWeek"
-                                    selectedSeduta == "MAR" -> "Carica Corsa Martedì W$displayWeek"
-                                    else -> "Carica Corsa 10K W$displayWeek (Mar+Dom)"
-                                }
-                                else -> "Carica Tabella Volpe W$displayWeek"
-                            }
-                            Text(
-                                text = btnLabel,
-                                color = OnPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                style = TabularTextStyle,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
 
-        // Lista Allenamenti su Garmin
+        // Intestazione Lista Allenamenti su Garmin
         item(key = "section_title", contentType = "section_title") {
-            Text(
-                text = "Schede Attive su Garmin Connect",
-                color = TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
+            SectionLabel(
+                title = "SCHEDE ATTIVE SU GARMIN",
+                icon = Icons.Rounded.FitnessCenter,
+                trailing = {
+                    if (workouts.isNotEmpty()) {
+                        StatusPill(
+                            text = "${workouts.size} schede",
+                            color = Accent
+                        )
+                    }
+                },
+                modifier = Modifier.padding(top = 4.dp)
             )
         }
 
@@ -562,39 +590,32 @@ fun WorkoutScreen(
             }
         } else if (workouts.isEmpty()) {
             item(key = "empty", contentType = "empty") {
-                Surface(
-                    color = BgSurface,
-                    shape = SoftCardShape,
-                    border = BorderStroke(1.dp, BorderGlass),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                SolidGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(20.dp),
-                        horizontalAlignment = Alignment.Start
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            Icons.Default.FitnessCenter,
-                            contentDescription = null,
-                            tint = TextSubtle,
-                            modifier = Modifier.size(22.dp)
+                        SquircleIconBadge(
+                            icon = Icons.Rounded.FitnessCenter,
+                            tint = TextMuted,
+                            size = 44.dp,
+                            iconSize = 22.dp
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Nessun allenamento trovato su Garmin Connect.",
                             color = TextMuted,
                             fontSize = 14.sp
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = { refreshWorkouts(showBannerOnSuccess = true) },
-                            shape = PillShape,
-                            border = BorderStroke(1.dp, BorderSubtle),
-                            modifier = Modifier.heightIn(min = 44.dp)
-                        ) {
-                            Text("Ricarica da Garmin", color = Accent, fontSize = 13.sp)
-                        }
+                        GlassSecondaryButton(
+                            text = "Ricarica da Garmin",
+                            icon = Icons.Rounded.Refresh,
+                            tint = Accent,
+                            accentBorder = Accent,
+                            onClick = { refreshWorkouts(showBannerOnSuccess = true) }
+                        )
                     }
                 }
             }
@@ -605,9 +626,16 @@ fun WorkoutScreen(
                 contentType = { "workout_card" }
             ) { item ->
                 val cardInteraction = remember { MutableInteractionSource() }
+                val (sportIcon, sportColor) = when {
+                    item.sportType.contains("run", ignoreCase = true) -> Icons.AutoMirrored.Rounded.DirectionsRun to Success
+                    item.sportType.contains("cycl", ignoreCase = true) -> Icons.Rounded.PedalBike to Accent
+                    else -> Icons.Rounded.FitnessCenter to ElectricBlue
+                }
+
                 SolidGlassCard(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .animateItem()
                         .softPressScale(cardInteraction, pressedScale = 0.99f)
                         .clickable(interactionSource = cardInteraction, indication = null) {
                             isLoadingDetail = true
@@ -632,53 +660,33 @@ fun WorkoutScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.weight(1f).padding(end = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                val sportIcon = when {
-                                    item.sportType.contains("run", ignoreCase = true) -> Icons.Default.DirectionsRun
-                                    item.sportType.contains("cycl", ignoreCase = true) -> Icons.Default.PedalBike
-                                    else -> Icons.Default.FitnessCenter
-                                }
-                                Surface(
-                                    color = BgGlassPill,
-                                    shape = SoftInnerShape,
-                                    border = BorderStroke(1.dp, BorderGlass),
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = sportIcon,
-                                            contentDescription = null,
-                                            tint = Accent,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = item.workoutName,
-                                        color = TextPrimary,
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 15.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(modifier = Modifier.height(3.dp))
-                                    Text(
-                                        text = "${item.sportType} • ID ${item.workoutId}",
-                                        color = TextMuted,
-                                        fontSize = 12.sp,
-                                        style = MonoTabularTextStyle,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                            SquircleIconBadge(
+                                icon = sportIcon,
+                                tint = sportColor,
+                                size = 42.dp,
+                                iconSize = 20.dp
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = item.workoutName,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Text(
+                                    text = "${item.sportType} • ID ${item.workoutId}",
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                    style = MonoTabularTextStyle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
 
@@ -689,7 +697,9 @@ fun WorkoutScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedButton(
+                            GlassSecondaryButton(
+                                text = "Dettagli",
+                                icon = Icons.Rounded.Info,
                                 onClick = {
                                     isLoadingDetail = true
                                     coroutineScope.launch {
@@ -705,56 +715,28 @@ fun WorkoutScreen(
                                         isLoadingDetail = false
                                     }
                                 },
-                                shape = PillShape,
-                                border = BorderStroke(1.dp, BorderGlass),
-                                colors = ButtonDefaults.outlinedButtonColors(containerColor = BgGlassPill),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 44.dp)
-                            ) {
-                                Icon(Icons.Default.Info, contentDescription = null, tint = TextPrimary, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    "Dettagli",
-                                    color = TextPrimary,
-                                    fontSize = 12.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                                modifier = Modifier.weight(1f)
+                            )
 
-                            Button(
+                            GlassSecondaryButton(
+                                text = "Modifica AI",
+                                icon = Icons.Rounded.Edit,
+                                tint = Accent,
+                                accentBorder = Accent,
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onEditWithAi?.invoke(item.workoutName, item.workoutId)
                                 },
-                                shape = PillShape,
-                                colors = ButtonDefaults.buttonColors(containerColor = Accent.copy(alpha = 0.14f)),
-                                border = BorderStroke(1.dp, Accent.copy(alpha = 0.30f)),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                modifier = Modifier
-                                    .weight(1.15f)
-                                    .heightIn(min = 44.dp)
-                            ) {
-                                Icon(Icons.Default.Edit, contentDescription = null, tint = Accent, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    "Modifica AI",
-                                    color = Accent,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                                modifier = Modifier.weight(1.12f)
+                            )
 
-                            IconButton(
-                                onClick = { workoutToDelete = item },
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Icon(Icons.Default.Delete, contentDescription = "Elimina", tint = Danger.copy(alpha = 0.85f))
-                            }
+                            GlassIconButton(
+                                icon = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Elimina",
+                                tint = Danger,
+                                size = 44.dp,
+                                onClick = { workoutToDelete = item }
+                            )
                         }
                     }
                 }
@@ -771,14 +753,26 @@ fun WorkoutScreen(
         val item = workoutToDelete!!
         AlertDialog(
             onDismissRequest = { if (!isDeleting) workoutToDelete = null },
-            containerColor = BgSurface,
+            containerColor = BgSheet,
             shape = SoftDialogShape,
             title = {
-                Text(
-                    text = "Elimina Allenamento",
-                    color = Warning,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SquircleIconBadge(
+                        icon = Icons.Rounded.WarningAmber,
+                        tint = Warning,
+                        size = 34.dp,
+                        iconSize = 18.dp
+                    )
+                    Text(
+                        text = "Elimina Allenamento",
+                        color = Warning,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 18.sp
+                    )
+                }
             },
             text = {
                 Text(
@@ -789,7 +783,13 @@ fun WorkoutScreen(
                 )
             },
             confirmButton = {
-                Button(
+                GlassPrimaryButton(
+                    text = "Elimina",
+                    icon = Icons.Rounded.DeleteOutline,
+                    isLoading = isDeleting,
+                    loadingText = "Elimino...",
+                    containerColor = Danger,
+                    contentColor = OnAccent,
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         isDeleting = true
@@ -810,17 +810,8 @@ fun WorkoutScreen(
                             isDeleting = false
                             workoutToDelete = null
                         }
-                    },
-                    shape = PillShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = Danger),
-                    enabled = !isDeleting
-                ) {
-                    if (isDeleting) {
-                        CircularProgressIndicator(color = TextPrimary, modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text("Elimina", color = TextPrimary, fontWeight = FontWeight.SemiBold)
                     }
-                }
+                )
             },
             dismissButton = {
                 TextButton(
@@ -833,57 +824,88 @@ fun WorkoutScreen(
         )
     }
 
-    // Dialog Dettagli Allenamento
+    // ModalBottomSheet Dettagli Allenamento (Solid Glass opaco)
     if (selectedDetailWorkout != null || isLoadingDetail) {
-        AlertDialog(
+        ModalBottomSheet(
             onDismissRequest = {
                 selectedDetailWorkout = null
                 isLoadingDetail = false
             },
-            containerColor = BgSurface,
-            shape = SoftDialogShape,
-            title = {
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = BgSheet,
+            contentColor = TextPrimary,
+            scrimColor = Color(0x99000000)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = selectedDetailWorkout?.workoutName ?: "Caricamento...",
-                        color = TextPrimary,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                    )
-                    IconButton(
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SquircleIconBadge(
+                            icon = Icons.Rounded.FitnessCenter,
+                            tint = Accent,
+                            size = 40.dp,
+                            iconSize = 20.dp
+                        )
+                        Column {
+                            Text(
+                                text = selectedDetailWorkout?.workoutName ?: "Caricamento...",
+                                color = TextPrimary,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            selectedDetailWorkout?.let { detail ->
+                                Text(
+                                    text = "ID ${detail.workoutId} • ${detail.steps.size} passi",
+                                    color = TextMuted,
+                                    fontSize = 12.sp,
+                                    style = MonoTabularTextStyle
+                                )
+                            }
+                        }
+                    }
+                    GlassIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = "Chiudi",
+                        tint = TextMuted,
+                        size = 38.dp,
                         onClick = {
                             selectedDetailWorkout = null
                             isLoadingDetail = false
-                        },
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = "Chiudi", tint = TextMuted)
-                    }
+                        }
+                    )
                 }
-            },
-            text = {
+
                 if (isLoadingDetail) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(52.dp))
-                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(52.dp))
-                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(52.dp))
+                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(56.dp))
+                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(56.dp))
+                        SkeletonBox(modifier = Modifier.fillMaxWidth().height(56.dp))
                     }
                 } else if (selectedDetailWorkout != null) {
                     val detail = selectedDetailWorkout!!
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 420.dp),
+                            .heightIn(max = 380.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (detail.description.isNotBlank()) {
@@ -892,7 +914,7 @@ fun WorkoutScreen(
                                     text = detail.description,
                                     color = TextMuted,
                                     fontSize = 13.sp,
-                                    modifier = Modifier.padding(bottom = 6.dp)
+                                    modifier = Modifier.padding(bottom = 4.dp)
                                 )
                             }
                         }
@@ -910,100 +932,103 @@ fun WorkoutScreen(
                                 key = { "${it.stepOrder}_${it.exerciseName}_${it.stepType}" },
                                 contentType = { "step_item" }
                             ) { step ->
-                                Surface(
-                                    color = BgHover,
-                                    shape = SoftInnerShape,
-                                    border = BorderStroke(1.dp, BorderSubtle),
-                                    modifier = Modifier.fillMaxWidth()
+                                val stepColor = when (step.stepType) {
+                                    "recovery" -> Warning
+                                    "warmup" -> Success
+                                    "cooldown" -> ElectricBlue
+                                    else -> Accent
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .solidGlassSurface(16.dp, tier = GlassTier.WELL)
+                                        .padding(12.dp)
                                 ) {
-                                    Column(modifier = Modifier.padding(12.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Text(
-                                                text = when (step.stepType) {
-                                                    "warmup" -> "Riscaldamento #${step.stepOrder}"
-                                                    "cooldown" -> "Defaticamento #${step.stepOrder}"
-                                                    "recovery" -> "Recupero #${step.stepOrder}"
-                                                    else -> "Passo #${step.stepOrder}"
-                                                },
-                                                color = if (step.stepType == "recovery") Warning else Accent,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 13.sp,
-                                                style = TabularTextStyle,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                            )
-                                            val condText = when {
-                                                step.endCondition.contains("lap") -> "Tasto LAP"
-                                                step.endCondition.contains("time") -> "${step.endConditionValue.toInt()}s"
-                                                step.endCondition.contains("reps") || step.endCondition.contains("iteration") -> "${step.endConditionValue.toInt()} reps"
-                                                else -> step.endCondition
-                                            }
-                                            Text(
-                                                text = condText,
-                                                color = TextSubtle,
-                                                fontSize = 12.sp,
-                                                style = TabularTextStyle,
-                                                maxLines = 1
-                                            )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = when (step.stepType) {
+                                                "warmup" -> "Riscaldamento #${step.stepOrder}"
+                                                "cooldown" -> "Defaticamento #${step.stepOrder}"
+                                                "recovery" -> "Recupero #${step.stepOrder}"
+                                                else -> "Passo #${step.stepOrder}"
+                                            },
+                                            color = stepColor,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                            style = TabularTextStyle,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                        )
+                                        val condText = when {
+                                            step.endCondition.contains("lap") -> "Tasto LAP"
+                                            step.endCondition.contains("time") -> "${step.endConditionValue.toInt()}s"
+                                            step.endCondition.contains("reps") || step.endCondition.contains("iteration") -> "${step.endConditionValue.toInt()} reps"
+                                            else -> step.endCondition
                                         }
-                                        if (step.exerciseName.isNotBlank()) {
-                                            Spacer(modifier = Modifier.height(3.dp))
-                                            Text(
-                                                text = step.exerciseName,
-                                                color = TextPrimary,
-                                                fontWeight = FontWeight.Medium,
-                                                fontSize = 14.sp
-                                            )
-                                        }
-                                        if (step.weightKg != null && step.weightKg > 0) {
-                                            Text(
-                                                text = "Carico: ${step.weightKg} kg",
-                                                color = Success,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                style = TabularTextStyle
-                                            )
-                                        }
-                                        if (step.notes.isNotBlank()) {
-                                            Text(text = step.notes, color = TextMuted, fontSize = 11.sp)
-                                        }
+                                        Text(
+                                            text = condText,
+                                            color = TextSubtle,
+                                            fontSize = 12.sp,
+                                            style = MonoTabularTextStyle,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    if (step.exerciseName.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(3.dp))
+                                        Text(
+                                            text = step.exerciseName,
+                                            color = TextPrimary,
+                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 14.sp
+                                        )
+                                    }
+                                    if (step.weightKg != null && step.weightKg > 0) {
+                                        Text(
+                                            text = "Carico: ${step.weightKg} kg",
+                                            color = Success,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            style = MonoTabularTextStyle
+                                        )
+                                    }
+                                    if (step.notes.isNotBlank()) {
+                                        Text(text = step.notes, color = TextMuted, fontSize = 11.sp)
                                     }
                                 }
                             }
                         }
                     }
-                }
-            },
-            confirmButton = {
-                if (selectedDetailWorkout != null) {
-                    Button(
-                        onClick = {
-                            val detail = selectedDetailWorkout!!
-                            selectedDetailWorkout = null
-                            onEditWithAi?.invoke(detail.workoutName, detail.workoutId)
-                        },
-                        shape = PillShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = Primary)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, tint = OnPrimary, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Modifica con AI", color = OnPrimary, fontWeight = FontWeight.SemiBold)
+                        GlassSecondaryButton(
+                            text = "Chiudi",
+                            onClick = {
+                                selectedDetailWorkout = null
+                                isLoadingDetail = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassPrimaryButton(
+                            text = "Modifica con AI",
+                            icon = Icons.Rounded.Edit,
+                            onClick = {
+                                val d = selectedDetailWorkout!!
+                                selectedDetailWorkout = null
+                                onEditWithAi?.invoke(d.workoutName, d.workoutId)
+                            },
+                            modifier = Modifier.weight(1.4f)
+                        )
                     }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    selectedDetailWorkout = null
-                    isLoadingDetail = false
-                }) {
-                    Text("Chiudi", color = TextMuted)
-                }
             }
-        )
+        }
     }
 }

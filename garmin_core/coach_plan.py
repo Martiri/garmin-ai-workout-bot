@@ -2118,3 +2118,67 @@ def garmin_json_to_proposal(detail: dict[str, Any]) -> WorkoutProposal:
         description=w_desc,
         items=items,
     )
+
+
+_DAY_SHORT_IT = ("Lun", "Mar", "Mer", "Gio", "Ven", "Sab", "Dom")
+
+
+def resolve_plan_schedule_dates(
+    plan: str,
+    seduta: str,
+    week: int,
+    reference_date: Optional[Any] = None,
+    week_start_date: Optional[str] = None,
+) -> list[tuple[str, str]]:
+    """
+    Calcola le date (YYYY-MM-DD, etichetta breve es. 'Lun 28/12') su cui pianificare
+    una seduta nel calendario Garmin Connect in base al piano strutturato.
+    """
+    import datetime
+    from zoneinfo import ZoneInfo
+
+    plan_up = (plan or "PALESTRA").strip().upper()
+    sed_up = (seduta or "ALL").strip().upper()
+
+    if reference_date is None:
+        today = datetime.datetime.now(ZoneInfo("Europe/Rome")).date()
+    elif isinstance(reference_date, datetime.datetime):
+        today = reference_date.date()
+    elif isinstance(reference_date, str):
+        today = datetime.date.fromisoformat(reference_date.strip()[:10])
+    else:
+        today = reference_date
+
+    if week_start_date and str(week_start_date).strip():
+        base_d = datetime.date.fromisoformat(str(week_start_date).strip()[:10])
+        week_monday = base_d - datetime.timedelta(days=base_d.weekday())
+    elif today.weekday() == 6 and not (plan_up == "CORSA_10K" and sed_up == "DOM"):
+        # Domenica: pianifica per la settimana che inizia domani (lunedì)
+        week_monday = today + datetime.timedelta(days=1)
+    else:
+        week_monday = today - datetime.timedelta(days=today.weekday())
+
+    if plan_up in ("CYCLETTE", "CYCLETTE_Z2") or sed_up in ("CYCLETTE", "CYCLETTE_Z2"):
+        offsets = [0, 2, 4]  # Lun, Mer, Ven
+    elif plan_up == "PALESTRA":
+        offsets = {"A": [0], "B": [2], "C": [4]}.get(sed_up, [0, 2, 4])
+    elif plan_up == "VOLPE_2":
+        offsets = {"A": [1], "B": [3]}.get(sed_up, [1, 3])
+    elif plan_up == "VOLPE":
+        offsets = [1]  # Mar
+    elif plan_up == "CORSA_10K":
+        if sed_up == "MAR":
+            offsets = [1]
+        elif sed_up == "DOM":
+            offsets = [6]
+        else:
+            offsets = [1, 6] if int(week) == 1 else [6]
+    else:
+        offsets = []
+
+    result: list[tuple[str, str]] = []
+    for off in offsets:
+        target = week_monday + datetime.timedelta(days=off)
+        label = f"{_DAY_SHORT_IT[target.weekday()]} {target.strftime('%d/%m')}"
+        result.append((target.isoformat(), label))
+    return result

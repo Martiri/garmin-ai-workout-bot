@@ -573,6 +573,11 @@ class GarminWorkoutManager:
         client = self.connect()
         client.delete_workout(str(workout_id))
 
+    def schedule_workout(self, workout_id: int | str, date_str: str) -> dict[str, Any]:
+        """Pianifica un allenamento sul calendario Garmin Connect per la data YYYY-MM-DD."""
+        client = self.connect()
+        return client.schedule_workout(workout_id, date_str)
+
     def upload_proposal(
         self,
         proposal: WorkoutProposal,

@@ -298,6 +298,114 @@ class Corsa10KPlanTest(unittest.TestCase):
         self.assertEqual(res_w13["deletedIds"], [109, 111])
         self.assertEqual([c.args[0] for c in mock_delete_w13.call_args_list], [109, 111])
 
+    def test_resolve_plan_schedule_dates_and_sunday_rollover(self):
+        import datetime
+        from garmin_core.coach_plan import resolve_plan_schedule_dates
+
+        # Lunedì 2026-12-28
+        mon = datetime.date(2026, 12, 28)
+        self.assertEqual(
+            resolve_plan_schedule_dates("PALESTRA", "A", 1, reference_date=mon),
+            [("2026-12-28", "Lun 28/12")],
+        )
+        self.assertEqual(
+            resolve_plan_schedule_dates("PALESTRA", "B", 1, reference_date=mon),
+            [("2026-12-30", "Mer 30/12")],
+        )
+        self.assertEqual(
+            resolve_plan_schedule_dates("PALESTRA", "C", 1, reference_date=mon),
+            [("2027-01-01", "Ven 01/01")],
+        )
+        self.assertEqual(
+            resolve_plan_schedule_dates("CYCLETTE_Z2", "CYCLETTE", 1, reference_date=mon),
+            [("2026-12-28", "Lun 28/12"), ("2026-12-30", "Mer 30/12"), ("2027-01-01", "Ven 01/01")],
+        )
+        self.assertEqual(
+            resolve_plan_schedule_dates("VOLPE_2", "A", 1, reference_date=mon),
+            [("2026-12-29", "Mar 29/12")],
+        )
+        self.assertEqual(
+            resolve_plan_schedule_dates("VOLPE_2", "B", 1, reference_date=mon),
+            [("2026-12-31", "Gio 31/12")],
+        )
+        self.assertEqual(
+            resolve_plan_schedule_dates("VOLPE", "VOLPE", 9, reference_date=mon),
+            [("2026-12-29", "Mar 29/12")],
+        )
+        self.assertEqual(
+            resolve_plan_schedule_dates("CORSA_10K", "DOM", 2, reference_date=mon),
+            [("2027-01-03", "Dom 03/01")],
+        )
+
+        # Domenica 2026-12-27: rollover al lunedì successivo (tranne CORSA_10K DOM)
+        sun = datetime.date(2026, 12, 27)
+        self.assertEqual(
+            resolve_plan_schedule_dates("PALESTRA", "A", 1, reference_date=sun),
+            [("2026-12-28", "Lun 28/12")],
+        )
+        self.assertEqual(
+            resolve_plan_schedule_dates("CORSA_10K", "DOM", 2, reference_date=sun),
+            [("2026-12-27", "Dom 27/12")],
+        )
+
+        # week_start_date esplicito
+        self.assertEqual(
+            resolve_plan_schedule_dates("VOLPE_2", "B", 1, week_start_date="2027-01-06"),
+            [("2027-01-07", "Gio 07/01")],
+        )
+
+    def test_apply_plan_week_schedules_calendar_and_fail_safe(self):
+        fake_mgr = MagicMock()
+        id_counter = [100]
+
+        def _fake_upload(prop, replace_existing=True):
+            id_counter[0] += 1
+            return {"workoutId": id_counter[0], "workoutName": prop.workout_name}
+
+        fake_mgr.upload_proposal.side_effect = _fake_upload
+
+        with patch.object(main, "GarminWorkoutManager", return_value=fake_mgr):
+            # Default schedule_calendar=True
+            status, data = self._call_apply({
+                "plan": "PALESTRA",
+                "week": 1,
+                "seduta": "ALL",
+                "week_start_date": "2026-12-28",
+            })
+            self.assertEqual(status, "200 OK")
+            self.assertEqual(len(data["scheduled"]), 3)
+            self.assertEqual(
+                [(s["workout_id"], s["date"]) for s in data["scheduled"]],
+                [(101, "2026-12-28"), (102, "2026-12-30"), (103, "2027-01-01")],
+            )
+            self.assertIn("Calendario Garmin:", data["message"])
+
+            # schedule_calendar=False
+            fake_mgr.schedule_workout.reset_mock()
+            status_off, data_off = self._call_apply({
+                "plan": "VOLPE_2",
+                "week": 1,
+                "seduta": "A",
+                "schedule_calendar": False,
+                "week_start_date": "2026-12-28",
+            })
+            self.assertEqual(status_off, "200 OK")
+            self.assertEqual(data_off["scheduled"], [])
+            fake_mgr.schedule_workout.assert_not_called()
+
+            # Fail-safe se schedule_workout fallisce
+            fake_mgr.schedule_workout.side_effect = RuntimeError("Calendar API unavailable")
+            status_err, data_err = self._call_apply({
+                "plan": "VOLPE",
+                "week": 9,
+                "seduta": "VOLPE",
+                "week_start_date": "2026-12-28",
+            })
+            self.assertEqual(status_err, "200 OK")
+            self.assertEqual(len(data_err["workouts"]), 1)
+            self.assertEqual(data_err["scheduled"], [])
+            self.assertEqual(len(data_err["schedule_warnings"]), 1)
+
     def test_delete_workout_returns_200_ok(self):
         fake_mgr = MagicMock()
         raw = json.dumps({"workout_id": 12345}).encode("utf-8")

@@ -85,13 +85,15 @@ class GarminApiClient(private val context: Context) {
     data class ApplyWeekResult(
         val status: String,
         val message: String,
-        val workouts: List<String>
+        val workouts: List<String>,
+        val scheduledCount: Int = 0
     )
 
     suspend fun applyPlanWeek(
         plan: String,
         week: Int,
-        seduta: String = "ALL"
+        seduta: String = "ALL",
+        scheduleCalendar: Boolean = true
     ): Result<ApplyWeekResult> = withContext(Dispatchers.IO) {
         try {
             val payload = JSONObject().apply {
@@ -99,6 +101,7 @@ class GarminApiClient(private val context: Context) {
                 put("week", week)
                 put("seduta", seduta)
                 put("replace_existing", true)
+                put("schedule_calendar", scheduleCalendar)
             }
             val req = Request.Builder()
                 .url("$baseUrl/api/apply_plan_week")
@@ -117,11 +120,13 @@ class GarminApiClient(private val context: Context) {
                     wList.add(wArr.getString(i))
                 }
             }
+            val scheduledCount = json.optJSONArray("scheduled")?.length() ?: 0
             Result.success(
                 ApplyWeekResult(
                     status = json.optString("status", "ok"),
                     message = json.optString("message", "Settimana aggiornata con successo!"),
-                    workouts = wList
+                    workouts = wList,
+                    scheduledCount = scheduledCount
                 )
             )
         } catch (e: Exception) {
