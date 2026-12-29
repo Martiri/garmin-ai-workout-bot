@@ -148,6 +148,7 @@ class SyncStateStore(context: Context) {
             .remove(KEY_GOOGLE_EMAIL)
             .remove(KEY_DRIVE_FOLDER_ID)
             .remove(KEY_DRIVE_FILE_ID)
+            .remove(KEY_DRIVE_CHARTS_FILE_ID)
             .apply()
     }
 
@@ -163,6 +164,12 @@ class SyncStateStore(context: Context) {
 
     fun setDriveFileId(fileId: String) {
         securePrefs.edit().putString(KEY_DRIVE_FILE_ID, fileId.trim()).apply()
+    }
+
+    fun getDriveChartsFileId(): String = securePrefs.getString(KEY_DRIVE_CHARTS_FILE_ID, "").orEmpty()
+
+    fun setDriveChartsFileId(fileId: String) {
+        securePrefs.edit().putString(KEY_DRIVE_CHARTS_FILE_ID, fileId.trim()).apply()
     }
 
     fun getCustomWebClientId(): String = securePrefs.getString(KEY_CUSTOM_WEB_CLIENT_ID, "").orEmpty()
@@ -326,6 +333,7 @@ class SyncStateStore(context: Context) {
         private const val KEY_GOOGLE_EMAIL = "google_email"
         private const val KEY_DRIVE_FOLDER_ID = "drive_folder_id"
         private const val KEY_DRIVE_FILE_ID = "drive_file_id"
+        private const val KEY_DRIVE_CHARTS_FILE_ID = "drive_charts_file_id"
         private const val KEY_CUSTOM_WEB_CLIENT_ID = "custom_web_client_id"
 
         private const val KEY_DAILY_SYNC_ENABLED = "daily_sync_enabled"

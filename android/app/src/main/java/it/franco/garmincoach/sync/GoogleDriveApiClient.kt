@@ -40,31 +40,52 @@ class GoogleDriveApiClient(
         .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    suspend fun uploadOrOverwriteBriefing(jsonContent: String): DriveUploadResult = withContext(Dispatchers.IO) {
+    suspend fun uploadOrOverwriteBriefing(jsonContent: String): DriveUploadResult =
+        uploadOrOverwriteJsonFile(
+            fileName = FILE_NAME,
+            jsonContent = jsonContent,
+            getCachedId = { store.getDriveFileId() },
+            setCachedId = { store.setDriveFileId(it) }
+        )
+
+    suspend fun uploadOrOverwriteActivityCharts(jsonContent: String): DriveUploadResult =
+        uploadOrOverwriteJsonFile(
+            fileName = CHARTS_FILE_NAME,
+            jsonContent = jsonContent,
+            getCachedId = { store.getDriveChartsFileId() },
+            setCachedId = { store.setDriveChartsFileId(it) }
+        )
+
+    private suspend fun uploadOrOverwriteJsonFile(
+        fileName: String,
+        jsonContent: String,
+        getCachedId: () -> String,
+        setCachedId: (String) -> Unit
+    ): DriveUploadResult = withContext(Dispatchers.IO) {
         val bytesCount = jsonContent.toByteArray(StandardCharsets.UTF_8).size
         executeWithAuthRetry { accessToken ->
-            val cachedFileId = store.getDriveFileId()
+            val cachedFileId = getCachedId()
             if (cachedFileId.isNotBlank()) {
-                val patchOutcome = tryPatchExistingFile(accessToken, cachedFileId, jsonContent, bytesCount)
+                val patchOutcome = tryPatchExistingFile(accessToken, cachedFileId, fileName, jsonContent, bytesCount)
                 if (patchOutcome != null) {
                     return@executeWithAuthRetry patchOutcome
                 }
                 // File eliminato manualmente da Drive -> azzera cache e cerca/ricrea
-                store.setDriveFileId("")
+                setCachedId("")
             }
 
             val folderId = ensureFolderId(accessToken)
-            val existingId = findFileIdInFolder(accessToken, folderId, FILE_NAME)
+            val existingId = findFileIdInFolder(accessToken, folderId, fileName)
             if (!existingId.isNullOrBlank()) {
-                val patched = tryPatchExistingFile(accessToken, existingId, jsonContent, bytesCount)
+                val patched = tryPatchExistingFile(accessToken, existingId, fileName, jsonContent, bytesCount)
                 if (patched != null) {
-                    store.setDriveFileId(patched.fileId)
+                    setCachedId(patched.fileId)
                     return@executeWithAuthRetry patched
                 }
             }
 
-            val created = createMultipartFile(accessToken, folderId, jsonContent, bytesCount)
-            store.setDriveFileId(created.fileId)
+            val created = createMultipartFile(accessToken, folderId, fileName, jsonContent, bytesCount)
+            setCachedId(created.fileId)
             created
         }
     }
@@ -193,6 +214,7 @@ class GoogleDriveApiClient(
     private fun tryPatchExistingFile(
         accessToken: String,
         fileId: String,
+        fileName: String,
         jsonContent: String,
         bytesCount: Int
     ): DriveUploadResult? {
@@ -210,14 +232,14 @@ class GoogleDriveApiClient(
         return httpClient.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
             if (resp.code == 404) return@use null
-            throwIfDriveError(resp, body, "aggiornamento $FILE_NAME")
+            throwIfDriveError(resp, body, "aggiornamento $fileName")
             val obj = JSONObject(body)
             if (obj.optBoolean("trashed", false)) {
                 return@use null
             }
             DriveUploadResult(
                 fileId = obj.optString("id", fileId),
-                fileName = obj.optString("name", FILE_NAME),
+                fileName = obj.optString("name", fileName),
                 modifiedTime = obj.optString("modifiedTime", ""),
                 bytesUploaded = bytesCount,
                 createdNewFile = false
@@ -228,11 +250,12 @@ class GoogleDriveApiClient(
     private fun createMultipartFile(
         accessToken: String,
         folderId: String,
+        fileName: String,
         jsonContent: String,
         bytesCount: Int
     ): DriveUploadResult {
         val metadataJson = JSONObject()
-            .put("name", FILE_NAME)
+            .put("name", fileName)
             .put("mimeType", "application/json")
             .put("parents", JSONArray().put(folderId))
             .toString()
@@ -256,11 +279,11 @@ class GoogleDriveApiClient(
 
         return httpClient.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            throwIfDriveError(resp, body, "creazione $FILE_NAME")
+            throwIfDriveError(resp, body, "creazione $fileName")
             val obj = JSONObject(body)
             DriveUploadResult(
                 fileId = obj.optString("id", ""),
-                fileName = obj.optString("name", FILE_NAME),
+                fileName = obj.optString("name", fileName),
                 modifiedTime = obj.optString("modifiedTime", ""),
                 bytesUploaded = bytesCount,
                 createdNewFile = true
@@ -290,6 +313,7 @@ class GoogleDriveApiClient(
     companion object {
         const val FOLDER_NAME = "GarminAICoach"
         const val FILE_NAME = "garmin_coach_briefing.json"
+        const val CHARTS_FILE_NAME = "garmin_activity_charts.json"
         private const val FOLDER_MIME_TYPE = "application/vnd.google-apps.folder"
         private const val FILES_API_URL = "https://www.googleapis.com/drive/v3/files"
         private const val UPLOAD_FILES_API_URL = "https://www.googleapis.com/upload/drive/v3/files"

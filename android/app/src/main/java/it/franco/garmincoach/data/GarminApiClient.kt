@@ -178,16 +178,51 @@ class GarminApiClient(private val context: Context) {
             avgRespiration = json.optDouble("avg_respiration", 0.0),
             hrvRmssd = json.optDouble("hrv_rmssd", 0.0),
             hrvStatus = json.optString("hrv_status", ""),
+            hrvWeeklyAvg = json.optDouble("hrv_weekly_avg", 0.0),
+            hrv5MinHigh = json.optInt("hrv_5min_high", 0),
+            hrvBaselineLow = json.optInt("hrv_baseline_low", 0),
+            hrvBaselineUpper = json.optInt("hrv_baseline_upper", 0),
+            hrvFeedback = json.optString("hrv_feedback", ""),
+            sleepScoreFeedback = json.optString("sleep_score_feedback", ""),
+            sleepScoreInsight = json.optString("sleep_score_insight", ""),
+            sleepNeedMin = json.optInt("sleep_need_min", 0),
+            nextSleepNeedMin = json.optInt("next_sleep_need_min", 0),
+            awakeCount = json.optInt("awake_count", 0),
+            restlessMoments = json.optInt("restless_moments", 0),
+            avgSleepStress = json.optDouble("avg_sleep_stress", 0.0),
+            avgSleepHr = json.optInt("avg_sleep_hr", 0),
+            sleepBbChange = json.optInt("sleep_bb_change", 0),
+            napMin = json.optInt("nap_min", 0),
+            hydrationMl = json.optInt("hydration_ml", 0),
+            hydrationGoalMl = json.optInt("hydration_goal_ml", 0),
+            sweatLossMl = json.optInt("sweat_loss_ml", 0),
             restingHrBpm = json.optLong("resting_hr", 0L),
             vo2Max = json.optDouble("vo2_max", 0.0),
             steps = json.optLong("steps", 0L),
+            stepGoal = json.optInt("step_goal", 0),
+            floorsAscended = json.optDouble("floors_ascended", 0.0),
+            floorsDescended = json.optDouble("floors_descended", 0.0),
+            activeMin = json.optInt("active_min", 0),
+            highlyActiveMin = json.optInt("highly_active_min", 0),
+            sedentaryMin = json.optInt("sedentary_min", 0),
             activeCalories = json.optDouble("active_calories", 0.0),
             distanceMeters = json.optDouble("distance_meters", 0.0),
             bodyBatteryHigh = json.optInt("body_battery_high", 0),
             bodyBatteryLow = json.optInt("body_battery_low", 0),
             bodyBatteryCurrent = json.optInt("body_battery_current", 0),
+            bodyBatteryAtWake = json.optInt("body_battery_at_wake", 0),
+            bodyBatteryCharged = json.optInt("body_battery_charged", 0),
+            bodyBatteryDrained = json.optInt("body_battery_drained", 0),
+            bodyBatteryFeedback = json.optString("body_battery_feedback", ""),
             avgStress = json.optInt("avg_stress", 0),
             maxStress = json.optInt("max_stress", 0),
+            stressQualifier = json.optString("stress_qualifier", ""),
+            stressRestMin = json.optInt("stress_rest_min", 0),
+            stressLowMin = json.optInt("stress_low_min", 0),
+            stressMediumMin = json.optInt("stress_medium_min", 0),
+            stressHighMin = json.optInt("stress_high_min", 0),
+            stressActivityMin = json.optInt("stress_activity_min", 0),
+            stressPct = json.optDouble("stress_pct", 0.0),
             minHr = json.optInt("min_hr", 0),
             maxHr = json.optInt("max_hr", 0),
             moderateIntensityMin = json.optInt("moderate_intensity_min", 0),
@@ -247,13 +282,54 @@ class GarminApiClient(private val context: Context) {
         }
     }
 
-    suspend fun getRecentActivities(
-        days: Int = 7,
-        limit: Int = 15
-    ): Result<List<RecentActivityModel>> = withContext(Dispatchers.IO) {
+    suspend fun fetchTrainingProfile(): Result<String> = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder()
-                .url("$baseUrl/api/activities?days=$days&limit=$limit")
+                .url("$baseUrl/api/training_profile")
+                .get()
+                .build()
+            val resp = briefingHttpClient.newCall(req).execute()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Errore fetch training profile: ${resp.code}"))
+            }
+            Result.success(JSONObject(body).toString())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchActivityCharts(
+        days: Int = 14,
+        limit: Int = 12,
+        maxPoints: Int = 80,
+        intradayDays: Int = 3
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url("$baseUrl/api/activity_charts?days=$days&limit=$limit&max_points=$maxPoints&intraday_days=$intradayDays")
+                .get()
+                .build()
+            val resp = briefingHttpClient.newCall(req).execute()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Errore fetch activity charts: ${resp.code}"))
+            }
+            Result.success(JSONObject(body).toString())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun getRecentActivities(
+        days: Int = 14,
+        limit: Int = 20,
+        includeLaps: Boolean = true
+    ): Result<List<RecentActivityModel>> = withContext(Dispatchers.IO) {
+        try {
+            val lapsParam = if (includeLaps) "1" else "0"
+            val req = Request.Builder()
+                .url("$baseUrl/api/activities?days=$days&limit=$limit&include_laps=$lapsParam")
                 .get()
                 .build()
             val resp = briefingHttpClient.newCall(req).execute()
@@ -281,7 +357,10 @@ class GarminApiClient(private val context: Context) {
                         anaerobicTe = obj.optDouble("anaerobic_te", 0.0),
                         trainingLoad = obj.optDouble("training_load", 0.0),
                         dynamicsJson = obj.optJSONObject("dynamics")?.toString().orEmpty(),
-                        strengthSetsJson = obj.optJSONArray("strength_sets")?.toString().orEmpty()
+                        strengthSetsJson = obj.optJSONArray("strength_sets")?.toString().orEmpty(),
+                        lapsJson = obj.optJSONArray("laps")?.toString().orEmpty(),
+                        splitSummariesJson = obj.optJSONArray("split_summaries")?.toString().orEmpty(),
+                        strengthTimelineJson = obj.optJSONArray("strength_timeline")?.toString().orEmpty()
                     )
                 )
             }
@@ -451,16 +530,51 @@ class GarminApiClient(private val context: Context) {
         val avgRespiration: Double,
         val hrvRmssd: Double,
         val hrvStatus: String = "",
+        val hrvWeeklyAvg: Double = 0.0,
+        val hrv5MinHigh: Int = 0,
+        val hrvBaselineLow: Int = 0,
+        val hrvBaselineUpper: Int = 0,
+        val hrvFeedback: String = "",
+        val sleepScoreFeedback: String = "",
+        val sleepScoreInsight: String = "",
+        val sleepNeedMin: Int = 0,
+        val nextSleepNeedMin: Int = 0,
+        val awakeCount: Int = 0,
+        val restlessMoments: Int = 0,
+        val avgSleepStress: Double = 0.0,
+        val avgSleepHr: Int = 0,
+        val sleepBbChange: Int = 0,
+        val napMin: Int = 0,
+        val hydrationMl: Int = 0,
+        val hydrationGoalMl: Int = 0,
+        val sweatLossMl: Int = 0,
         val restingHrBpm: Long,
         val vo2Max: Double,
         val steps: Long,
+        val stepGoal: Int = 0,
+        val floorsAscended: Double = 0.0,
+        val floorsDescended: Double = 0.0,
+        val activeMin: Int = 0,
+        val highlyActiveMin: Int = 0,
+        val sedentaryMin: Int = 0,
         val activeCalories: Double,
         val distanceMeters: Double,
         val bodyBatteryHigh: Int = 0,
         val bodyBatteryLow: Int = 0,
         val bodyBatteryCurrent: Int = 0,
+        val bodyBatteryAtWake: Int = 0,
+        val bodyBatteryCharged: Int = 0,
+        val bodyBatteryDrained: Int = 0,
+        val bodyBatteryFeedback: String = "",
         val avgStress: Int = 0,
         val maxStress: Int = 0,
+        val stressQualifier: String = "",
+        val stressRestMin: Int = 0,
+        val stressLowMin: Int = 0,
+        val stressMediumMin: Int = 0,
+        val stressHighMin: Int = 0,
+        val stressActivityMin: Int = 0,
+        val stressPct: Double = 0.0,
         val minHr: Int = 0,
         val maxHr: Int = 0,
         val moderateIntensityMin: Int = 0,
@@ -485,6 +599,9 @@ class GarminApiClient(private val context: Context) {
         val anaerobicTe: Double,
         val trainingLoad: Double,
         val dynamicsJson: String = "",
-        val strengthSetsJson: String = ""
+        val strengthSetsJson: String = "",
+        val lapsJson: String = "",
+        val splitSummariesJson: String = "",
+        val strengthTimelineJson: String = ""
     )
 }

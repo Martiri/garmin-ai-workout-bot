@@ -286,10 +286,10 @@ fun DriveSyncScreen(modifier: Modifier = Modifier) {
                     }
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Destinazione: ${GoogleDriveApiClient.FOLDER_NAME}/${GoogleDriveApiClient.FILE_NAME}",
+                        text = "Destinazione: ${GoogleDriveApiClient.FOLDER_NAME}/${GoogleDriveApiClient.FILE_NAME} + ${GoogleDriveApiClient.CHARTS_FILE_NAME}",
                         color = TextSubtle,
                         fontSize = 12.sp,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                     if (snapshot.effectiveWebClientId.isBlank()) {

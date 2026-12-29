@@ -97,8 +97,9 @@ class BriefingAggregatorTest {
         assertFalse(jsonStr.contains("strength_weights"))
 
         val root = JSONObject(jsonStr)
-        assertEquals(1, root.getInt("schema_version"))
+        assertEquals(2, root.getInt("schema_version"))
         assertEquals("AUTO_0600", root.getString("trigger"))
+        assertEquals("garmin_activity_charts.json", root.getString("charts_file"))
 
         val weekly = root.getJSONObject("weekly_plan_state")
         assertEquals("PALESTRA", weekly.getString("active_plan"))
@@ -127,7 +128,7 @@ class BriefingAggregatorTest {
         assertEquals(7.75, avg.getDouble("sleep_hours"), 0.01)
         assertEquals(60.2, avg.getDouble("hrv_rmssd_ms"), 0.01)
 
-        val acts = root.getJSONArray("recent_activities_7d")
+        val acts = root.getJSONArray("recent_activities_14d")
         assertEquals(1, acts.length())
         assertEquals(60.0, acts.getJSONObject(0).getDouble("duration_min"), 0.01)
     }
@@ -202,11 +203,118 @@ class BriefingAggregatorTest {
         )
 
         val root = JSONObject(jsonStr)
-        val acts = root.getJSONArray("recent_activities_7d")
+        val acts = root.getJSONArray("recent_activities_14d")
         assertEquals(2, acts.length())
         assertEquals(168.5, acts.getJSONObject(0).getJSONObject("dynamics").getDouble("avg_cadence_spm"), 0.01)
         assertEquals(74.0, acts.getJSONObject(0).getJSONObject("dynamics").getDouble("stamina_end_pct"), 0.01)
         assertEquals(20.0, acts.getJSONObject(1).getJSONArray("strength_sets").getJSONObject(0).getDouble("max_weight_kg"), 0.01)
+    }
+
+    @Test
+    fun `includes athlete physiology, enriched wellness, laps and builds activity charts json`() {
+        val garminDay = GarminApiClient.DailyWellnessData(
+            date = "2026-12-29",
+            sleepScore = 83,
+            sleepDurationSeconds = 28440L,
+            sleepStartEpoch = 1L,
+            sleepEndEpoch = 2L,
+            deepSleepSeconds = 3900L,
+            lightSleepSeconds = 19500L,
+            remSleepSeconds = 5040L,
+            awakeSeconds = 300L,
+            avgRespiration = 15.0,
+            hrvRmssd = 37.0,
+            hrvStatus = "BALANCED",
+            hrvWeeklyAvg = 33.0,
+            hrvBaselineLow = 32,
+            hrvBaselineUpper = 42,
+            sleepNeedMin = 500,
+            hydrationMl = 2250,
+            hydrationGoalMl = 3249,
+            sweatLossMl = 449,
+            restingHrBpm = 67L,
+            vo2Max = 0.0,
+            steps = 9445L,
+            stepGoal = 3700,
+            activeCalories = 614.0,
+            distanceMeters = 8294.0,
+            bodyBatteryHigh = 77,
+            avgStress = 25,
+            stressQualifier = "BALANCED",
+            stressHighMin = 7
+        )
+        val runActivity = GarminApiClient.RecentActivityModel(
+            activityId = 999L,
+            name = "Volpe W9",
+            sportType = "running",
+            startLocal = "2026-12-29 18:22:00",
+            date = "2026-12-29",
+            durationSeconds = 2488,
+            distanceMeters = 5077.0,
+            calories = 435.0,
+            avgHr = 167,
+            maxHr = 210,
+            aerobicTe = 3.5,
+            anaerobicTe = 3.5,
+            trainingLoad = 233.3,
+            lapsJson = """[{"lap":1,"pace":"6:47","avg_hr":116}]""",
+            splitSummariesJson = """[{"type":"INTERVAL_ACTIVE","count":4}]"""
+        )
+        val profileJson = """{
+            "vo2_max":{"running_precise":45.6},
+            "lactate_threshold":{"pace_min_km":"5:24","hr_bpm":190,"power_w":313},
+            "training_readiness":{"daily_7d":[{"date":"2026-12-29","morning_score":50,"recovery_time_hours":55.5}]},
+            "training_load_history_28d":[{"date":"2026-12-29","acute":817,"chronic":387,"acwr":2.1,"status":"OVERREACHING_5"}],
+            "scheduled_calendar":[{"date":"2027-01-03","name":"Domenica - Lungo 10K (W1)"}]
+        }"""
+        val chartsRaw = """{
+            "channels_legend":{"hr":"heart rate (bpm)"},
+            "activities":[{"activity_id":999,"series":{"hr":[140,160]}}],
+            "intraday_wellness":[{"date":"2026-12-29","steps_by_hour":[0,0,0,0,0,0,0,0,550]}]
+        }"""
+        val input = BriefingAggregator.BriefingInput(
+            trigger = DriveSyncScheduler.TRIGGER_MANUAL,
+            generatedAt = ZonedDateTime.of(2026, 12, 29, 20, 0, 0, 0, ZoneId.of("Europe/Rome")),
+            wellnessDays = listOf(garminDay),
+            wellnessOk = true,
+            recentActivities = listOf(runActivity),
+            activitiesOk = true,
+            weeklyPlanState = SyncStateStore.WeeklyPlanState("CORSA_10K", 1, "ALL", ""),
+            trainingProfileJson = profileJson,
+            trainingProfileOk = true,
+            activityChartsJson = chartsRaw,
+            activityChartsOk = true
+        )
+
+        val briefing = JSONObject(BriefingAggregator.buildBriefingJson(input))
+        assertEquals(2, briefing.getInt("schema_version"))
+        assertEquals("ok", briefing.getJSONObject("sources").getString("garmin_training_profile"))
+        assertEquals("ok", briefing.getJSONObject("sources").getString("garmin_activity_charts"))
+        assertEquals(45.6, briefing.getJSONObject("athlete_physiology").getJSONObject("vo2_max").getDouble("running_precise"), 0.01)
+        assertEquals("5:24", briefing.getJSONObject("athlete_physiology").getJSONObject("lactate_threshold").getString("pace_min_km"))
+        assertFalse(briefing.getJSONObject("athlete_physiology").has("scheduled_calendar"))
+        assertEquals(1, briefing.getJSONObject("weekly_plan_state").getJSONArray("scheduled_calendar").length())
+
+        val today = briefing.getJSONObject("recovery_7d").getJSONArray("daily").getJSONObject(0)
+        assertEquals(2250, today.getInt("hydration_ml"))
+        assertEquals(3249, today.getInt("hydration_goal_ml"))
+        assertEquals(3700, today.getInt("step_goal"))
+        assertEquals("BALANCED", today.getString("stress_qualifier"))
+        assertEquals(50, today.getInt("readiness_morning"))
+        assertEquals(55.5, today.getDouble("recovery_time_h"), 0.01)
+        assertEquals(2.1, today.getDouble("acwr"), 0.01)
+        assertEquals(2250, briefing.getJSONObject("recovery_7d").getJSONObject("averages").getInt("hydration_ml"))
+
+        val act0 = briefing.getJSONArray("recent_activities_14d").getJSONObject(0)
+        assertEquals("6:47", act0.getJSONArray("laps").getJSONObject(0).getString("pace"))
+        assertEquals("INTERVAL_ACTIVE", act0.getJSONArray("split_summaries").getJSONObject(0).getString("type"))
+
+        val chartsStr = BriefingAggregator.buildActivityChartsJson(input)!!
+        val charts = JSONObject(chartsStr)
+        assertEquals(1, charts.getInt("schema_version"))
+        assertEquals("garmin_coach_briefing.json", charts.getString("briefing_file"))
+        assertEquals(1, charts.getJSONArray("activities").length())
+        assertEquals(1, charts.getJSONArray("intraday_wellness").length())
     }
 
     @Test

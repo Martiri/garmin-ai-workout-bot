@@ -30,28 +30,107 @@ object BriefingAggregator {
         val activitiesOk: Boolean = false,
         val plannedWorkouts: List<GarminApiClient.WorkoutItemModel> = emptyList(),
         val workoutsOk: Boolean = false,
-        val weeklyPlanState: SyncStateStore.WeeklyPlanState
+        val weeklyPlanState: SyncStateStore.WeeklyPlanState,
+        val trainingProfileJson: String = "",
+        val trainingProfileOk: Boolean = false,
+        val activityChartsJson: String = "",
+        val activityChartsOk: Boolean = false
     )
 
     fun buildBriefingJson(input: BriefingInput): String {
         val root = JSONObject()
-        root.put("schema_version", 1)
+        root.put("schema_version", 2)
         root.put("generated_at", input.generatedAt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
         root.put("timezone", input.generatedAt.zone.id)
         root.put("trigger", input.trigger)
+        root.put("charts_file", GoogleDriveApiClient.CHARTS_FILE_NAME)
 
+        val chartsSource = when {
+            input.activityChartsOk && input.activityChartsJson.isNotBlank() -> "ok"
+            input.activityChartsJson.isBlank() && !input.activityChartsOk -> "skipped"
+            else -> "error"
+        }
         val sources = JSONObject()
             .put("garmin_wellness", if (input.wellnessOk) "ok" else "error")
+            .put("garmin_training_profile", if (input.trainingProfileOk) "ok" else "error")
             .put("garmin_activities", if (input.activitiesOk) "ok" else "error")
+            .put("garmin_activity_charts", chartsSource)
             .put("garmin_workouts", if (input.workoutsOk) "ok" else "error")
             .put("health_connect", input.healthConnectResult.status)
         root.put("sources", sources)
 
-        root.put("weekly_plan_state", buildWeeklyPlanJson(input.weeklyPlanState, input.plannedWorkouts))
-        root.put("recovery_7d", buildRecoveryJson(input.wellnessDays, input.healthConnectResult.dailyByDate))
-        root.put("recent_activities_7d", buildActivitiesJson(input.recentActivities))
+        val profileObj = if (input.trainingProfileJson.isNotBlank()) {
+            runCatching { JSONObject(input.trainingProfileJson) }.getOrNull()
+        } else {
+            null
+        }
+        val scheduledCalendar = profileObj?.optJSONArray("scheduled_calendar")
+
+        val weeklyObj = buildWeeklyPlanJson(input.weeklyPlanState, input.plannedWorkouts)
+        if (scheduledCalendar != null && scheduledCalendar.length() > 0) {
+            weeklyObj.put("scheduled_calendar", scheduledCalendar)
+        }
+        root.put("weekly_plan_state", weeklyObj)
+
+        if (profileObj != null && profileObj.length() > 0) {
+            val physiologyObj = JSONObject(profileObj.toString())
+            physiologyObj.remove("scheduled_calendar")
+            root.put("athlete_physiology", physiologyObj)
+        }
+
+        val readinessByDate = mutableMapOf<String, JSONObject>()
+        profileObj?.optJSONObject("training_readiness")?.optJSONArray("daily_7d")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val d = obj.optString("date", "")
+                if (d.isNotBlank()) readinessByDate[d] = obj
+            }
+        }
+        val loadByDate = mutableMapOf<String, JSONObject>()
+        profileObj?.optJSONArray("training_load_history_28d")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val d = obj.optString("date", "")
+                if (d.isNotBlank()) loadByDate[d] = obj
+            }
+        }
+
+        root.put(
+            "recovery_7d",
+            buildRecoveryJson(
+                garminDays = input.wellnessDays,
+                hcByDate = input.healthConnectResult.dailyByDate,
+                readinessByDate = readinessByDate,
+                loadByDate = loadByDate
+            )
+        )
+        root.put("recent_activities_14d", buildActivitiesJson(input.recentActivities))
 
         return root.toString()
+    }
+
+    fun buildActivityChartsJson(input: BriefingInput): String? {
+        if (input.activityChartsJson.isBlank()) return null
+        val rawObj = runCatching { JSONObject(input.activityChartsJson) }.getOrNull() ?: return null
+        val actsArr = rawObj.optJSONArray("activities") ?: JSONArray()
+        val intradayArr = rawObj.optJSONArray("intraday_wellness") ?: JSONArray()
+        if (actsArr.length() == 0 && intradayArr.length() == 0) return null
+
+        val out = JSONObject()
+            .put("schema_version", 1)
+            .put("generated_at", input.generatedAt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME))
+            .put("timezone", input.generatedAt.zone.id)
+            .put("trigger", input.trigger)
+            .put("briefing_file", GoogleDriveApiClient.FILE_NAME)
+
+        rawObj.optJSONObject("channels_legend")?.let { legend ->
+            out.put("channels_legend", legend)
+        }
+        out.put("activities", actsArr)
+        if (intradayArr.length() > 0) {
+            out.put("intraday_wellness", intradayArr)
+        }
+        return out.toString()
     }
 
     private fun buildWeeklyPlanJson(
@@ -134,7 +213,9 @@ object BriefingAggregator {
 
     private fun buildRecoveryJson(
         garminDays: List<GarminApiClient.DailyWellnessData>,
-        hcByDate: Map<String, HealthConnectReader.DailyHealthConnectRecovery>
+        hcByDate: Map<String, HealthConnectReader.DailyHealthConnectRecovery>,
+        readinessByDate: Map<String, JSONObject> = emptyMap(),
+        loadByDate: Map<String, JSONObject> = emptyMap()
     ): JSONObject {
         val garminByDate = garminDays
             .filter { it.date.isNotBlank() }
@@ -152,6 +233,8 @@ object BriefingAggregator {
         val stepsVals = mutableListOf<Long>()
         val bbHighVals = mutableListOf<Int>()
         val stressVals = mutableListOf<Int>()
+        val hydrationVals = mutableListOf<Int>()
+        val stressHighVals = mutableListOf<Int>()
 
         for (date in allDates) {
             val g = garminByDate[date]
@@ -211,6 +294,8 @@ object BriefingAggregator {
             if (steps > 0L) stepsVals.add(steps)
             if (bbHigh > 0) bbHighVals.add(bbHigh)
             if (avgStress > 0) stressVals.add(avgStress)
+            if ((g?.hydrationMl ?: 0) > 0) hydrationVals.add(g!!.hydrationMl)
+            if ((g?.stressHighMin ?: 0) > 0) stressHighVals.add(g!!.stressHighMin)
 
             val dayObj = JSONObject()
                 .put("date", date)
@@ -235,6 +320,66 @@ object BriefingAggregator {
                 .put("vigorous_min", g?.vigorousIntensityMin ?: 0)
                 .put("avg_respiration", round1(g?.avgRespiration ?: 0.0))
 
+            if (g != null) {
+                if (g.hrvWeeklyAvg > 0.0) dayObj.put("hrv_weekly_avg_ms", round1(g.hrvWeeklyAvg))
+                if (g.hrv5MinHigh > 0) dayObj.put("hrv_5min_high_ms", g.hrv5MinHigh)
+                if (g.hrvBaselineLow > 0) dayObj.put("hrv_baseline_low", g.hrvBaselineLow)
+                if (g.hrvBaselineUpper > 0) dayObj.put("hrv_baseline_upper", g.hrvBaselineUpper)
+                if (g.hrvFeedback.isNotBlank()) dayObj.put("hrv_feedback", g.hrvFeedback)
+
+                if (g.sleepScoreFeedback.isNotBlank()) dayObj.put("sleep_score_feedback", g.sleepScoreFeedback)
+                if (g.sleepScoreInsight.isNotBlank()) dayObj.put("sleep_score_insight", g.sleepScoreInsight)
+                if (g.sleepNeedMin > 0) dayObj.put("sleep_need_min", g.sleepNeedMin)
+                if (g.nextSleepNeedMin > 0) dayObj.put("next_sleep_need_min", g.nextSleepNeedMin)
+                if (g.awakeCount > 0) dayObj.put("awake_count", g.awakeCount)
+                if (g.restlessMoments > 0) dayObj.put("restless_moments", g.restlessMoments)
+                if (g.avgSleepStress > 0.0) dayObj.put("avg_sleep_stress", round1(g.avgSleepStress))
+                if (g.avgSleepHr > 0) dayObj.put("avg_sleep_hr", g.avgSleepHr)
+                if (g.sleepBbChange != 0) dayObj.put("sleep_bb_change", g.sleepBbChange)
+                if (g.napMin > 0) dayObj.put("nap_min", g.napMin)
+
+                if (g.hydrationMl > 0) dayObj.put("hydration_ml", g.hydrationMl)
+                if (g.hydrationGoalMl > 0) dayObj.put("hydration_goal_ml", g.hydrationGoalMl)
+                if (g.sweatLossMl > 0) dayObj.put("sweat_loss_ml", g.sweatLossMl)
+
+                if (g.stepGoal > 0) dayObj.put("step_goal", g.stepGoal)
+                if (g.floorsAscended > 0.0) dayObj.put("floors_ascended", round1(g.floorsAscended))
+                if (g.floorsDescended > 0.0) dayObj.put("floors_descended", round1(g.floorsDescended))
+                if (g.activeMin > 0) dayObj.put("active_min", g.activeMin)
+                if (g.highlyActiveMin > 0) dayObj.put("highly_active_min", g.highlyActiveMin)
+                if (g.sedentaryMin > 0) dayObj.put("sedentary_min", g.sedentaryMin)
+
+                if (g.stressQualifier.isNotBlank()) dayObj.put("stress_qualifier", g.stressQualifier)
+                if (g.stressRestMin > 0) dayObj.put("stress_rest_min", g.stressRestMin)
+                if (g.stressLowMin > 0) dayObj.put("stress_low_min", g.stressLowMin)
+                if (g.stressMediumMin > 0) dayObj.put("stress_medium_min", g.stressMediumMin)
+                if (g.stressHighMin > 0) dayObj.put("stress_high_min", g.stressHighMin)
+                if (g.stressActivityMin > 0) dayObj.put("stress_activity_min", g.stressActivityMin)
+                if (g.stressPct > 0.0) dayObj.put("stress_pct", round1(g.stressPct))
+
+                if (g.bodyBatteryAtWake > 0) dayObj.put("body_battery_at_wake", g.bodyBatteryAtWake)
+                if (g.bodyBatteryCharged > 0) dayObj.put("body_battery_charged", g.bodyBatteryCharged)
+                if (g.bodyBatteryDrained > 0) dayObj.put("body_battery_drained", g.bodyBatteryDrained)
+                if (g.bodyBatteryFeedback.isNotBlank()) dayObj.put("body_battery_feedback", g.bodyBatteryFeedback)
+            }
+
+            readinessByDate[date]?.let { rd ->
+                val ms = rd.optInt("morning_score", 0)
+                if (ms > 0) dayObj.put("readiness_morning", ms)
+                val rh = rd.optDouble("recovery_time_hours", 0.0)
+                if (rh > 0.0) dayObj.put("recovery_time_h", round1(rh))
+            }
+            loadByDate[date]?.let { ld ->
+                val ac = ld.optInt("acute", 0)
+                val ch = ld.optInt("chronic", 0)
+                val acwr = ld.optDouble("acwr", 0.0)
+                val st = ld.optString("status", "")
+                if (ac > 0) dayObj.put("acute_load", ac)
+                if (ch > 0) dayObj.put("chronic_load", ch)
+                if (acwr > 0.0) dayObj.put("acwr", round2(acwr))
+                if (st.isNotBlank()) dayObj.put("training_status", st)
+            }
+
             dailyArr.put(dayObj)
         }
 
@@ -247,6 +392,12 @@ object BriefingAggregator {
             .put("steps", if (stepsVals.isNotEmpty()) stepsVals.average().roundToLong() else 0L)
             .put("body_battery_high", if (bbHighVals.isNotEmpty()) bbHighVals.average().roundToInt() else 0)
             .put("avg_stress", if (stressVals.isNotEmpty()) stressVals.average().roundToInt() else 0)
+        if (hydrationVals.isNotEmpty()) {
+            averages.put("hydration_ml", hydrationVals.average().roundToInt())
+        }
+        if (stressHighVals.isNotEmpty()) {
+            averages.put("stress_high_min", stressHighVals.average().roundToInt())
+        }
 
         return JSONObject()
             .put("averages", averages)
@@ -282,6 +433,27 @@ object BriefingAggregator {
                 runCatching { JSONArray(act.strengthSetsJson) }.getOrNull()?.let { setsArr ->
                     if (setsArr.length() > 0) {
                         obj.put("strength_sets", setsArr)
+                    }
+                }
+            }
+            if (act.splitSummariesJson.isNotBlank()) {
+                runCatching { JSONArray(act.splitSummariesJson) }.getOrNull()?.let { ssArr ->
+                    if (ssArr.length() > 0) {
+                        obj.put("split_summaries", ssArr)
+                    }
+                }
+            }
+            if (act.lapsJson.isNotBlank()) {
+                runCatching { JSONArray(act.lapsJson) }.getOrNull()?.let { lapsArr ->
+                    if (lapsArr.length() > 0) {
+                        obj.put("laps", lapsArr)
+                    }
+                }
+            }
+            if (act.strengthTimelineJson.isNotBlank()) {
+                runCatching { JSONArray(act.strengthTimelineJson) }.getOrNull()?.let { tlArr ->
+                    if (tlArr.length() > 0) {
+                        obj.put("strength_timeline", tlArr)
                     }
                 }
             }

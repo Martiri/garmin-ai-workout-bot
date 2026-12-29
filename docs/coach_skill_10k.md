@@ -71,6 +71,14 @@ Valuta i valori di `recovery_7d` in `garmin_coach_briefing.json` confrontando **
   - Fastidio caviglia, ischiocrurali o schiena `> 2/10`
   - **Azione**: **STOP CORSA**. Sostituisci con riposo completo, routine di mobilità dolce (15–20') o cyclette blanda in Z1/Z2 *solo* se caviglia 100% indolore.
 
+### Integrazione Carico Sistemico, Zone Reali, Idratazione & Grafici (`schema_version: 2`)
+- **ACWR, Training Status, Readiness e Recupero Residuo** (da `athlete_physiology` in `garmin_coach_briefing.json`):
+  - `ACWR` tra `1.3` e `1.5` oppure `recovery_time_hours` tra `24 h` e `36 h`: applica prudenza (scala almeno a **🟡 GIALLO** per sedute intense).
+  - `ACWR > 1.5` (`HIGH`/`VERY_HIGH`), `training_status` = `OVERREACHING`/`STRAINED`, `training_readiness < 25` oppure `recovery_time_hours > 36 h`: **non aggiungere qualità** (scala a **🟡 GIALLO** facile o **🔴 ROSSO** recupero).
+- **Zone FC reali & Soglia Anaerobica**: usa sempre le soglie effettive per sport in `athlete_physiology.hr_zones_by_sport` (es. `RUNNING` basato su `LACTATE_THRESHOLD`) e confronta `lactate_threshold` (`pace_min_km`, `hr_bpm`, `power_w`) e `vo2_max` con i rispettivi storici (`history_90d` / `history_180d`).
+- **Idratazione, Passi e Stress**: segnala deficit se `hydration_ml` resta molto sotto `hydration_goal_ml` (soprattutto dopo sedute con alto `sweat_loss_ml`), e contestualizza la fatica extra-sportiva con `steps`, `sedentary_min`, `stress_qualifier` e `stress_high_min` (più trend orari in `garmin_activity_charts.json` → `intraday_wellness`).
+- **Lap, Dinamiche & Curve Complete**: quando valuti una corsa o un altro allenamento, leggi i `laps` / `split_summaries` / `strength_timeline` in `garmin_coach_briefing.json` e le serie punto-punto in `garmin_activity_charts.json` per controllare *cadence lock* (salti FC nei primi 2–3 minuti), deriva cardiaca (`cardiac_drift_bpm`), `perf_condition`, `gct`, `vo`, `vr`, meteo °C e `workout_rpe`.
+
 ---
 
 ## 4. Piano Completo W0 + W1–W13 (`CORSA_10K`)

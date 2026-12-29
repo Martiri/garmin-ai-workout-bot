@@ -340,6 +340,366 @@ class BackendBriefingAndOAuthTest(unittest.TestCase):
         self.assertEqual(status_fb, "200 OK")
         self.assertEqual(data_fb[1]["strength_sets"][0]["max_weight_kg"], 36.0)
 
+    def test_wellness_enriched_hydration_steps_stress_hrv_sleep(self):
+        fake_client = MagicMock()
+        fake_client.get_sleep_data.return_value = {
+            "dailySleepDTO": {
+                "sleepScores": {"overall": {"value": 83}},
+                "sleepTimeSeconds": 28440,
+                "deepSleepSeconds": 3900,
+                "lightSleepSeconds": 19500,
+                "remSleepSeconds": 5040,
+                "awakeSleepSeconds": 300,
+                "averageRespirationValue": 15.0,
+                "lowestRespirationValue": 9.0,
+                "highestRespirationValue": 20.0,
+                "sleepScoreFeedback": "POSITIVE_LONG_AND_CALM",
+                "sleepScorePersonalizedInsight": "GOOD_SLEEP_MSG",
+                "sleepNeed": {"baseline": 480, "actual": 500, "feedback": "INCREASED", "trainingFeedback": "HIGH_ACWR_AND_CHRONIC"},
+                "nextSleepNeed": {"actual": 480},
+                "awakeCount": 1,
+                "avgSleepStress": 20.0,
+                "avgHeartRate": 72.0,
+                "napTimeSeconds": 1800,
+            },
+            "restlessMomentsCount": 24,
+            "bodyBatteryChange": 53,
+        }
+        fake_client.get_hrv_data.return_value = {
+            "hrvSummary": {
+                "lastNightAvg": 37,
+                "weeklyAvg": 33,
+                "lastNight5MinHigh": 56,
+                "status": "BALANCED",
+                "feedbackPhrase": "HRV_BALANCED_1",
+                "baseline": {"lowUpper": 29, "balancedLow": 32, "balancedUpper": 42},
+            }
+        }
+        fake_client.get_user_summary.return_value = {
+            "totalSteps": 9445,
+            "dailyStepGoal": 3700,
+            "floorsAscended": 14.2,
+            "floorsDescended": 16.6,
+            "userFloorsAscendedGoal": 15,
+            "activeSeconds": 2644,
+            "highlyActiveSeconds": 2516,
+            "sedentarySeconds": 38044,
+            "activeKilocalories": 614.0,
+            "totalDistanceMeters": 8294.0,
+            "restingHeartRate": 67,
+            "bodyBatteryHighestValue": 77,
+            "bodyBatteryLowestValue": 24,
+            "bodyBatteryMostRecentValue": 32,
+            "bodyBatteryAtWakeTime": 77,
+            "bodyBatteryChargedValue": 54,
+            "bodyBatteryDrainedValue": 46,
+            "bodyBatteryDuringSleep": 53,
+            "bodyBatteryDynamicFeedbackEvent": {"feedbackShortType": "DAY_RECOVERING"},
+            "averageStressLevel": 25,
+            "maxStressLevel": 91,
+            "stressQualifier": "BALANCED",
+            "restStressDuration": 39840,
+            "lowStressDuration": 15840,
+            "mediumStressDuration": 3120,
+            "highStressDuration": 420,
+            "activityStressDuration": 4380,
+            "stressPercentage": 27.1,
+        }
+        fake_client.get_daily_hydration_stats.return_value = [
+            {"calendarDate": "2026-12-29", "valueInML": 2250.0, "goalInML": 3249.0},
+            {"calendarDate": "2026-12-28", "valueInML": 3750.0, "goalInML": 3593.0},
+        ]
+        fake_client.get_hydration_data.return_value = {
+            "valueInML": 2250.0,
+            "goalInML": 3249.0,
+            "sweatLossInML": 449.0,
+            "activityIntakeInML": 0.0,
+        }
+        fake_mgr = MagicMock()
+        fake_mgr.connect.return_value = fake_client
+
+        with patch.object(main, "GarminWorkoutManager", return_value=fake_mgr):
+            status, data = _call_wsgi("GET", "/api/wellness", query="date=2026-12-29&days=2&compact=1")
+
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(len(data), 2)
+        today = data[0]
+        self.assertEqual(today["hrv_weekly_avg"], 33.0)
+        self.assertEqual(today["hrv_baseline_low"], 32)
+        self.assertEqual(today["hrv_baseline_upper"], 42)
+        self.assertEqual(today["hrv_5min_high"], 56)
+        self.assertEqual(today["sleep_need_min"], 500)
+        self.assertEqual(today["restless_moments"], 24)
+        self.assertEqual(today["sleep_bb_change"], 53)
+        self.assertEqual(today["nap_min"], 30)
+        self.assertEqual(today["hydration_ml"], 2250)
+        self.assertEqual(today["hydration_goal_ml"], 3249)
+        self.assertEqual(today["sweat_loss_ml"], 449)
+        self.assertEqual(today["step_goal"], 3700)
+        self.assertEqual(today["sedentary_min"], 38044 // 60)
+        self.assertEqual(today["stress_qualifier"], "BALANCED")
+        self.assertEqual(today["stress_high_min"], 7)
+        self.assertEqual(data[1]["hydration_ml"], 3750)
+
+    def test_training_profile_endpoint(self):
+        fake_client = MagicMock()
+        fake_client.get_devices.return_value = [{"productDisplayName": "Forerunner 955 Solar"}]
+        fake_client.get_training_status.return_value = {
+            "mostRecentVO2Max": {
+                "generic": {"calendarDate": "2026-12-29", "vo2MaxPreciseValue": 45.6, "vo2MaxValue": 46.0, "sport": "RUNNING"},
+                "heatAltitudeAcclimation": {"altitudeAcclimation": 1100, "altitudeTrend": "ACCLIMATIZED", "currentAltitude": 81, "heatAcclimationPercentage": 0},
+            },
+            "mostRecentTrainingStatus": {
+                "latestTrainingStatusData": {
+                    "3464654654": {
+                        "calendarDate": "2026-12-29",
+                        "trainingStatus": 3,
+                        "trainingStatusFeedbackPhrase": "OVERREACHING_5",
+                        "fitnessTrend": 2,
+                        "primaryTrainingDevice": True,
+                        "acuteTrainingLoadDTO": {
+                            "dailyTrainingLoadAcute": 817,
+                            "dailyTrainingLoadChronic": 387,
+                            "minTrainingLoadChronic": 309.6,
+                            "maxTrainingLoadChronic": 580.5,
+                            "dailyAcuteChronicWorkloadRatio": 2.1,
+                            "acwrStatus": "VERY_HIGH",
+                            "acwrPercent": 100,
+                        },
+                    }
+                }
+            },
+            "mostRecentTrainingLoadBalance": {
+                "metricsTrainingLoadBalanceDTOMap": {
+                    "3464654654": {
+                        "calendarDate": "2026-12-29",
+                        "monthlyLoadAerobicLow": 514.2,
+                        "monthlyLoadAerobicLowTargetMin": 157,
+                        "monthlyLoadAerobicLowTargetMax": 420,
+                        "monthlyLoadAerobicHigh": 238.8,
+                        "monthlyLoadAerobicHighTargetMin": 324,
+                        "monthlyLoadAerobicHighTargetMax": 586,
+                        "monthlyLoadAnaerobic": 624.1,
+                        "monthlyLoadAnaerobicTargetMin": 0,
+                        "monthlyLoadAnaerobicTargetMax": 262,
+                        "trainingBalanceFeedbackPhrase": "AEROBIC_HIGH_SHORTAGE",
+                        "primaryTrainingDevice": True,
+                    }
+                }
+            },
+        }
+        fake_client.get_max_metrics_range.return_value = [
+            {"generic": {"calendarDate": "2026-10-05", "vo2MaxPreciseValue": 46.8, "sport": "RUNNING"}},
+            {"generic": {"calendarDate": "2026-12-29", "vo2MaxPreciseValue": 45.6, "sport": "RUNNING"}},
+        ]
+        fake_client.get_lactate_threshold.side_effect = [
+            {
+                "speed_and_heart_rate": {"calendarDate": "2026-12-29T19:33:19", "speed": 0.30833247, "heartRate": 190, "heartRateCycling": 190},
+                "power": {"functionalThresholdPower": 313, "weight": 71.0, "powerToWeight": 4.408},
+            },
+            {
+                "speed": [{"from": "2026-10-12", "value": 0.30833247}, {"from": "2026-12-17", "value": 0.30277693}, {"from": "2026-12-29", "value": 0.30833247}],
+                "heart_rate": [{"from": "2026-10-12", "value": 193.0}, {"from": "2026-12-29", "value": 190.0}],
+                "power": [{"from": "2026-10-12", "value": 322.0}, {"from": "2026-12-29", "value": 313.0}],
+            },
+        ]
+        fake_client.get_weekly_training_status.return_value = {
+            "reportData": {
+                "3464654654": [
+                    {"calendarDate": "2026-12-29", "trainingStatusFeedbackPhrase": "OVERREACHING_5", "acuteTrainingLoadDTO": {"dailyTrainingLoadAcute": 817, "dailyTrainingLoadChronic": 387, "dailyAcuteChronicWorkloadRatio": 2.1, "acwrStatus": "VERY_HIGH"}},
+                ]
+            }
+        }
+        fake_client.get_training_readiness_range.return_value = [
+            {"calendarDate": "2026-12-29", "timestampLocal": "2026-12-29T08:08:02.0", "score": 50, "level": "MODERATE", "recoveryTime": 1165, "acuteLoad": 520},
+            {"calendarDate": "2026-12-29", "timestampLocal": "2026-12-29T19:29:19.0", "score": 7, "level": "POOR", "recoveryTime": 3330, "acuteLoad": 817, "feedbackShort": "LET_YOUR_BODY_RECOVER"},
+        ]
+        fake_client.get_morning_training_readiness.return_value = {
+            "calendarDate": "2026-12-29", "timestampLocal": "2026-12-29T08:08:02.0", "score": 50, "level": "MODERATE", "recoveryTime": 1165,
+        }
+        fake_client.get_heart_rate_zones.return_value = [
+            {"sport": "RUNNING", "trainingMethod": "LACTATE_THRESHOLD", "maxHeartRateUsed": 209, "restingHeartRateUsed": 68, "lactateThresholdHeartRateUsed": 190, "zone1Floor": 124, "zone2Floor": 152, "zone3Floor": 171, "zone4Floor": 181, "zone5Floor": 192},
+        ]
+        fake_client.get_power_zones.return_value = [
+            {"sport": "RUNNING", "functionalThresholdPower": 313.0, "zone1Floor": 204.0, "zone2Floor": 252.0, "zone3Floor": 281.0, "zone4Floor": 313.0, "zone5Floor": 358.0},
+        ]
+        fake_client.get_race_predictions.side_effect = [
+            {"calendarDate": "2026-12-29", "time5K": 1707, "time10K": 3780, "timeHalfMarathon": 8806, "timeMarathon": 19997},
+            [
+                {"calendarDate": "2026-09-30", "time10K": 3983},
+                {"calendarDate": "2026-11-30", "time10K": 3840},
+                {"calendarDate": "2026-12-29", "time10K": 3780},
+            ],
+        ]
+        fake_client.get_endurance_score.return_value = {"avg": 5004, "max": 5296}
+        fake_client.get_hill_score.return_value = {"maxScore": 20, "hillScoreDTOList": [{"calendarDate": "2026-12-29", "overallScore": 18, "strengthScore": 18, "enduranceScore": 8, "trend": "STEADY"}]}
+        fake_client.get_fitness_age_details.return_value = {"chronologicalAge": 21, "fitnessAge": 19.5, "achievableFitnessAge": 18.0, "components": {"bmi": {"value": 24.6}}}
+        fake_client.get_personal_record_types.return_value = [{"id": 3, "key": "pr.label.5k.run"}]
+        fake_client.get_personal_record.return_value = [{"typeId": 3, "activityType": "running", "value": 1877.0, "activityStartDateTimeLocalFormatted": "2025-10-01T18:01:21.0", "activityName": "5K Test"}]
+        fake_client.get_latest_weight.return_value = {"weight": 71000.0, "timestampGMT": 1797513045000}
+        fake_client.get_gear_list.return_value = [{"brand": "Nike", "model": "Phantom", "gearType": "SHOES", "status": "ACTIVE", "distanceUsedMeters": 79478.0, "maxUsageDistanceMeters": 650000.0, "numActivitiesLinked": 47}]
+        fake_client.get_scheduled_workouts_by_period.return_value = [{"calendarDate": "2026-12-29", "workoutScheduleId": 1, "workout": {"workoutId": 10, "workoutName": "Corsa Volpe W9", "sportType": {"sportTypeKey": "running"}}}]
+
+        fake_mgr = MagicMock()
+        fake_mgr.connect.return_value = fake_client
+
+        with patch.object(main, "GarminWorkoutManager", return_value=fake_mgr):
+            status, data = _call_wsgi("GET", "/api/training_profile", query="date=2026-12-29")
+
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(data["device"], "Forerunner 955 Solar")
+        self.assertEqual(data["vo2_max"]["running_precise"], 45.6)
+        self.assertEqual(len(data["vo2_max"]["history_90d"]), 2)
+        self.assertEqual(data["lactate_threshold"]["pace_min_km"], "5:24")
+        self.assertEqual(data["lactate_threshold"]["hr_bpm"], 190)
+        self.assertEqual(data["lactate_threshold"]["power_w"], 313)
+        self.assertEqual(data["training_status"]["acwr"], 2.1)
+        self.assertEqual(data["training_status"]["phrase"], "OVERREACHING_5")
+        self.assertEqual(data["load_focus_4w"]["feedback"], "AEROBIC_HIGH_SHORTAGE")
+        self.assertEqual(data["training_readiness"]["current"]["score"], 7)
+        self.assertEqual(data["training_readiness"]["current"]["recovery_time_hours"], 55.5)
+        self.assertEqual(data["hr_zones_by_sport"]["RUNNING"]["max_hr"], 209)
+        self.assertEqual(data["power_zones_by_sport"]["RUNNING"]["ftp_w"], 313)
+        self.assertEqual(data["race_predictions"]["10k"], "1:03:00")
+        self.assertEqual(data["race_predictions"]["delta_90d_10k_sec"], -203)
+        self.assertEqual(data["endurance_score"]["avg_30d"], 5004)
+        self.assertEqual(data["hill_score"]["overall"], 18)
+        self.assertEqual(data["body_composition"]["weight_kg"], 71.0)
+        self.assertEqual(data["personal_records"][0]["record"], "5k_run")
+        self.assertEqual(data["gear"][0]["distance_km"], 79.5)
+        self.assertEqual(data["scheduled_calendar"][0]["name"], "Corsa Volpe W9")
+
+    def test_activities_include_laps_weather_bounds_and_strength_timeline(self):
+        today = datetime.date.today().isoformat()
+        fake_client = MagicMock()
+        fake_client.get_activities.return_value = [
+            {
+                "activityId": 301,
+                "activityName": "Volpe W9",
+                "activityType": {"typeKey": "running"},
+                "startTimeLocal": f"{today} 18:22:00",
+                "duration": 2488.8,
+                "distance": 5077.4,
+                "calories": 435.0,
+                "averageHR": 167.0,
+                "maxHR": 210.0,
+                "hasPolyline": True,
+                "fastestSplit_1000": 254.0,
+            },
+            {
+                "activityId": 302,
+                "activityName": "Seduta A",
+                "activityType": {"typeKey": "strength_training"},
+                "startTimeLocal": f"{today} 19:14:00",
+                "duration": 2400.0,
+                "totalSets": 2,
+            },
+        ]
+        fake_client.get_activity.side_effect = [
+            {"summaryDTO": {"directWorkoutRpe": 50, "directWorkoutFeel": 100, "directWorkoutComplianceScore": 89, "aerobicTrainingEffectMessage": "IMPROVING_AEROBIC_FITNESS_2"}},
+            {"summaryDTO": {}},
+        ]
+        fake_client.get_activity_splits.side_effect = [
+            {"lapDTOs": [{"lapIndex": 1, "intensityType": "WARMUP", "duration": 407.0, "distance": 1000.0, "averageSpeed": 2.457, "averageHR": 116, "maxHR": 142, "averageRunCadence": 148.2, "averagePower": 243, "groundContactTime": 284.3}]},
+            {"lapDTOs": []},
+        ]
+        fake_client.get_activity_split_summaries.side_effect = [
+            {"splitSummaries": [{"splitType": "INTERVAL_ACTIVE", "noOfSplits": 4, "duration": 313, "distance": 1208, "averageSpeed": 3.852, "averageHR": 198, "maxHR": 210}]},
+            {"splitSummaries": []},
+        ]
+        fake_client.get_activity_hr_in_timezones.side_effect = [
+            [{"zoneNumber": 1, "secsInZone": 220, "zoneLowBoundary": 125}, {"zoneNumber": 2, "secsInZone": 770, "zoneLowBoundary": 154}],
+            [],
+        ]
+        fake_client.get_activity_power_in_timezones.return_value = [{"zoneNumber": 1, "secsInZone": 600, "zoneLowBoundary": 207}]
+        fake_client.get_activity_weather.return_value = {"temp": 39, "apparentTemp": 39, "relativeHumidity": 99, "windSpeed": 10, "windDirectionCompassPoint": "n"}
+        fake_client.get_activity_gear_v2.side_effect = [
+            [{"brand": "Nike", "model": "Phantom", "distanceUsedMeters": 79500.0}],
+            [],
+        ]
+        fake_client.get_activity_exercise_sets.return_value = {
+            "exerciseSets": [
+                {"setType": "ACTIVE", "repetitionCount": 12, "weight": 30000, "duration": 40, "exercises": [{"category": "ROW", "name": "SEATED_ROW"}]},
+                {"setType": "REST", "duration": 90, "exercises": []},
+                {"setType": "ACTIVE", "repetitionCount": 10, "weight": 35000, "duration": 38, "exercises": [{"category": "ROW", "name": "SEATED_ROW"}]},
+            ]
+        }
+        fake_mgr = MagicMock()
+        fake_mgr.connect.return_value = fake_client
+
+        with patch.object(main, "GarminWorkoutManager", return_value=fake_mgr):
+            status, data = _call_wsgi("GET", "/api/activities", query="days=14&limit=20&include_laps=1")
+
+        self.assertEqual(status, "200 OK")
+        run = data[0]
+        self.assertEqual(run["dynamics"]["workout_rpe"], 5.0)
+        self.assertEqual(run["dynamics"]["workout_feel"], "VERY_STRONG")
+        self.assertEqual(run["dynamics"]["workout_compliance_pct"], 89)
+        self.assertEqual(run["dynamics"]["hr_zones_bounds"], {"z1": 125, "z2": 154})
+        self.assertEqual(run["dynamics"]["weather"]["temp_c"], 3.9)
+        self.assertEqual(run["dynamics"]["weather"]["wind_kmh"], 16.1)
+        self.assertEqual(run["dynamics"]["gear"], ["Nike Phantom (79.5 km)"])
+        self.assertEqual(run["laps"][0]["pace"], "6:47")
+        self.assertEqual(run["split_summaries"][0]["type"], "INTERVAL_ACTIVE")
+
+        strength = data[1]
+        self.assertEqual(len(strength["strength_timeline"]), 2)
+        self.assertEqual(strength["strength_timeline"][0]["rest_after_sec"], 90)
+        self.assertEqual(strength["strength_timeline"][1]["weight_kg"], 35.0)
+
+    def test_activity_charts_and_intraday_aggregation(self):
+        today = datetime.date.today().isoformat()
+        fake_client = MagicMock()
+        fake_client.get_activities.return_value = [
+            {"activityId": 401, "activityName": "Corsa Lunga", "activityType": {"typeKey": "running"}, "startTimeLocal": f"{today} 08:00:00"},
+        ]
+        fake_client.get_activity_details.return_value = {
+            "metricDescriptors": [
+                {"key": "sumDuration", "metricsIndex": 0},
+                {"key": "directHeartRate", "metricsIndex": 1},
+                {"key": "directSpeed", "metricsIndex": 2},
+                {"key": "directPerformanceCondition", "metricsIndex": 3},
+            ],
+            "activityDetailMetrics": [
+                {"metrics": [0, 140, 2.5, 2]},
+                {"metrics": [30, 142, 2.5, 1]},
+                {"metrics": [60, 144, 2.5, 0]},
+                {"metrics": [90, 150, 2.4, -1]},
+                {"metrics": [120, 152, 2.4, -1]},
+                {"metrics": [150, 154, 2.4, -2]},
+            ],
+        }
+        # Epoch locale = UTC+1 (3600s) -> 07:00 UTC = 08:00 locale
+        ts_08_utc = int(datetime.datetime.fromisoformat(f"{today}T07:00:00+00:00").timestamp() * 1000)
+        fake_client.get_all_day_stress.return_value = {
+            "startTimestampGMT": f"{today}T00:00:00.0",
+            "startTimestampLocal": f"{today}T01:00:00.0",
+            "stressValuesArray": [[ts_08_utc, 20], [ts_08_utc + 180000, 40], [ts_08_utc + 360000, -1]],
+            "bodyBatteryValueDescriptorsDTOList": [{"bodyBatteryValueDescriptorIndex": 2, "bodyBatteryValueDescriptorKey": "bodyBatteryLevel"}],
+            "bodyBatteryValuesArray": [[ts_08_utc, "MEASURED", 80, 3.0]],
+        }
+        fake_client.get_steps_data.return_value = [
+            {"startGMT": f"{today}T07:00:00.0", "steps": 300},
+            {"startGMT": f"{today}T07:15:00.0", "steps": 250},
+        ]
+        fake_mgr = MagicMock()
+        fake_mgr.connect.return_value = fake_client
+
+        with patch.object(main, "GarminWorkoutManager", return_value=fake_mgr):
+            status, data = _call_wsgi("GET", "/api/activity_charts", query="days=14&limit=12&max_points=80&intraday_days=1")
+
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(len(data["activities"]), 1)
+        act = data["activities"][0]
+        self.assertEqual(act["series"]["hr"], [140, 142, 144, 150, 152, 154])
+        self.assertEqual(act["summary_stats"]["perf_condition"], {"start": 2, "min": -2, "max": 2, "end": -2})
+        self.assertEqual(act["summary_stats"]["cardiac_drift_bpm"], 10.0)
+        intra = data["intraday_wellness"][0]
+        self.assertEqual(intra["stress_avg_by_hour"][8], 30)
+        self.assertEqual(intra["stress_max_by_hour"][8], 40)
+        self.assertEqual(intra["bb_by_hour"][8], 80)
+        self.assertEqual(intra["steps_by_hour"][8], 550)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -321,6 +321,64 @@ def cmd_login(email: str | None, password: str | None, upload_w1: bool) -> None:
         cmd_coach(week=1, seduta="ALL", upload=True, replace=True)
 
 
+def cmd_briefing(days: int = 14, out_dir: str | None = None, summary_only: bool = False) -> None:
+    """Genera lo snapshot completo Garmin Connect (briefing + charts) per Antigravity."""
+    import time
+    from garmin_core.briefing_data import build_full_local_briefing
+
+    t0 = time.time()
+    client = GarminWorkoutManager().connect()
+    briefing, charts = build_full_local_briefing(
+        client,
+        days_wellness=7,
+        days_activities=days,
+        limit_activities=20,
+        limit_charts=12,
+    )
+    elapsed = time.time() - t0
+
+    b_str = json.dumps(briefing, ensure_ascii=False, separators=(",", ":"))
+    c_str = json.dumps(charts, ensure_ascii=False, separators=(",", ":"))
+
+    if out_dir:
+        out_p = Path(out_dir)
+        out_p.mkdir(parents=True, exist_ok=True)
+        b_path = out_p / "garmin_coach_briefing.json"
+        c_path = out_p / "garmin_activity_charts.json"
+        b_path.write_text(b_str, encoding="utf-8")
+        c_path.write_text(c_str, encoding="utf-8")
+        print(f"Salvato {b_path} ({len(b_str)} B) e {c_path} ({len(c_str)} B) in {elapsed:.1f}s")
+
+    if summary_only or not out_dir:
+        phys = briefing.get("athlete_physiology") or {}
+        vo2 = phys.get("vo2_max") or {}
+        lt = phys.get("lactate_threshold") or {}
+        ts = phys.get("training_status") or {}
+        rd = (phys.get("training_readiness") or {}).get("current") or {}
+        rp = phys.get("race_predictions") or {}
+        print(f"Snapshot Garmin ({elapsed:.1f}s) | briefing={len(b_str)} B | charts={len(c_str)} B")
+        print(f"  VO2 Max: {vo2.get('running_precise', vo2.get('running', '-'))} ({vo2.get('date', '-')})")
+        print(f"  Soglia LT: {lt.get('pace_min_km', '-')} /km | {lt.get('hr_bpm', '-')} bpm | {lt.get('power_w', '-')} W")
+        print(f"  Status: {ts.get('phrase', '-')} | Acuto {ts.get('acute_load', '-')} / Cronico {ts.get('chronic_load', '-')} | ACWR {ts.get('acwr', '-')} ({ts.get('acwr_status', '-')})")
+        print(f"  Readiness: {rd.get('score', '-')} ({rd.get('level', '-')}) | Recupero: {rd.get('recovery_time_hours', '-')} h")
+        if rp:
+            print(f"  Race Pred: 5K {rp.get('5k')} | 10K {rp.get('10k')} (delta 90g: {rp.get('delta_90d_10k_sec', 0)}s)")
+        daily = (briefing.get("recovery_7d") or {}).get("daily") or []
+        if daily:
+            today = daily[0]
+            print(
+                f"  Oggi ({today.get('date')}): sonno={round(today.get('sleep_duration_seconds', 0)/3600, 2)}h "
+                f"(score {today.get('sleep_score')}, need {today.get('sleep_need_min')}m) | "
+                f"HRV={today.get('hrv_rmssd')}ms [{today.get('hrv_baseline_low')}-{today.get('hrv_baseline_upper')}] ({today.get('hrv_status')}) | "
+                f"Passi={today.get('steps')}/{today.get('step_goal')} | Stress={today.get('avg_stress')} ({today.get('stress_qualifier')}) | "
+                f"Idrat={today.get('hydration_ml')}/{today.get('hydration_goal_ml')}ml"
+            )
+        acts = briefing.get("recent_activities_14d") or []
+        print(f"  Attivita ({len(acts)} ultimi {days}g) | Grafici ({len(charts.get('activities') or [])}):")
+        for a in acts[:5]:
+            print(f"    - {a.get('date')} [{a.get('sport_type')}] {a.get('name')} | {round(a.get('duration_seconds', 0)/60, 1)}m | {len(a.get('laps') or [])} lap")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Garmin AI Workout CLI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -369,6 +427,11 @@ def main() -> None:
     p_sync_w.add_argument("--week", type=int, default=None, help="Settimana target (default: settimana corrente)")
     p_sync_w.add_argument("--apply", action="store_true", help="Carica direttamente l'allenamento aggiornato su Garmin Connect")
 
+    p_brief = sub.add_parser("briefing", help="Esporta/riassume i dati completi Garmin (fisiologia, recovery, lap e grafici)")
+    p_brief.add_argument("--days", type=int, default=14, help="Finestra giorni per le attività (default: 14)")
+    p_brief.add_argument("--out-dir", type=str, default=None, help="Cartella dove salvare garmin_coach_briefing.json e garmin_activity_charts.json")
+    p_brief.add_argument("--summary", action="store_true", help="Stampa anche il riepilogo leggibile")
+
     args = parser.parse_args()
     if args.command == "login":
         cmd_login(args.email, args.password, args.upload_w1)
@@ -388,6 +451,8 @@ def main() -> None:
         cmd_coach(args.week, args.seduta, args.upload, args.replace)
     elif args.command == "sync-weights":
         cmd_sync_weights(args.activity_id, args.seduta, args.week, args.apply)
+    elif args.command == "briefing":
+        cmd_briefing(args.days, args.out_dir, args.summary)
 
 
 if __name__ == "__main__":

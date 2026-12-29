@@ -84,12 +84,23 @@ class MorningDriveSyncWorker(
         return try {
             val gathered = coroutineScope {
                 val wellnessDef = async { garminClient.fetchWellnessHistory(days = 7, compact = true) }
-                val activitiesDef = async { garminClient.getRecentActivities(days = 7, limit = 15) }
+                val profileDef = async { garminClient.fetchTrainingProfile() }
+                val activitiesDef = async { garminClient.getRecentActivities(days = 14, limit = 20, includeLaps = true) }
+                val chartsDef = async {
+                    garminClient.fetchActivityCharts(
+                        days = 14,
+                        limit = 12,
+                        maxPoints = 80,
+                        intradayDays = 3
+                    )
+                }
                 val workoutsDef = async { garminClient.getWorkouts() }
                 val hcDef = async { hcReader.readRecentRecovery(days = 7, isBackground = isBackground) }
 
                 val wellnessRes = wellnessDef.await()
+                val profileRes = profileDef.await()
                 val activitiesRes = activitiesDef.await()
+                val chartsRes = chartsDef.await()
                 val workoutsRes = workoutsDef.await()
                 val hcRes = hcDef.await()
 
@@ -102,11 +113,16 @@ class MorningDriveSyncWorker(
                     activitiesOk = activitiesRes.isSuccess,
                     plannedWorkouts = workoutsRes.getOrElse { emptyList() },
                     workoutsOk = workoutsRes.isSuccess,
-                    weeklyPlanState = store.getWeeklyPlanState()
+                    weeklyPlanState = store.getWeeklyPlanState(),
+                    trainingProfileJson = profileRes.getOrElse { "" },
+                    trainingProfileOk = profileRes.isSuccess,
+                    activityChartsJson = chartsRes.getOrElse { "" },
+                    activityChartsOk = chartsRes.isSuccess
                 )
             }
 
-            if (!gathered.wellnessOk && !gathered.activitiesOk && !gathered.workoutsOk &&
+            if (!gathered.wellnessOk && !gathered.trainingProfileOk &&
+                !gathered.activitiesOk && !gathered.workoutsOk &&
                 gathered.healthConnectResult.dailyByDate.isEmpty()
             ) {
                 throw IOException("Backend Garmin non raggiungibile e nessun dato Health Connect disponibile.")
@@ -115,18 +131,32 @@ class MorningDriveSyncWorker(
             val briefingJson = BriefingAggregator.buildBriefingJson(gathered)
             val uploadResult = driveClient.uploadOrOverwriteBriefing(briefingJson)
 
+            val chartsJson = BriefingAggregator.buildActivityChartsJson(gathered)
+            var chartsUploadedBytes = 0
+            var chartsNote = ""
+            if (chartsJson != null) {
+                val chartsRes = runCatching { driveClient.uploadOrOverwriteActivityCharts(chartsJson) }
+                if (chartsRes.isSuccess) {
+                    chartsUploadedBytes = chartsRes.getOrThrow().bytesUploaded
+                    chartsNote = " + grafici (${chartsUploadedBytes / 1024} KB)"
+                } else {
+                    chartsNote = " (grafici non caricati)"
+                }
+            }
+
+            val totalBytes = uploadResult.bytesUploaded + chartsUploadedBytes
             val hcNote = when (gathered.healthConnectResult.status) {
                 "ok" -> "HC attivo"
                 "background_permission_missing" -> "HC senza permesso background"
                 "permission_denied" -> "HC non autorizzato"
                 else -> "HC non disponibile"
             }
-            val successMsg = "Caricato ${uploadResult.fileName} (${uploadResult.bytesUploaded} B • $hcNote)"
+            val successMsg = "Caricato briefing (${uploadResult.bytesUploaded / 1024} KB)$chartsNote • $hcNote"
 
             store.recordSyncSuccess(
                 trigger = trigger,
                 message = successMsg,
-                bytesUploaded = uploadResult.bytesUploaded,
+                bytesUploaded = totalBytes,
                 hcStatus = gathered.healthConnectResult.status,
                 briefingPreview = briefingJson
             )
