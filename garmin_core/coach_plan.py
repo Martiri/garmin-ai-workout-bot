@@ -2182,3 +2182,212 @@ def resolve_plan_schedule_dates(
         label = f"{_DAY_SHORT_IT[target.weekday()]} {target.strftime('%d/%m')}"
         result.append((target.isoformat(), label))
     return result
+
+
+def build_plan_overview_payload() -> dict[str, Any]:
+    """
+    Serializza deterministicamente tutti i piani attivi (CORSA_10K, PALESTRA, VOLPE_2, CYCLETTE_Z2)
+    con metadati fase, settimana, giorno, sommario e step_blocks compatti per l'UI Android `Coach`.
+    """
+    plans_out: list[dict[str, Any]] = []
+
+    # 1. CORSA_10K (W1..W13)
+    corsa_weeks: list[dict[str, Any]] = []
+    for w_num in sorted(CORSA_10K_WEEK_CONFIG.keys()):
+        w_cfg = CORSA_10K_WEEK_CONFIG[w_num]
+        sessions: list[dict[str, Any]] = []
+        if w_cfg.get("mar"):
+            mar = w_cfg["mar"]
+            wu_m = max(1, round(mar.get("warmup_sec", 300) / 60))
+            main_m = max(1, round(mar.get("main_sec", 1800) / 60))
+            cd_m = max(1, round(mar.get("cooldown_sec", 300) / 60))
+            blocks = [
+                {"kind": "warmup", "duration_min": wu_m, "intensity": 0.35, "label": "Risc"},
+                {"kind": "interval", "duration_min": main_m, "intensity": 0.65, "label": "Z2"},
+            ]
+            if mar.get("strides_reps", 0) > 0:
+                blocks.append({"kind": "interval", "duration_min": 4, "intensity": 0.90, "label": "Allunghi"})
+            blocks.append({"kind": "cooldown", "duration_min": cd_m, "intensity": 0.25, "label": "Defat"})
+            sessions.append({
+                "plan": "CORSA_10K",
+                "week": w_num,
+                "seduta": "MAR",
+                "day_of_week": "TUE",
+                "sport_type": "running",
+                "title": f"Corsa 10K W{w_num} · Martedì",
+                "summary": mar.get("summary", ""),
+                "est_duration_min": sum(b["duration_min"] for b in blocks),
+                "step_blocks": blocks,
+            })
+        if w_cfg.get("dom"):
+            dom = w_cfg["dom"]
+            wu_m = max(1, round(dom.get("warmup_sec", 300) / 60))
+            cd_m = max(1, round(dom.get("cooldown_sec", 300) / 60))
+            blocks = [{"kind": "warmup", "duration_min": wu_m, "intensity": 0.35, "label": "Risc"}]
+            if dom.get("main_sec"):
+                main_m = max(1, round(dom["main_sec"] / 60))
+                blocks.append({"kind": "interval", "duration_min": main_m, "intensity": 0.62, "label": "Lungo Z2"})
+            else:
+                # fallback generico per settimane strutturate
+                main_m = max(25, round(dom.get("total_sec", 2700) / 60) - wu_m - cd_m)
+                is_tempo = "soglia" in dom.get("summary", "").lower() or "tempo" in dom.get("summary", "").lower()
+                blocks.append({"kind": "interval", "duration_min": main_m, "intensity": 0.80 if is_tempo else 0.65, "label": "Lavoro"})
+            blocks.append({"kind": "cooldown", "duration_min": cd_m, "intensity": 0.25, "label": "Defat"})
+            sessions.append({
+                "plan": "CORSA_10K",
+                "week": w_num,
+                "seduta": "DOM",
+                "day_of_week": "SUN",
+                "sport_type": "running",
+                "title": f"Lungo 10K W{w_num} · Domenica",
+                "summary": dom.get("summary", ""),
+                "est_duration_min": sum(b["duration_min"] for b in blocks),
+                "step_blocks": blocks,
+            })
+        corsa_weeks.append({
+            "week": w_num,
+            "phase": w_cfg.get("phase", "BASE"),
+            "label": w_cfg.get("label", f"W{w_num}"),
+            "short": w_cfg.get("short", ""),
+            "is_deload": bool(w_cfg.get("is_deload", False)),
+            "sessions": sessions,
+        })
+    plans_out.append({
+        "plan": "CORSA_10K",
+        "title": "Corsa 10K",
+        "total_weeks": len(corsa_weeks),
+        "goal_pace_phase1": "6:15/km",
+        "goal_pace_phase2": "6:00/km",
+        "weeks": corsa_weeks,
+    })
+
+    # 2. PALESTRA (W1..W8, Lun/Mer/Ven)
+    palestra_weeks: list[dict[str, Any]] = []
+    for w_num in sorted(WEEK_CONFIG.keys()):
+        w_cfg = WEEK_CONFIG[w_num]
+        is_deload = bool(w_cfg.get("is_deload", False))
+        sessions = []
+        for s_code, dow, s_title in (
+            ("A", "MON", "Seduta A · Spinta/Lower"),
+            ("B", "WED", "Seduta B · Tirata/Upper"),
+            ("C", "FRI", "Seduta C · Full Body"),
+        ):
+            blocks = [
+                {"kind": "warmup", "duration_min": 8, "intensity": 0.35, "label": "Mobilità"},
+                {"kind": "interval", "duration_min": 22 if is_deload else 30, "intensity": 0.60 if is_deload else 0.78, "label": "Forza"},
+                {"kind": "recovery", "duration_min": 8, "intensity": 0.30, "label": "Recupero"},
+                {"kind": "interval", "duration_min": 10, "intensity": 0.55, "label": "Core"},
+                {"kind": "cooldown", "duration_min": 5, "intensity": 0.25, "label": "Defat"},
+            ]
+            sessions.append({
+                "plan": "PALESTRA",
+                "week": w_num,
+                "seduta": s_code,
+                "day_of_week": dow,
+                "sport_type": "strength_training",
+                "title": f"{s_title} (W{w_num})",
+                "summary": w_cfg.get("dose_str", ""),
+                "est_duration_min": sum(b["duration_min"] for b in blocks),
+                "step_blocks": blocks,
+            })
+        palestra_weeks.append({
+            "week": w_num,
+            "phase": "SCARICO" if is_deload else "CARICO",
+            "label": w_cfg.get("label", f"W{w_num}"),
+            "short": w_cfg.get("short", ""),
+            "is_deload": is_deload,
+            "sessions": sessions,
+        })
+    plans_out.append({
+        "plan": "PALESTRA",
+        "title": "Palestra Forza",
+        "total_weeks": len(palestra_weeks),
+        "weeks": palestra_weeks,
+    })
+
+    # 3. VOLPE_2 (W1..W8, Mar/Gio)
+    volpe2_weeks: list[dict[str, Any]] = []
+    for w_num in sorted(VOLPE_2_WEEK_CONFIG.keys()):
+        w_cfg = VOLPE_2_WEEK_CONFIG[w_num]
+        is_deload = bool(w_cfg.get("is_deload", False))
+        sessions = []
+        for s_code, dow, key_name in (("A", "TUE", "a"), ("B", "THU", "b")):
+            spec = w_cfg[key_name]
+            is_sled = spec.get("kind") == "sled_sprint"
+            blocks = [
+                {"kind": "warmup", "duration_min": 12, "intensity": 0.35, "label": "Risc"},
+                {"kind": "interval", "duration_min": 18 if is_deload else 24, "intensity": 0.88 if is_sled else 0.78, "label": "Traino" if is_sled else "Ripetute"},
+                {"kind": "recovery", "duration_min": 6, "intensity": 0.30, "label": "Rec"},
+                {"kind": "cooldown", "duration_min": 6, "intensity": 0.25, "label": "Defat"},
+            ]
+            sessions.append({
+                "plan": "VOLPE_2",
+                "week": w_num,
+                "seduta": s_code,
+                "day_of_week": dow,
+                "sport_type": "strength_training" if is_sled else "running",
+                "title": f"Team Volpe 2 · {s_code} (W{w_num})",
+                "summary": f"{spec.get('obiettivo', '')}: {spec.get('dose_str', '')}",
+                "est_duration_min": sum(b["duration_min"] for b in blocks),
+                "step_blocks": blocks,
+            })
+        volpe2_weeks.append({
+            "week": w_num,
+            "phase": w_cfg.get("phase", "CARICO"),
+            "label": w_cfg.get("label", f"W{w_num}"),
+            "short": w_cfg.get("short", ""),
+            "is_deload": is_deload,
+            "sessions": sessions,
+        })
+    plans_out.append({
+        "plan": "VOLPE_2",
+        "title": "Team Volpe 2",
+        "total_weeks": len(volpe2_weeks),
+        "weeks": volpe2_weeks,
+    })
+
+    # 4. CYCLETTE_Z2 (W1..W13, post-palestra)
+    cy_weeks: list[dict[str, Any]] = []
+    for w_num in sorted(CYCLETTE_Z2_WEEK_CONFIG.keys()):
+        w_cfg = CYCLETTE_Z2_WEEK_CONFIG[w_num]
+        wu_m = max(1, round(w_cfg.get("warmup_sec", 120) / 60))
+        main_m = max(1, round(w_cfg.get("main_sec", 900) / 60))
+        cd_m = max(1, round(w_cfg.get("cooldown_sec", 180) / 60))
+        blocks = [
+            {"kind": "warmup", "duration_min": wu_m, "intensity": 0.30, "label": "Risc"},
+            {"kind": "interval", "duration_min": main_m, "intensity": 0.58, "label": "Z2 Agile"},
+            {"kind": "cooldown", "duration_min": cd_m, "intensity": 0.25, "label": "Defat"},
+        ]
+        cy_weeks.append({
+            "week": w_num,
+            "phase": w_cfg.get("phase", "Z2"),
+            "label": w_cfg.get("label", f"W{w_num}"),
+            "short": w_cfg.get("summary", ""),
+            "is_deload": bool(w_cfg.get("is_deload", False)),
+            "sessions": [{
+                "plan": "CYCLETTE_Z2",
+                "week": w_num,
+                "seduta": "CYCLETTE",
+                "day_of_week": "MON",
+                "sport_type": "cycling",
+                "title": f"Cyclette Z2 W{w_num}",
+                "summary": w_cfg.get("summary", ""),
+                "est_duration_min": sum(b["duration_min"] for b in blocks),
+                "step_blocks": blocks,
+            }],
+        })
+    plans_out.append({
+        "plan": "CYCLETTE_Z2",
+        "title": "Cyclette Z2",
+        "total_weeks": len(cy_weeks),
+        "weeks": cy_weeks,
+    })
+
+    return {
+        "schema_version": 1,
+        "primary_plan": "CORSA_10K",
+        "goal_title": "10K Primavera",
+        "goal_target_time": "1:00:00",
+        "goal_target_pace": "6:00/km",
+        "plans": plans_out,
+    }

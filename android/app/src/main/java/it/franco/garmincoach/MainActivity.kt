@@ -29,6 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.FitnessCenter
 import androidx.compose.material.icons.rounded.Psychology
@@ -63,6 +64,7 @@ import it.franco.garmincoach.ui.components.PillShape
 import it.franco.garmincoach.ui.components.SolidGlassBackground
 import it.franco.garmincoach.ui.components.UpdateAvailableSheet
 import it.franco.garmincoach.ui.components.softPressScale
+import it.franco.garmincoach.ui.screens.CoachScreen
 import it.franco.garmincoach.ui.screens.DriveSyncScreen
 import it.franco.garmincoach.ui.screens.ScannerScreen
 import it.franco.garmincoach.ui.screens.WorkoutScreen
@@ -149,14 +151,15 @@ fun MainAppScaffold(
     }
 
     val tabAmbientColor = when (selectedTab) {
-        0 -> AmbientBlueGlow
-        1 -> AmbientCyanGlow
+        0 -> AmbientEmeraldGlow
+        1 -> AmbientBlueGlow
+        2 -> AmbientCyanGlow
         else -> AmbientEmeraldGlow
     }
 
     SolidGlassBackground(
         accentColor = tabAmbientColor,
-        secondaryColor = if (selectedTab == 2) AmbientBlueGlow else AmbientEmeraldGlow
+        secondaryColor = if (selectedTab == 3) AmbientBlueGlow else AmbientEmeraldGlow
     ) {
         AnimatedContent(
             targetState = selectedTab,
@@ -178,7 +181,14 @@ fun MainAppScaffold(
             label = "main_tab_animated_content"
         ) { tab ->
             when (tab) {
-                0 -> WorkoutScreen(
+                0 -> CoachScreen(
+                    garminClient = garminClient,
+                    onAdaptWithAi = { prompt ->
+                        chatInitialPrompt = prompt
+                        selectedTab = 2
+                    }
+                )
+                1 -> WorkoutScreen(
                     garminClient = garminClient,
                     cachedWorkouts = cachedWorkouts,
                     hasLoadedInitial = hasLoadedWorkouts,
@@ -188,17 +198,17 @@ fun MainAppScaffold(
                     },
                     onEditWithAi = { workoutName, workoutId ->
                         chatInitialPrompt = "Voglio modificare l'allenamento: '$workoutName' (ID: $workoutId). Ecco cosa vorrei cambiare: "
-                        selectedTab = 1
+                        selectedTab = 2
                     }
                 )
-                1 -> ScannerScreen(
+                2 -> ScannerScreen(
                     geminiClient = geminiClient,
                     garminClient = garminClient,
                     messages = chatMessages,
                     initialPrompt = chatInitialPrompt,
                     onInitialPromptConsumed = { chatInitialPrompt = null }
                 )
-                2 -> DriveSyncScreen()
+                3 -> DriveSyncScreen()
             }
         }
 
@@ -244,9 +254,10 @@ private fun FloatingSolidGlassDock(
 ) {
     val tabItems = remember {
         listOf(
-            Icons.Rounded.FitnessCenter to "Allenamenti",
-            Icons.Rounded.Psychology to "Assistente AI",
-            Icons.Rounded.CloudSync to "Drive Sync"
+            Icons.AutoMirrored.Rounded.DirectionsRun to "Coach",
+            Icons.Rounded.FitnessCenter to "Schede",
+            Icons.Rounded.Psychology to "AI",
+            Icons.Rounded.CloudSync to "Sync"
         )
     }
 

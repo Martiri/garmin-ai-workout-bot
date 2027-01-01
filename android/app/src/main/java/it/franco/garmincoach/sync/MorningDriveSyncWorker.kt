@@ -131,6 +131,17 @@ class MorningDriveSyncWorker(
             val briefingJson = BriefingAggregator.buildBriefingJson(gathered)
             val uploadResult = driveClient.uploadOrOverwriteBriefing(briefingJson)
 
+            // Pre-warma anche la cache locale della sezione Coach
+            runCatching {
+                val coachCache = it.franco.garmincoach.data.CoachCacheStore(applicationContext)
+                if (gathered.trainingProfileOk && gathered.trainingProfileJson.isNotBlank()) {
+                    coachCache.saveTrainingProfile(gathered.trainingProfileJson)
+                }
+                if (gathered.activityChartsOk && gathered.activityChartsJson.isNotBlank()) {
+                    coachCache.saveActivityCharts(gathered.activityChartsJson)
+                }
+            }
+
             val chartsJson = BriefingAggregator.buildActivityChartsJson(gathered)
             var chartsUploadedBytes = 0
             var chartsNote = ""

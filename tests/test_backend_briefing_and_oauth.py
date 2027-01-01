@@ -700,6 +700,39 @@ class BackendBriefingAndOAuthTest(unittest.TestCase):
         self.assertEqual(intra["bb_by_hour"][8], 80)
         self.assertEqual(intra["steps_by_hour"][8], 550)
 
+    def test_plan_overview_and_schedule_workout(self):
+        status, data = _call_wsgi("GET", "/api/plan_overview")
+        self.assertEqual(status, "200 OK")
+        self.assertEqual(data["primary_plan"], "CORSA_10K")
+        plan_map = {p["plan"]: p for p in data["plans"]}
+        self.assertIn("CORSA_10K", plan_map)
+        self.assertIn("PALESTRA", plan_map)
+        self.assertIn("VOLPE_2", plan_map)
+        self.assertIn("CYCLETTE_Z2", plan_map)
+        self.assertEqual(len(plan_map["CORSA_10K"]["weeks"]), 13)
+        first_session = plan_map["CORSA_10K"]["weeks"][0]["sessions"][0]
+        self.assertTrue(len(first_session["step_blocks"]) >= 2)
+
+        # Invalid input -> 400
+        bad_status, _ = _call_wsgi(
+            "POST",
+            "/api/schedule_workout",
+            body={"workout_id": 123, "date": "not-a-date"},
+        )
+        self.assertEqual(bad_status, "400 Bad Request")
+
+        # Valid input -> 200
+        fake_mgr = MagicMock()
+        with patch.object(main, "GarminWorkoutManager", return_value=fake_mgr):
+            ok_status, ok_data = _call_wsgi(
+                "POST",
+                "/api/schedule_workout",
+                body={"workout_id": 999, "date": "2027-01-10"},
+            )
+        self.assertEqual(ok_status, "200 OK")
+        self.assertEqual(ok_data["status"], "ok")
+        fake_mgr.schedule_workout.assert_called_once_with(999, "2027-01-10")
+
 
 if __name__ == "__main__":
     unittest.main()

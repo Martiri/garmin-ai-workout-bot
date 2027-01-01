@@ -45,6 +45,7 @@ from garmin_core.coach_plan import (
     build_coach_workout,
     build_corsa_10k_workout,
     build_cyclette_z2_workout,
+    build_plan_overview_payload,
     build_volpe_2_workout,
     build_volpe_running_workout,
     detect_coach_seduta_from_name,
@@ -267,6 +268,16 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
                 start_response("500 Internal Server Error", [("Content-Type", "application/json")])
                 return [json.dumps({"error": str(e)}).encode("utf-8")]
 
+        if path.endswith("/api/plan_overview"):
+            try:
+                payload = build_plan_overview_payload()
+                start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+                return [json.dumps(payload).encode("utf-8")]
+            except Exception as e:
+                logger.exception("Errore GET /api/plan_overview")
+                start_response("500 Internal Server Error", [("Content-Type", "application/json")])
+                return [json.dumps({"error": str(e)}).encode("utf-8")]
+
         if path.endswith("/api/activities"):
             try:
                 qs = environ.get("QUERY_STRING", "")
@@ -362,6 +373,28 @@ def app(environ: dict, start_response: Any) -> list[bytes]:
         except Exception as e:
             logger.exception("Errore POST /api/delete_workout")
             start_response("500 Internal Server Error", [("Content-Type", "application/json")])
+            return [json.dumps({"error": str(e)}).encode("utf-8")]
+
+    if path.endswith("/api/schedule_workout"):
+        import re as _re
+        try:
+            sched_data = json.loads(request_body.decode("utf-8")) if request_body else {}
+            w_id = sched_data.get("workout_id")
+            date_str = str(sched_data.get("date") or "").strip()
+            if not w_id or not _re.match(r"^\d{4}-\d{2}-\d{2}$", date_str):
+                start_response("400 Bad Request", [("Content-Type", "application/json; charset=utf-8")])
+                return [json.dumps({"error": "Parametri workout_id o date (YYYY-MM-DD) non validi"}).encode("utf-8")]
+            datetime.date.fromisoformat(date_str)
+            mgr = GarminWorkoutManager()
+            mgr.schedule_workout(w_id, date_str)
+            start_response("200 OK", [("Content-Type", "application/json; charset=utf-8")])
+            return [json.dumps({"status": "ok", "workout_id": w_id, "date": date_str}).encode("utf-8")]
+        except ValueError as e:
+            start_response("400 Bad Request", [("Content-Type", "application/json; charset=utf-8")])
+            return [json.dumps({"error": str(e)}).encode("utf-8")]
+        except Exception as e:
+            logger.exception("Errore POST /api/schedule_workout")
+            start_response("500 Internal Server Error", [("Content-Type", "application/json; charset=utf-8")])
             return [json.dumps({"error": str(e)}).encode("utf-8")]
 
     if path.endswith("/api/apply_plan_week"):

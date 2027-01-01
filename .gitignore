@@ -15,5 +15,6 @@ android/.gradle/
 android/build/
 android/app/build/
 android/app/keystore/*.jks
+android/local.properties
 .agents/
 

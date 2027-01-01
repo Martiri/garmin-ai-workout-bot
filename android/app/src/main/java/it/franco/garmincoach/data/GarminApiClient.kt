@@ -389,6 +389,104 @@ class GarminApiClient(private val context: Context) {
         }
     }
 
+    suspend fun fetchPlanOverview(): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url("$baseUrl/api/plan_overview")
+                .get()
+                .build()
+            val resp = httpClient.newCall(req).execute()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Errore fetch plan overview: ${resp.code}"))
+            }
+            Result.success(JSONObject(body).toString())
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun scheduleWorkout(workoutId: Long, isoDate: String): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val payload = JSONObject()
+                .put("workout_id", workoutId)
+                .put("date", isoDate)
+                .toString()
+            val req = Request.Builder()
+                .url("$baseUrl/api/schedule_workout")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            val resp = httpClient.newCall(req).execute()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Ripianificazione fallita: $body"))
+            }
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchRecentActivitiesRaw(
+        days: Int = 30,
+        limit: Int = 25,
+        includeLaps: Boolean = true
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val lapsParam = if (includeLaps) "1" else "0"
+            val req = Request.Builder()
+                .url("$baseUrl/api/activities?days=$days&limit=$limit&include_laps=$lapsParam")
+                .get()
+                .build()
+            val resp = briefingHttpClient.newCall(req).execute()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Errore fetch activities raw: ${resp.code}"))
+            }
+            Result.success(body)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchWellnessHistoryRaw(
+        days: Int = 7,
+        compact: Boolean = true
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val compactParam = if (compact) "&compact=1" else ""
+            val req = Request.Builder()
+                .url("$baseUrl/api/wellness?days=$days$compactParam")
+                .get()
+                .build()
+            val resp = briefingHttpClient.newCall(req).execute()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Errore fetch wellness raw: ${resp.code}"))
+            }
+            Result.success(body)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchWorkoutsRaw(): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val req = Request.Builder()
+                .url("$baseUrl/api/workouts")
+                .get()
+                .build()
+            val resp = httpClient.newCall(req).execute()
+            val body = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                return@withContext Result.failure(IOException("Errore fetch workouts raw: ${resp.code}"))
+            }
+            Result.success(body)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun getWorkoutDetail(workoutId: Long): Result<WorkoutDetailModel> = withContext(Dispatchers.IO) {
         try {
             val req = Request.Builder()

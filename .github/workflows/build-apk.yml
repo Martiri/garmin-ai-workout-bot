@@ -115,10 +115,12 @@ jobs:
           APK_VERSIONED="android/app/build/outputs/apk/release/Garmin_AI_Coach_v${VERSION}.apk"
           APK_GENERIC="garmin-ai-coach-release.apk"
           cat << EOF > release_notes.md
-          ### Garmin AI Coach ${TAG} — Briefing v2 Completo & Grafici Attività
-          - **Pipeline Briefing v2 + file grafici dedicato (`GarminAICoach/`)**: carica in parallelo \`garmin_coach_briefing.json\` (schema v2) e \`garmin_activity_charts.json\` (curve punto-punto colonnari su tutti gli sport + trend orari stress/Body Battery/passi degli ultimi 3 giorni).
-          - **Fisiologia & carico completi**: VO2 Max + storico 90gg, Soglia Anaerobica LT + storico 180gg, Max HR e zone FC/Potenza reali per sport, Training Status + carico acuto/cronico/ACWR 28gg, Load Focus 4 sett., Training Readiness + ore di recupero residuo, Race Predictions (+ delta 30/90gg), Endurance/Hill Score, Fitness Age, Personal Records, peso, scarpe e calendario Garmin ±7gg.
-          - **Recupero arricchito & attività 14gg**: HRV con baseline personale, sonno completo con \`sleep_need\`, **idratazione** (\`sweat_loss\`), **passi/piani/sedentarietà**, **stress breakdown**, più attività 14gg con tutti i **lap**, \`split_summaries\`, meteo °C, RPE/feel/compliance, zone bounds e \`strength_timeline\` con recuperi.
+          ### Garmin AI Coach ${TAG} — Nuova Sezione Coach (Garmin Run Coach Potenziato)
+          - **4° tab \`Coach\` come schermata di avvio** (\`Coach | Schede | AI | Sync\`) con 3 sotto-viste: **Piano**, **Svolti** e **Stato**.
+          - **Piano multi-disciplina** (Corsa 10K, Palestra, Team Volpe 2, Cyclette Z2 + calendario Garmin): anello progresso settimana/fase, banner Readiness & Consiglio del giorno, barre step, ripianificazione data diretta su Garmin (\`POST /api/schedule_workout\`) e pulsante **Adatta con AI**.
+          - **Svolti & Dettaglio a 4 tab** (\`Riepilogo | Grafici | Lap | Metriche\`): grafici Compose Canvas 120Hz con touch scrubbing, bande Zone FC, overlay dual-metrica, 18 canali disponibili e gauge percentili dinamiche di corsa.
+          - **Stato fisiologico in 5 blocchi**: Readiness 7gg, Carico/ACWR 28gg + Load Focus 4 sett., Race Predictor + proiezione 10K, VO2 Max 90gg & Soglia LT 180gg, Recupero 7gg + PR & Scarpe.
+          - **Cache locale atomica (\`filesDir\`)** per apertura 0ms offline condivisa con il sync mattutino + nuovo endpoint backend \`GET /api/plan_overview\`.
           - **Compatibilità piena**: R8 + shrinkResources attivi, firma permanente RSA-2048 per aggiornamento in-place su Xiaomi POCO F7.
           EOF
 
