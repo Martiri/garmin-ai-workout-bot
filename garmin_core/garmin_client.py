@@ -62,6 +62,7 @@ CONDITION_TYPES = {
 NO_TARGET = {"workoutTargetTypeId": TargetType.NO_TARGET, "workoutTargetTypeKey": "no.target", "displayOrder": 1}
 HR_ZONE_TARGET = {"workoutTargetTypeId": TargetType.HEART_RATE_ZONE, "workoutTargetTypeKey": "heart.rate.zone", "displayOrder": 4}
 PACE_ZONE_TARGET = {"workoutTargetTypeId": TargetType.PACE_ZONE, "workoutTargetTypeKey": "pace.zone", "displayOrder": 6}
+DISTANCE_UNIT_METER = {"unitId": 1, "unitKey": "meter", "factor": 100.0}
 
 
 def _parse_pace_str(pace_str: str) -> float:
@@ -111,6 +112,8 @@ def build_garmin_workout_payload(proposal: WorkoutProposal) -> dict[str, Any]:
             elif item.distance_meters and item.distance_meters > 0:
                 step["endCondition"] = CONDITION_TYPES["distance"]
                 step["endConditionValue"] = float(item.distance_meters)
+                if item.distance_meters < 1000:
+                    step["preferredEndConditionUnit"] = DISTANCE_UNIT_METER
                 estimated_secs += int(item.distance_meters * 0.36)
             else:
                 dur = float(item.duration_seconds if item.duration_seconds and item.duration_seconds > 0 else 300)
@@ -331,9 +334,14 @@ def build_garmin_workout_payload(proposal: WorkoutProposal) -> dict[str, Any]:
                 "stepType": STEP_TYPES["interval"],
                 "description": item.notes or "",
             }
-            if item.distance_meters and item.distance_meters > 0:
+            if item.use_lap_button:
+                work_step["endCondition"] = CONDITION_TYPES["lap.button"]
+                estimated_secs += reps_count * 120
+            elif item.distance_meters and item.distance_meters > 0:
                 work_step["endCondition"] = CONDITION_TYPES["distance"]
                 work_step["endConditionValue"] = float(item.distance_meters)
+                if item.distance_meters < 1000:
+                    work_step["preferredEndConditionUnit"] = DISTANCE_UNIT_METER
                 estimated_secs += reps_count * int(item.distance_meters * 0.36)
             elif item.duration_seconds and item.duration_seconds > 0:
                 work_step["endCondition"] = CONDITION_TYPES["time"]

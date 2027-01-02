@@ -791,7 +791,8 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
         _make_empty_item(
             item_type="exercise_sets",
             sets=w_info["reps"],
-            reps=15,
+            reps=0,
+            use_lap_button=True,
             rest_seconds=w_info["rest_sec"],
             rest_use_lap_button=True,
             rest_description=(
@@ -802,7 +803,7 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
             exercise_name="FORWARD_DRAG",
             weight_kg=float(w_info["weight_kg"]),
             notes=(
-                f"TRAINO PESANTE ({w_info['phase']}): {w_info['reps']} × 15 m Traino con slitta (15 rip = 15 metri) | "
+                f"TRAINO PESANTE ({w_info['phase']}): {w_info['reps']} × 15 m Traino con slitta (Premi LAP a fine dei 15 m) | "
                 f"Carico Target: {w_info['pct_bw']}% Peso Corporeo = +{w_info['weight_kg']} kg di dischi aggiunti (esclusa la massa della slitta vuota, calcolato su 75,5 kg) | "
                 f"Obiettivo: {w_info['obiettivo']} | "
                 f"Criteri tecnici: {w_info['criteri']} "
@@ -1204,7 +1205,8 @@ def build_volpe_2_workout(seduta: str = "A", week: int = 1) -> WorkoutProposal:
             _make_empty_item(
                 item_type="exercise_sets",
                 sets=int(spec["sled_reps"]),
-                reps=int(spec["sled_m"]),
+                reps=0,
+                use_lap_button=True,
                 weight_kg=0.0,
                 rest_seconds=int(spec["rest_sled_sec"]),
                 rest_use_lap_button=True,
@@ -1217,6 +1219,7 @@ def build_volpe_2_workout(seduta: str = "A", week: int = 1) -> WorkoutProposal:
                     f"BLOCCO 1 — TRAINO CAMMINATA PESANTE ({w_info['phase']}): "
                     f"{spec['sled_reps']} × {spec['sled_m']} m ({spec['sled_total_m']} m totali) | "
                     f"{spec['sled_rpe']} | {spec['sled_extra_note']} "
+                    "Premi LAP a fine dei 15 m. "
                     "Camminata forte e controllata; bacino stabile; passi continui; evitare cedimento tecnico. "
                     "Annotare carico slitta, superficie e percezione sforzo. "
                     f"Indicazioni: {spec['tech_notes']}"
@@ -1308,7 +1311,8 @@ def build_volpe_2_workout(seduta: str = "A", week: int = 1) -> WorkoutProposal:
                 _make_empty_item(
                     item_type="repeat_intervals",
                     sets=hill_reps,
-                    distance_meters=hill_m,
+                    distance_meters=0.0,
+                    use_lap_button=True,
                     rest_seconds=int(spec["rest_rep_sec"]),
                     rest_use_lap_button=True,
                     rest_description=(
@@ -1318,7 +1322,7 @@ def build_volpe_2_workout(seduta: str = "A", week: int = 1) -> WorkoutProposal:
                     notes=(
                         f"SERIE {s_idx}/{hill_sets} — RESISTENZA IN SALITA ({w_info['phase']}): "
                         f"{hill_reps} × {int(hill_m)} m (Totale seduta: {spec['total_m']} m) | "
-                        f"{spec['intensity']} | Premi LAP al cono se GPS ritarda. "
+                        f"{spec['intensity']} | Premi LAP al cono dei 50 m (avanzamento manuale). "
                         f"Annota tempo e qualità tecnica (stessa pendenza). "
                         f"Indicazioni: {spec['tech_notes']} Stop se dolore >2/10."
                     ),
@@ -1437,7 +1441,7 @@ def build_volpe_2_workout(seduta: str = "A", week: int = 1) -> WorkoutProposal:
     )
     return WorkoutProposal(
         workout_name=workout_name,
-        sport_type="running",
+        sport_type="cardio_training" if s_key == "A" else "running",
         description=description,
         items=items_run,
     )
@@ -2380,7 +2384,7 @@ def build_plan_overview_payload() -> dict[str, Any]:
                 "week": w_num,
                 "seduta": s_code,
                 "day_of_week": dow,
-                "sport_type": "strength_training" if is_sled else "running",
+                "sport_type": "strength_training" if is_sled else ("cardio_training" if s_code == "A" else "running"),
                 "title": f"Team Volpe 2 · {s_code} (W{w_num})",
                 "summary": f"{spec.get('obiettivo', '')}: {spec.get('dose_str', '')}",
                 "est_duration_min": sum(b["duration_min"] for b in blocks),

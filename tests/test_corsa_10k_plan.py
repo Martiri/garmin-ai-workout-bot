@@ -119,28 +119,28 @@ class Corsa10KPlanTest(unittest.TestCase):
             self.assertEqual(prop_a.workout_name, f"Martedì - Volpe 2 Seduta A (W{week})")
 
             if week % 2 == 1:
-                # CARICO: running con salite da 50m
-                self.assertEqual(prop_a.sport_type, "running")
-                self.assertEqual(payload_a["sportType"]["sportTypeKey"], "running")
+                # CARICO: cardio_training con salite 50m a tasto LAP (zero impatto VO2 Max)
+                self.assertEqual(prop_a.sport_type, "cardio_training")
+                self.assertEqual(payload_a["sportType"]["sportTypeKey"], "cardio_training")
                 hill_groups = [s for s in steps_a if s["type"] == "RepeatGroupDTO"]
                 self.assertEqual(len(hill_groups), VOLPE_2_WEEK_CONFIG[week]["a"]["hill_sets"])
                 for grp in hill_groups:
+                    self.assertEqual(grp["numberOfIterations"], VOLPE_2_WEEK_CONFIG[week]["a"]["hill_reps"])
                     work = grp["workoutSteps"][0]
-                    self.assertEqual(work["endCondition"]["conditionTypeKey"], "distance")
-                    self.assertEqual(work["endConditionValue"], 50.0)
+                    self.assertEqual(work["endCondition"]["conditionTypeKey"], "lap.button")
                     self.assertEqual(work["targetType"]["workoutTargetTypeKey"], "no.target")
             else:
-                # SCARICO: strength_training con SLED:FORWARD_DRAG + transizione 270s + RUN:SPRINT
+                # SCARICO: strength_training con SLED:FORWARD_DRAG a LAP + transizione 270s + RUN:SPRINT
                 self.assertEqual(prop_a.sport_type, "strength_training")
                 self.assertEqual(payload_a["sportType"]["sportTypeKey"], "strength_training")
                 groups = [s for s in steps_a if s["type"] == "RepeatGroupDTO"]
                 self.assertEqual(len(groups), 2)
 
+                self.assertEqual(groups[0]["numberOfIterations"], VOLPE_2_WEEK_CONFIG[week]["a"]["sled_reps"])
                 sled_work = groups[0]["workoutSteps"][0]
                 self.assertEqual(sled_work["category"], "SLED")
                 self.assertEqual(sled_work["exerciseName"], "FORWARD_DRAG")
-                self.assertEqual(sled_work["endCondition"]["conditionTypeKey"], "reps")
-                self.assertEqual(sled_work["endConditionValue"], 15.0)
+                self.assertEqual(sled_work["endCondition"]["conditionTypeKey"], "lap.button")
                 self.assertNotIn("weightValue", sled_work)
 
                 transition_steps = [
@@ -168,7 +168,9 @@ class Corsa10KPlanTest(unittest.TestCase):
             groups_b = [s for s in steps_b if s["type"] == "RepeatGroupDTO"]
             self.assertEqual(len(groups_b), 2)
             self.assertEqual(groups_b[0]["workoutSteps"][0]["endConditionValue"], 200.0)
+            self.assertEqual(groups_b[0]["workoutSteps"][0]["preferredEndConditionUnit"]["unitKey"], "meter")
             self.assertEqual(groups_b[1]["workoutSteps"][0]["endConditionValue"], 150.0)
+            self.assertEqual(groups_b[1]["workoutSteps"][0]["preferredEndConditionUnit"]["unitKey"], "meter")
             self.assertEqual(groups_b[0]["workoutSteps"][0]["targetType"]["workoutTargetTypeKey"], "pace.zone")
             self.assertEqual(groups_b[1]["workoutSteps"][0]["targetType"]["workoutTargetTypeKey"], "pace.zone")
             rep_200 = [i for i in prop_b.items if i.item_type == "repeat_intervals"][0]
@@ -487,7 +489,7 @@ class Corsa10KPlanTest(unittest.TestCase):
             self.assertEqual(d2["workouts"], ["Cyclette Z2 Post-Palestra (W5)"])
 
     def test_volpe_1_legacy_pace_targets_and_sled_unchanged(self):
-        # W2 CARICO (3x600m): pace.zone 3:35-3:45
+        # W2 CARICO (3x600m): pace.zone 3:35-3:45 + unità meter
         p_w2 = build_volpe_running_workout(2)
         rep_w2 = next(i for i in p_w2.items if i.item_type == "repeat_intervals")
         self.assertEqual((rep_w2.pace_min_per_km_fast, rep_w2.pace_min_per_km_slow), ("3:35", "3:45"))
@@ -495,8 +497,9 @@ class Corsa10KPlanTest(unittest.TestCase):
         payload_w2 = build_garmin_workout_payload(p_w2)
         grp_w2 = next(s for s in payload_w2["workoutSegments"][0]["workoutSteps"] if s["type"] == "RepeatGroupDTO")
         self.assertEqual(grp_w2["workoutSteps"][0]["targetType"]["workoutTargetTypeKey"], "pace.zone")
+        self.assertEqual(grp_w2["workoutSteps"][0]["preferredEndConditionUnit"]["unitKey"], "meter")
 
-        # W9 SCARICO (4x400m): pace.zone 3:50-4:00
+        # W9 SCARICO (4x400m): pace.zone 3:50-4:00 + unità meter
         p_w9 = build_volpe_running_workout(9)
         rep_w9 = next(i for i in p_w9.items if i.item_type == "repeat_intervals")
         self.assertEqual((rep_w9.pace_min_per_km_fast, rep_w9.pace_min_per_km_slow), ("3:50", "4:00"))
@@ -504,11 +507,16 @@ class Corsa10KPlanTest(unittest.TestCase):
         payload_w9 = build_garmin_workout_payload(p_w9)
         grp_w9 = next(s for s in payload_w9["workoutSegments"][0]["workoutSteps"] if s["type"] == "RepeatGroupDTO")
         self.assertEqual(grp_w9["workoutSteps"][0]["targetType"]["workoutTargetTypeKey"], "pace.zone")
+        self.assertEqual(grp_w9["workoutSteps"][0]["preferredEndConditionUnit"]["unitKey"], "meter")
 
-        # W6 e W8 traino: invariati (strength_training)
+        # W6 e W8 traino: strength_training + LAP con contatore 4 serie
         for w_sled in (6, 8):
             p_sled = build_volpe_running_workout(w_sled)
             self.assertEqual(p_sled.sport_type, "strength_training")
+            payload_sled = build_garmin_workout_payload(p_sled)
+            sled_grp = [s for s in payload_sled["workoutSegments"][0]["workoutSteps"] if s["type"] == "RepeatGroupDTO"][1]
+            self.assertEqual(sled_grp["numberOfIterations"], 4)
+            self.assertEqual(sled_grp["workoutSteps"][0]["endCondition"]["conditionTypeKey"], "lap.button")
 
 
 if __name__ == "__main__":
