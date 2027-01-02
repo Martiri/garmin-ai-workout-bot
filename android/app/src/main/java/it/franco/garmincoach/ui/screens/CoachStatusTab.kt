@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.franco.garmincoach.data.CoachDashboardState
@@ -37,7 +38,18 @@ fun CoachStatusTab(
     val rp = profile?.racePredictions
     val vo2 = profile?.vo2Max
     val lt = profile?.lactateThreshold
-    val latestW = state.wellness7d.firstOrNull()
+    val latestSleepW = remember(state.wellness7d) {
+        state.wellness7d.firstOrNull { it.sleepDurationSeconds > 0L || it.sleepScore > 0 } ?: state.wellness7d.firstOrNull()
+    }
+    val latestHrvW = remember(state.wellness7d) {
+        state.wellness7d.firstOrNull { it.hrvRmssd > 0.0 || it.hrvStatus.isNotBlank() || it.hrvWeeklyAvg > 0.0 } ?: state.wellness7d.firstOrNull()
+    }
+    val latestRhrW = remember(state.wellness7d) {
+        state.wellness7d.firstOrNull { it.restingHrBpm > 0L } ?: state.wellness7d.firstOrNull()
+    }
+    val latestStressW = remember(state.wellness7d) {
+        state.wellness7d.firstOrNull { it.avgStress > 0 } ?: state.wellness7d.firstOrNull()
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -51,7 +63,7 @@ fun CoachStatusTab(
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val cur = readiness?.current
+                    val cur = readiness?.current ?: readiness?.morning
                     val score = cur?.score ?: 0
                     val sColor = when {
                         score >= 75 -> Success
@@ -80,13 +92,40 @@ fun CoachStatusTab(
                             fontWeight = FontWeight.ExtraBold
                         )
                     }
+                    val sleepSec = latestSleepW?.sleepDurationSeconds ?: 0L
+                    val sleepScore = listOf(cur?.sleepScore ?: 0, latestSleepW?.sleepScore ?: 0).firstOrNull { it > 0 } ?: 0
+                    val sleepValue = when {
+                        sleepSec > 0L -> CoachParsers.formatSleepHoursMinutes(sleepSec)
+                        sleepScore > 0 -> "$sleepScore"
+                        (cur?.sleepScorePct ?: 0) > 0 -> "${cur!!.sleepScorePct}%"
+                        else -> "--"
+                    }
+                    val sleepSub = if (sleepSec > 0L && sleepScore > 0) "Score $sleepScore" else null
+
+                    val hrvMs = when {
+                        (latestHrvW?.hrvRmssd ?: 0.0) > 0.0 -> latestHrvW!!.hrvRmssd.roundToInt()
+                        (latestHrvW?.hrvWeeklyAvg ?: 0.0) > 0.0 -> latestHrvW!!.hrvWeeklyAvg.roundToInt()
+                        (cur?.hrvWeeklyAvg ?: 0) > 0 -> cur!!.hrvWeeklyAvg
+                        else -> 0
+                    }
+                    val hrvLabel = CoachParsers.formatHrvStatusIt(
+                        latestHrvW?.hrvStatus?.ifBlank { cur?.hrvStatus.orEmpty() }.orEmpty()
+                    )
+                    val hrvValue = when {
+                        hrvMs > 0 -> "$hrvMs ms"
+                        hrvLabel.isNotBlank() -> hrvLabel
+                        (cur?.hrvPct ?: 0) > 0 -> "${cur!!.hrvPct}%"
+                        else -> "--"
+                    }
+                    val hrvSub = if (hrvMs > 0 && hrvLabel.isNotBlank()) hrvLabel else null
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         MiniStat("Recupero", if ((cur?.recoveryTimeHours ?: 0f) > 0f) "${cur!!.recoveryTimeHours.roundToInt()} h" else "0 h")
-                        MiniStat("Sonno", if ((cur?.sleepScore ?: 0) > 0) "${cur!!.sleepScore}" else "--")
-                        MiniStat("HRV", cur?.hrvStatus?.ifBlank { "--" } ?: "--")
+                        MiniStat("Sonno", sleepValue, subtitle = sleepSub)
+                        MiniStat("HRV", hrvValue, subtitle = hrvSub)
                     }
                     val rSeries = remember(readiness?.daily7d) {
                         readiness?.daily7d?.reversed()?.map { it.latestScore.toFloat() }?.filter { it > 0f }.orEmpty()
@@ -295,11 +334,16 @@ fun CoachStatusTab(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        val sleepH = (latestW?.sleepDurationSeconds ?: 0L) / 3600f
-                        MiniStat("Sonno", if (sleepH > 0f) String.format("%.1f h", sleepH) else "--")
-                        MiniStat("HRV", if ((latestW?.hrvRmssd ?: 0.0) > 0) "${latestW!!.hrvRmssd.roundToInt()} ms" else "--")
-                        MiniStat("RHR", if ((latestW?.restingHrBpm ?: 0L) > 0) "${latestW!!.restingHrBpm} bpm" else "--")
-                        MiniStat("Stress", if ((latestW?.avgStress ?: 0) > 0) "${latestW!!.avgStress}" else "--")
+                        val sleepSec7 = latestSleepW?.sleepDurationSeconds ?: 0L
+                        val hrvMs7 = when {
+                            (latestHrvW?.hrvRmssd ?: 0.0) > 0.0 -> latestHrvW!!.hrvRmssd.roundToInt()
+                            (latestHrvW?.hrvWeeklyAvg ?: 0.0) > 0.0 -> latestHrvW!!.hrvWeeklyAvg.roundToInt()
+                            else -> 0
+                        }
+                        MiniStat("Sonno", if (sleepSec7 > 0L) CoachParsers.formatSleepHoursMinutes(sleepSec7) else "--")
+                        MiniStat("HRV", if (hrvMs7 > 0) "$hrvMs7 ms" else "--")
+                        MiniStat("RHR", if ((latestRhrW?.restingHrBpm ?: 0L) > 0L) "${latestRhrW!!.restingHrBpm} bpm" else "--")
+                        MiniStat("Stress", if ((latestStressW?.avgStress ?: 0) > 0) "${latestStressW!!.avgStress}" else "--")
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -364,9 +408,12 @@ fun CoachStatusTab(
 }
 
 @Composable
-private fun MiniStat(label: String, value: String) {
+private fun MiniStat(label: String, value: String, subtitle: String? = null) {
     Column {
         Text(label, color = TextSubtle, fontSize = 10.5.sp)
-        Text(value, style = TabularStyleStat, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold)
+        Text(value, style = TabularStyleStat, color = TextPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (!subtitle.isNullOrBlank()) {
+            Text(subtitle, color = TextSubtle, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }

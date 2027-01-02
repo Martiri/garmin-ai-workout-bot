@@ -42,7 +42,7 @@ fun CoachScreen(
     val scope = rememberCoroutineScope()
     val repository = remember { CoachRepository(context, garminClient) }
     val syncStore = remember { SyncStateStore(context) }
-    val activePlanWeek = remember { syncStore.getWeeklyPlanState().week }
+    var planWeeks by remember { mutableStateOf(syncStore.getAllPlanWeeks()) }
 
     var state by remember { mutableStateOf(CoachDashboardState()) }
     var selectedSubTab by remember { mutableIntStateOf(0) } // 0=Piano, 1=Svolti, 2=Stato
@@ -176,7 +176,12 @@ fun CoachScreen(
                 when (tab) {
                     0 -> CoachPlanTab(
                         state = state,
-                        activePlanWeek = activePlanWeek,
+                        planWeeks = planWeeks,
+                        activePlanWeek = planWeeks["CORSA_10K"] ?: 1,
+                        onPlanWeekChanged = { plan, week ->
+                            syncStore.saveWeekForPlan(plan, week)
+                            planWeeks = syncStore.getAllPlanWeeks()
+                        },
                         onRescheduleWorkout = { wId, isoDate ->
                             scope.launch {
                                 val r = repository.rescheduleWorkout(wId, isoDate)

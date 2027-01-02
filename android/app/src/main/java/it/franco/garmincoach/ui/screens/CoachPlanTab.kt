@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.franco.garmincoach.data.*
+import it.franco.garmincoach.sync.SyncStateStore
 import it.franco.garmincoach.ui.components.*
 import it.franco.garmincoach.ui.theme.*
 import java.time.DayOfWeek
@@ -39,30 +40,54 @@ private val TabularNum = TextStyle(fontFeatureSettings = "tnum")
 @Composable
 fun CoachPlanTab(
     state: CoachDashboardState,
-    activePlanWeek: Int,
+    planWeeks: Map<String, Int> = emptyMap(),
+    activePlanWeek: Int = 1,
+    onPlanWeekChanged: (plan: String, week: Int) -> Unit = { _, _ -> },
     onRescheduleWorkout: (workoutId: Long, isoDate: String) -> Unit,
     onAdaptWithAi: (prompt: String) -> Unit,
     onOpenActivity: (CompletedActivityItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedWeek by remember(activePlanWeek) { mutableIntStateOf(activePlanWeek.coerceIn(1, 13)) }
+    val weekByPlan = remember(planWeeks, activePlanWeek) {
+        mutableStateMapOf(
+            "CORSA_10K" to (planWeeks["CORSA_10K"] ?: activePlanWeek).coerceIn(1, 13),
+            "PALESTRA" to (planWeeks["PALESTRA"] ?: activePlanWeek).coerceIn(1, 8),
+            "VOLPE_2" to (planWeeks["VOLPE_2"] ?: activePlanWeek).coerceIn(1, 8)
+        )
+    }
     var selectedDiscipline by remember { mutableStateOf("TUTTI") } // TUTTI | CORSA | PALESTRA | VOLPE | CYCLETTE
     var sheetSession by remember { mutableStateOf<PlannedSessionModel?>(null) }
     var showDatePickerFor by remember { mutableStateOf<Pair<Long, String>?>(null) }
 
+    val activeDisciplinePlan = when (selectedDiscipline) {
+        "PALESTRA" -> "PALESTRA"
+        "VOLPE" -> "VOLPE_2"
+        else -> "CORSA_10K"
+    }
+    val activeMaxWeek = SyncStateStore.maxWeekForPlan(activeDisciplinePlan)
+    val corsaWeek = (weekByPlan["CORSA_10K"] ?: 1).coerceIn(1, 13)
+    val palestraWeek = (weekByPlan["PALESTRA"] ?: 1).coerceIn(1, 8)
+    val volpe2Week = (weekByPlan["VOLPE_2"] ?: 1).coerceIn(1, 8)
+    val selectedWeek = (weekByPlan[activeDisciplinePlan] ?: 1).coerceIn(1, activeMaxWeek)
+
     val overview = state.planOverview
     val primaryPlan = overview?.plans?.firstOrNull { it.plan == overview.primaryPlan }
         ?: overview?.plans?.firstOrNull()
-    val currentWeekSpec = primaryPlan?.weeks?.firstOrNull { it.week == selectedWeek }
+    val currentWeekSpec = primaryPlan?.weeks?.firstOrNull { it.week == corsaWeek }
     val advice = remember(state.profile, state.wellness7d) {
         CoachParsers.computeDailyReadinessAdvice(state.profile, state.wellness7d)
     }
 
-    // Collect unified weekly sessions across all plans for the selected week
-    val allWeekSessions = remember(overview, selectedWeek) {
+    // Collect unified weekly sessions across all plans using each plan's own saved week
+    val allWeekSessions = remember(overview, corsaWeek, palestraWeek, volpe2Week) {
         val list = mutableListOf<PlannedSessionModel>()
         overview?.plans?.forEach { p ->
-            val w = p.weeks.firstOrNull { it.week == selectedWeek }
+            val targetWeek = when (p.plan) {
+                "PALESTRA" -> palestraWeek
+                "VOLPE_2" -> volpe2Week
+                else -> corsaWeek
+            }
+            val w = p.weeks.firstOrNull { it.week == targetWeek }
             if (w != null) list.addAll(w.sessions)
         }
         val order = mapOf("MON" to 1, "TUE" to 2, "WED" to 3, "THU" to 4, "FRI" to 5, "SAT" to 6, "SUN" to 7)
@@ -116,7 +141,7 @@ fun CoachPlanTab(
                     horizontalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
                     PlanProgressRing(
-                        currentWeek = selectedWeek,
+                        currentWeek = corsaWeek,
                         totalWeeks = primaryPlan?.totalWeeks ?: 13,
                         phaseLabel = currentWeekSpec?.phase ?: "M1 BASE",
                         accentColor = Success,
@@ -341,7 +366,13 @@ fun CoachPlanTab(
                         GlassIconButton(
                             icon = Icons.Rounded.ChevronLeft,
                             contentDescription = "Settimana precedente",
-                            onClick = { if (selectedWeek > 1) selectedWeek-- },
+                            onClick = {
+                                if (selectedWeek > 1) {
+                                    val nextW = selectedWeek - 1
+                                    weekByPlan[activeDisciplinePlan] = nextW
+                                    onPlanWeekChanged(activeDisciplinePlan, nextW)
+                                }
+                            },
                             size = 34.dp
                         )
                         Text(
@@ -355,7 +386,13 @@ fun CoachPlanTab(
                         GlassIconButton(
                             icon = Icons.Rounded.ChevronRight,
                             contentDescription = "Settimana successiva",
-                            onClick = { if (selectedWeek < 13) selectedWeek++ },
+                            onClick = {
+                                if (selectedWeek < activeMaxWeek) {
+                                    val nextW = selectedWeek + 1
+                                    weekByPlan[activeDisciplinePlan] = nextW
+                                    onPlanWeekChanged(activeDisciplinePlan, nextW)
+                                }
+                            },
                             size = 34.dp
                         )
                     }

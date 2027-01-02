@@ -115,12 +115,11 @@ jobs:
           APK_VERSIONED="android/app/build/outputs/apk/release/Garmin_AI_Coach_v${VERSION}.apk"
           APK_GENERIC="garmin-ai-coach-release.apk"
           cat << EOF > release_notes.md
-          ### Garmin AI Coach ${TAG} — Nuova Sezione Coach (Garmin Run Coach Potenziato)
-          - **4° tab \`Coach\` come schermata di avvio** (\`Coach | Schede | AI | Sync\`) con 3 sotto-viste: **Piano**, **Svolti** e **Stato**.
-          - **Piano multi-disciplina** (Corsa 10K, Palestra, Team Volpe 2, Cyclette Z2 + calendario Garmin): anello progresso settimana/fase, banner Readiness & Consiglio del giorno, barre step, ripianificazione data diretta su Garmin (\`POST /api/schedule_workout\`) e pulsante **Adatta con AI**.
-          - **Svolti & Dettaglio a 4 tab** (\`Riepilogo | Grafici | Lap | Metriche\`): grafici Compose Canvas 120Hz con touch scrubbing, bande Zone FC, overlay dual-metrica, 18 canali disponibili e gauge percentili dinamiche di corsa.
-          - **Stato fisiologico in 5 blocchi**: Readiness 7gg, Carico/ACWR 28gg + Load Focus 4 sett., Race Predictor + proiezione 10K, VO2 Max 90gg & Soglia LT 180gg, Recupero 7gg + PR & Scarpe.
-          - **Cache locale atomica (\`filesDir\`)** per apertura 0ms offline condivisa con il sync mattutino + nuovo endpoint backend \`GET /api/plan_overview\`.
+          ### Garmin AI Coach ${TAG} — Fix Settimane Indipendenti, Km Endurance & Readiness
+          - **Contatore settimane e sedute indipendente per piano** (\`Palestra\`, \`Volpe 2\`, \`Corsa 10K\`): switching tra i piani in \`Schede\` o \`Coach → Piano\` non sovrascrive più la settimana degli altri piani.
+          - **Rimozione sezione Volpe 1** dalla UI \`Schede\` (migrazione automatica a \`Palestra\` se precedentemente selezionata).
+          - **Coach → Svolti**: 5 filtri (\`Tutti | Corsa | Bici | Palestra | Altro\`) con esclusione automatica di sci, snowboard, skate e altri sport non endurance dai km totali, più icone dedicate per ciascuno sport.
+          - **Coach → Stato (Training Readiness) e backend \`briefing_data.py\`**: esposti \`sleep_score\`, \`sleep_feedback\`, \`hrv_status\` e \`hrv_weekly_avg\`, con fallback sugli ultimi valori validi di \`wellness7d\` per mostrare ore di sonno e HRV al posto di \`--\`.
           - **Compatibilità piena**: R8 + shrinkResources attivi, firma permanente RSA-2048 per aggiornamento in-place su Xiaomi POCO F7.
           EOF
 

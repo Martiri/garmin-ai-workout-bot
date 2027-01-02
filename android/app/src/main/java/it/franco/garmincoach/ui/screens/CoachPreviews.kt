@@ -286,6 +286,7 @@ fun CoachPlanTabPreview() {
         SolidGlassBackground(accentColor = AmbientEmeraldGlow) {
             CoachPlanTab(
                 state = sampleCoachState(),
+                planWeeks = mapOf("CORSA_10K" to 4, "PALESTRA" to 4, "VOLPE_2" to 4),
                 activePlanWeek = 4,
                 onRescheduleWorkout = { _, _ -> },
                 onAdaptWithAi = {},

@@ -1,6 +1,8 @@
 package it.franco.garmincoach.data
 
+import it.franco.garmincoach.sync.SyncStateStore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,7 +42,7 @@ class CoachModelsTest {
                 "delta_90d_10k_sec": -120
               },
               "training_readiness": {
-                "current": { "score": 82, "level": "HIGH", "recovery_time_hours": 14.0, "sleep_score": 86, "hrv_status": "BALANCED" }
+                "current": { "score": 82, "level": "HIGH", "recovery_time_hours": 14.0, "sleep_score": 86, "sleep_score_pct": 78, "hrv_status": "BALANCED", "hrv_pct": 95, "hrv_weekly_avg": 38 }
               },
               "hr_zones_by_sport": {
                 "RUNNING": { "max_hr": 192, "z1_floor": 115, "z2_floor": 134, "z3_floor": 152, "z4_floor": 168, "z5_floor": 180 }
@@ -61,6 +63,11 @@ class CoachModelsTest {
         assertEquals("58:15", p.racePredictions!!.time10k)
         assertEquals(-45, p.racePredictions!!.delta30d10kSec)
         assertEquals(82, p.trainingReadiness!!.current!!.score)
+        assertEquals(86, p.trainingReadiness!!.current!!.sleepScore)
+        assertEquals(78, p.trainingReadiness!!.current!!.sleepScorePct)
+        assertEquals("BALANCED", p.trainingReadiness!!.current!!.hrvStatus)
+        assertEquals(95, p.trainingReadiness!!.current!!.hrvPct)
+        assertEquals(38, p.trainingReadiness!!.current!!.hrvWeeklyAvg)
         assertEquals(134, p.hrZonesBySport["RUNNING"]!!.z2Floor)
         assertEquals(1, p.scheduledCalendar.size)
     }
@@ -118,5 +125,60 @@ class CoachModelsTest {
         val cauAdvice = CoachParsers.computeDailyReadinessAdvice(cautionProfile, emptyList())
         assertEquals(AdviceLevel.CAUTION, cauAdvice.level)
         assertTrue(cauAdvice.reason.contains("ACWR"))
+    }
+
+    @Test
+    fun enduranceDistance_excludesSkiSkateAndStrengthFromTotals() {
+        fun act(id: Long, sport: String, name: String, distM: Double) = CompletedActivityItem(
+            activityId = id, name = name, sportType = sport, startLocal = "2026-12-26T10:00:00",
+            date = "2026-12-26", durationSeconds = 1800, distanceMeters = distM,
+            calories = 300.0, avgHr = 140, maxHr = 170, aerobicTe = 2.0, anaerobicTe = 0.0, trainingLoad = 40.0
+        )
+
+        val run = act(1L, "running", "Corsa Z2", 8000.0)
+        val bike = act(2L, "cycling", "Uscita Bici", 12000.0)
+        val ski = act(3L, "resort_skiing", "Arabba/Marmolada Sci", 65000.0)
+        val snowboard = act(4L, "snowboarding", "Snowboard", 22000.0)
+        val inline = act(5L, "inline_skating", "Inline Skate", 10000.0)
+        val skate = act(6L, "skateboarding", "Skate session", 3000.0)
+        val gym = act(7L, "strength_training", "Seduta A", 0.0)
+
+        assertTrue(CoachParsers.countsForEnduranceDistance(run))
+        assertTrue(CoachParsers.countsForEnduranceDistance(bike))
+        assertFalse(CoachParsers.countsForEnduranceDistance(ski))
+        assertFalse(CoachParsers.countsForEnduranceDistance(snowboard))
+        assertFalse(CoachParsers.countsForEnduranceDistance(inline))
+        assertFalse(CoachParsers.countsForEnduranceDistance(skate))
+        assertFalse(CoachParsers.countsForEnduranceDistance(gym))
+
+        val all = listOf(run, bike, ski, snowboard, inline, skate, gym)
+        assertEquals(20.0, CoachParsers.computeSummaryDistanceKm(all, "TUTTI"), 0.01)
+        assertEquals(100.0, CoachParsers.computeSummaryDistanceKm(listOf(ski, snowboard, inline, skate), "ALTRO"), 0.01)
+    }
+
+    @Test
+    fun sleepAndHrvFormatting_handlesValidAndMissingValues() {
+        assertEquals("--", CoachParsers.formatSleepHoursMinutes(0L))
+        assertEquals("7h 45m", CoachParsers.formatSleepHoursMinutes(27900L))
+        assertEquals("8h", CoachParsers.formatSleepHoursMinutes(28800L))
+        assertEquals("Bilanciata", CoachParsers.formatHrvStatusIt("BALANCED"))
+        assertEquals("Sbilanciata", CoachParsers.formatHrvStatusIt("UNBALANCED"))
+        assertEquals("Ottima", CoachParsers.formatHrvStatusIt("VERY_GOOD"))
+        assertEquals("", CoachParsers.formatHrvStatusIt(""))
+    }
+
+    @Test
+    fun syncStateStore_normalizesLegacyVolpeAndPlanConstraints() {
+        assertEquals("PALESTRA", SyncStateStore.normalizeActivePlan("VOLPE"))
+        assertEquals("PALESTRA", SyncStateStore.normalizeActivePlan(""))
+        assertEquals("VOLPE_2", SyncStateStore.normalizeActivePlan("volpe_2"))
+        assertEquals("CORSA_10K", SyncStateStore.normalizeActivePlan("CORSA_10K"))
+        assertEquals(8, SyncStateStore.maxWeekForPlan("PALESTRA"))
+        assertEquals(8, SyncStateStore.maxWeekForPlan("VOLPE_2"))
+        assertEquals(13, SyncStateStore.maxWeekForPlan("CORSA_10K"))
+        assertEquals("DOM", SyncStateStore.normalizeSedutaForPlan("CORSA_10K", 2, "ALL"))
+        assertEquals("MAR", SyncStateStore.normalizeSedutaForPlan("CORSA_10K", 1, "MAR"))
+        assertEquals("ALL", SyncStateStore.normalizeSedutaForPlan("PALESTRA", 3, "INVALID"))
+        assertEquals("A", SyncStateStore.normalizeSedutaForPlan("VOLPE_2", 4, "A"))
     }
 }

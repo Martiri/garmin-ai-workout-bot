@@ -628,6 +628,18 @@ def _format_readiness_snapshot(snap: dict[str, Any]) -> dict[str, Any]:
     acute = _safe_int(snap.get("acuteLoad"))
     if acute > 0:
         out["acute_load"] = acute
+    sleep_score = _safe_int(snap.get("sleepScore"))
+    if sleep_score > 0:
+        out["sleep_score"] = sleep_score
+    sleep_fb = _safe_str(snap.get("sleepScoreFactorFeedback"))
+    if sleep_fb:
+        out["sleep_feedback"] = sleep_fb
+    hrv_status = _safe_str(snap.get("hrvFactorFeedback"))
+    if hrv_status:
+        out["hrv_status"] = hrv_status
+    hrv_weekly_avg = _safe_int(snap.get("hrvWeeklyAverage"))
+    if hrv_weekly_avg > 0:
+        out["hrv_weekly_avg"] = hrv_weekly_avg
     for out_k, in_k in (
         ("sleep_score_pct", "sleepScoreFactorPercent"),
         ("recovery_time_pct", "recoveryTimeFactorPercent"),

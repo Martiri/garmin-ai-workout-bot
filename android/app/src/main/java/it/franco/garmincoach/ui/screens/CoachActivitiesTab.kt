@@ -35,22 +35,34 @@ fun CoachActivitiesTab(
     onOpenActivity: (CompletedActivityItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var selectedFilter by remember { mutableStateOf("TUTTI") } // TUTTI | CORSA | PALESTRA | ALTRO
+    var selectedFilter by remember { mutableStateOf("TUTTI") } // TUTTI | CORSA | BICI | PALESTRA | ALTRO
 
     val filtered = remember(state.activities, selectedFilter) {
         when (selectedFilter) {
-            "CORSA" -> state.activities.filter { it.sportType.contains("run", true) }
-            "PALESTRA" -> state.activities.filter { it.sportType.contains("strength", true) || it.sportType.contains("fitness", true) }
+            "CORSA" -> state.activities.filter { CoachParsers.isRunningSport(it.sportType) }
+            "BICI" -> state.activities.filter { CoachParsers.isCyclingSport(it.sportType) }
+            "PALESTRA" -> state.activities.filter { CoachParsers.isStrengthSport(it.sportType) }
             "ALTRO" -> state.activities.filter {
-                !it.sportType.contains("run", true) &&
-                    !it.sportType.contains("strength", true) &&
-                    !it.sportType.contains("fitness", true)
+                !CoachParsers.isRunningSport(it.sportType) &&
+                    !CoachParsers.isCyclingSport(it.sportType) &&
+                    !CoachParsers.isStrengthSport(it.sportType)
             }
             else -> state.activities
         }
     }
 
-    val totalKm = remember(filtered) { filtered.sumOf { it.distanceMeters } / 1000.0 }
+    val totalKm = remember(filtered, selectedFilter) {
+        CoachParsers.computeSummaryDistanceKm(filtered, selectedFilter)
+    }
+    val excludedDistanceKm = remember(filtered, selectedFilter) {
+        if (selectedFilter == "TUTTI") {
+            filtered
+                .filter { !CoachParsers.countsForEnduranceDistance(it) && it.distanceMeters > 0.0 }
+                .sumOf { it.distanceMeters } / 1000.0
+        } else {
+            0.0
+        }
+    }
     val totalSec = remember(filtered) { filtered.sumOf { it.durationSeconds } }
     val totalLoad = remember(filtered) { filtered.sumOf { it.trainingLoad } }
 
@@ -72,9 +84,24 @@ fun CoachActivitiesTab(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         SummaryKpi("Sedute", "${filtered.size}", TextPrimary)
-                        SummaryKpi("Distanza", String.format("%.1f km", totalKm), Success)
+                        SummaryKpi(
+                            "Distanza",
+                            if (selectedFilter == "PALESTRA" && totalKm == 0.0) "--" else String.format("%.1f km", totalKm),
+                            Success
+                        )
                         SummaryKpi("Tempo", CoachParsers.formatDuration(totalSec), Accent)
                         SummaryKpi("Carico", "${totalLoad.roundToInt()}", ElectricBlue)
+                    }
+                    if (selectedFilter == "TUTTI" && excludedDistanceKm >= 0.5) {
+                        Text(
+                            text = String.format(
+                                "Km calcolati solo su corsa e bici (esclusi %.1f km di altri sport)",
+                                excludedDistanceKm
+                            ),
+                            style = TabularStyleAct,
+                            color = TextSubtle,
+                            fontSize = 11.sp
+                        )
                     }
                 }
             }
@@ -83,7 +110,13 @@ fun CoachActivitiesTab(
         // 2. Filter chips
         item(key = "activity_filters") {
             val filters = remember {
-                listOf("TUTTI" to "Tutti", "CORSA" to "Corsa", "PALESTRA" to "Palestra", "ALTRO" to "Bici / Altro")
+                listOf(
+                    "TUTTI" to "Tutti",
+                    "CORSA" to "Corsa",
+                    "BICI" to "Bici",
+                    "PALESTRA" to "Palestra",
+                    "ALTRO" to "Altro"
+                )
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(filters, key = { it.first }) { (key, label) ->
@@ -110,17 +143,24 @@ fun CoachActivitiesTab(
             }
         } else {
             items(filtered, key = { it.activityId }) { act ->
-                val isRun = act.sportType.contains("run", true)
-                val isGym = act.sportType.contains("strength", true) || act.sportType.contains("fitness", true)
+                val isRun = CoachParsers.isRunningSport(act.sportType)
+                val isBike = CoachParsers.isCyclingSport(act.sportType)
+                val isGym = CoachParsers.isStrengthSport(act.sportType)
+                val isSki = act.sportType.contains("ski", true) || act.sportType.contains("snowboard", true)
+                val isSkate = act.sportType.contains("skate", true)
                 val accent = when {
                     isRun -> Success
+                    isBike -> Accent
                     isGym -> ElectricBlue
-                    else -> Accent
+                    else -> Warning
                 }
                 val icon = when {
                     isRun -> Icons.AutoMirrored.Rounded.DirectionsRun
+                    isBike -> Icons.AutoMirrored.Rounded.DirectionsBike
                     isGym -> Icons.Rounded.FitnessCenter
-                    else -> Icons.AutoMirrored.Rounded.DirectionsBike
+                    isSki -> Icons.Rounded.DownhillSkiing
+                    isSkate -> Icons.Rounded.Skateboarding
+                    else -> Icons.Rounded.Sports
                 }
 
                 SolidGlassCard(

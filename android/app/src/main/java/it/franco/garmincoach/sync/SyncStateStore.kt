@@ -287,37 +287,90 @@ class SyncStateStore(context: Context) {
         )
     }
 
-    // --- Stato scheda settimanale corrente (condiviso con WorkoutScreen) ---
+    // --- Stato scheda settimanale corrente (contatore indipendente per piano) ---
+
+    fun getWeekForPlan(plan: String): Int {
+        val norm = normalizeActivePlan(plan)
+        val key = "$KEY_PLAN_WEEK_PREFIX$norm"
+        val maxW = maxWeekForPlan(norm)
+        if (statePrefs.contains(key)) {
+            return statePrefs.getInt(key, 1).coerceIn(1, maxW)
+        }
+        val legacyPlan = normalizeActivePlan(statePrefs.getString(KEY_ACTIVE_PLAN, null))
+        if (legacyPlan == norm && statePrefs.contains(KEY_ACTIVE_WEEK)) {
+            return statePrefs.getInt(KEY_ACTIVE_WEEK, 1).coerceIn(1, maxW)
+        }
+        return 1
+    }
+
+    fun hasSavedWeekForPlan(plan: String): Boolean {
+        return statePrefs.contains("$KEY_PLAN_WEEK_PREFIX${normalizeActivePlan(plan)}")
+    }
+
+    fun getSedutaForPlan(plan: String, week: Int = getWeekForPlan(plan)): String {
+        val norm = normalizeActivePlan(plan)
+        val key = "$KEY_PLAN_SEDUTA_PREFIX$norm"
+        val raw = when {
+            statePrefs.contains(key) -> statePrefs.getString(key, null)
+            normalizeActivePlan(statePrefs.getString(KEY_ACTIVE_PLAN, null)) == norm ->
+                statePrefs.getString(KEY_ACTIVE_SEDUTA, null)
+            else -> null
+        }
+        return normalizeSedutaForPlan(norm, week, raw)
+    }
+
+    fun getAllPlanWeeks(): Map<String, Int> = mapOf(
+        "PALESTRA" to getWeekForPlan("PALESTRA"),
+        "VOLPE_2" to getWeekForPlan("VOLPE_2"),
+        "CORSA_10K" to getWeekForPlan("CORSA_10K")
+    )
+
+    fun saveWeekForPlan(plan: String, week: Int) {
+        val norm = normalizeActivePlan(plan)
+        val clamped = week.coerceIn(1, maxWeekForPlan(norm))
+        val editor = statePrefs.edit()
+            .putInt("$KEY_PLAN_WEEK_PREFIX$norm", clamped)
+        val currentActive = normalizeActivePlan(statePrefs.getString(KEY_ACTIVE_PLAN, null))
+        if (currentActive == norm) {
+            editor.putInt(KEY_ACTIVE_WEEK, clamped)
+        }
+        editor.apply()
+    }
 
     fun saveWeeklyPlanSelection(plan: String, week: Int, seduta: String) {
+        val norm = normalizeActivePlan(plan)
+        val clamped = week.coerceIn(1, maxWeekForPlan(norm))
+        val normSed = normalizeSedutaForPlan(norm, clamped, seduta)
         statePrefs.edit()
-            .putString(KEY_ACTIVE_PLAN, plan)
-            .putInt(KEY_ACTIVE_WEEK, week)
-            .putString(KEY_ACTIVE_SEDUTA, seduta)
+            .putString(KEY_ACTIVE_PLAN, norm)
+            .putInt(KEY_ACTIVE_WEEK, clamped)
+            .putString(KEY_ACTIVE_SEDUTA, normSed)
+            .putInt("$KEY_PLAN_WEEK_PREFIX$norm", clamped)
+            .putString("$KEY_PLAN_SEDUTA_PREFIX$norm", normSed)
             .apply()
     }
 
     fun markWeeklyPlanAppliedNow(plan: String, week: Int, seduta: String, isoTimestamp: String) {
+        val norm = normalizeActivePlan(plan)
+        val clamped = week.coerceIn(1, maxWeekForPlan(norm))
+        val normSed = normalizeSedutaForPlan(norm, clamped, seduta)
         statePrefs.edit()
-            .putString(KEY_ACTIVE_PLAN, plan)
-            .putInt(KEY_ACTIVE_WEEK, week)
-            .putString(KEY_ACTIVE_SEDUTA, seduta)
+            .putString(KEY_ACTIVE_PLAN, norm)
+            .putInt(KEY_ACTIVE_WEEK, clamped)
+            .putString(KEY_ACTIVE_SEDUTA, normSed)
+            .putInt("$KEY_PLAN_WEEK_PREFIX$norm", clamped)
+            .putString("$KEY_PLAN_SEDUTA_PREFIX$norm", normSed)
             .putString(KEY_ACTIVE_APPLIED_AT, isoTimestamp)
             .apply()
     }
 
     fun getWeeklyPlanState(): WeeklyPlanState {
-        val plan = statePrefs.getString(KEY_ACTIVE_PLAN, "PALESTRA").orEmpty().ifBlank { "PALESTRA" }
-        val maxWeek = when (plan.uppercase()) {
-            "PALESTRA", "VOLPE_2" -> 8
-            "VOLPE" -> 9
-            "CORSA_10K" -> 13
-            else -> 13
-        }
+        val plan = normalizeActivePlan(statePrefs.getString(KEY_ACTIVE_PLAN, "PALESTRA"))
+        val week = getWeekForPlan(plan)
         return WeeklyPlanState(
             plan = plan,
-            week = statePrefs.getInt(KEY_ACTIVE_WEEK, 1).coerceIn(1, maxWeek),
-            seduta = statePrefs.getString(KEY_ACTIVE_SEDUTA, "ALL").orEmpty().ifBlank { "ALL" },
+            week = week,
+            seduta = getSedutaForPlan(plan, week),
             appliedAtIso = statePrefs.getString(KEY_ACTIVE_APPLIED_AT, "").orEmpty()
         )
     }
@@ -353,5 +406,38 @@ class SyncStateStore(context: Context) {
         private const val KEY_ACTIVE_WEEK = "active_week"
         private const val KEY_ACTIVE_SEDUTA = "active_seduta"
         private const val KEY_ACTIVE_APPLIED_AT = "active_plan_applied_at_iso"
+        private const val KEY_PLAN_WEEK_PREFIX = "plan_week_"
+        private const val KEY_PLAN_SEDUTA_PREFIX = "plan_seduta_"
+
+        fun normalizeActivePlan(raw: String?): String = when (raw?.trim()?.uppercase()) {
+            "PALESTRA", "VOLPE_2", "CORSA_10K" -> raw.trim().uppercase()
+            "VOLPE", "", null -> "PALESTRA"
+            else -> "PALESTRA"
+        }
+
+        fun maxWeekForPlan(plan: String): Int = when (plan.trim().uppercase()) {
+            "PALESTRA", "VOLPE_2" -> 8
+            "CORSA_10K", "CYCLETTE_Z2" -> 13
+            else -> 13
+        }
+
+        fun defaultSedutaForPlan(plan: String, week: Int): String = when (plan.trim().uppercase()) {
+            "CORSA_10K" -> if (week >= 2) "DOM" else "ALL"
+            else -> "ALL"
+        }
+
+        fun normalizeSedutaForPlan(plan: String, week: Int, seduta: String?): String {
+            val s = seduta?.trim()?.uppercase().orEmpty()
+            return when (plan.trim().uppercase()) {
+                "PALESTRA" -> if (s in setOf("ALL", "A", "B", "C", "CYCLETTE")) s else "ALL"
+                "VOLPE_2" -> if (s in setOf("ALL", "A", "B")) s else "ALL"
+                "CORSA_10K" -> if (week == 1) {
+                    if (s in setOf("ALL", "MAR", "DOM")) s else "ALL"
+                } else {
+                    "DOM"
+                }
+                else -> "ALL"
+            }
+        }
     }
 }

@@ -511,11 +511,11 @@ class BackendBriefingAndOAuthTest(unittest.TestCase):
             }
         }
         fake_client.get_training_readiness_range.return_value = [
-            {"calendarDate": "2026-12-29", "timestampLocal": "2026-12-29T08:08:02.0", "score": 50, "level": "MODERATE", "recoveryTime": 1165, "acuteLoad": 520},
-            {"calendarDate": "2026-12-29", "timestampLocal": "2026-12-29T19:29:19.0", "score": 7, "level": "POOR", "recoveryTime": 3330, "acuteLoad": 817, "feedbackShort": "LET_YOUR_BODY_RECOVER"},
+            {"calendarDate": "2026-12-29", "timestampLocal": "2026-12-29T08:08:02.0", "score": 50, "level": "MODERATE", "recoveryTime": 1165, "acuteLoad": 520, "sleepScore": 84, "sleepScoreFactorFeedback": "GOOD", "hrvFactorFeedback": "BALANCED", "hrvWeeklyAverage": 35},
+            {"calendarDate": "2026-12-29", "timestampLocal": "2026-12-29T19:29:19.0", "score": 7, "level": "POOR", "recoveryTime": 3330, "acuteLoad": 817, "feedbackShort": "LET_YOUR_BODY_RECOVER", "sleepScore": 84, "sleepScoreFactorFeedback": "GOOD", "hrvFactorFeedback": "UNBALANCED", "hrvWeeklyAverage": 34},
         ]
         fake_client.get_morning_training_readiness.return_value = {
-            "calendarDate": "2026-12-29", "timestampLocal": "2026-12-29T08:08:02.0", "score": 50, "level": "MODERATE", "recoveryTime": 1165,
+            "calendarDate": "2026-12-29", "timestampLocal": "2026-12-29T08:08:02.0", "score": 50, "level": "MODERATE", "recoveryTime": 1165, "sleepScore": 84, "sleepScoreFactorFeedback": "GOOD", "hrvFactorFeedback": "BALANCED", "hrvWeeklyAverage": 35,
         }
         fake_client.get_heart_rate_zones.return_value = [
             {"sport": "RUNNING", "trainingMethod": "LACTATE_THRESHOLD", "maxHeartRateUsed": 209, "restingHeartRateUsed": 68, "lactateThresholdHeartRateUsed": 190, "zone1Floor": 124, "zone2Floor": 152, "zone3Floor": 171, "zone4Floor": 181, "zone5Floor": 192},
@@ -558,6 +558,10 @@ class BackendBriefingAndOAuthTest(unittest.TestCase):
         self.assertEqual(data["load_focus_4w"]["feedback"], "AEROBIC_HIGH_SHORTAGE")
         self.assertEqual(data["training_readiness"]["current"]["score"], 7)
         self.assertEqual(data["training_readiness"]["current"]["recovery_time_hours"], 55.5)
+        self.assertEqual(data["training_readiness"]["current"]["sleep_score"], 84)
+        self.assertEqual(data["training_readiness"]["current"]["sleep_feedback"], "GOOD")
+        self.assertEqual(data["training_readiness"]["current"]["hrv_status"], "UNBALANCED")
+        self.assertEqual(data["training_readiness"]["current"]["hrv_weekly_avg"], 34)
         self.assertEqual(data["hr_zones_by_sport"]["RUNNING"]["max_hr"], 209)
         self.assertEqual(data["power_zones_by_sport"]["RUNNING"]["ftp_w"], 313)
         self.assertEqual(data["race_predictions"]["10k"], "1:03:00")

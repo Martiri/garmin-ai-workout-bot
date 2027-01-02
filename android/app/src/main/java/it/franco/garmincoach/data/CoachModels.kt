@@ -85,7 +85,10 @@ data class ReadinessSnapshot(
     val level: String = "",
     val recoveryTimeHours: Float = 0f,
     val sleepScore: Int = 0,
+    val sleepScorePct: Int = 0,
     val hrvStatus: String = "",
+    val hrvPct: Int = 0,
+    val hrvWeeklyAvg: Int = 0,
     val acuteLoad: Int = 0,
     val feedbackShort: String = ""
 )
@@ -710,7 +713,10 @@ object CoachParsers {
             level = s.optString("level"),
             recoveryTimeHours = s.optDouble("recovery_time_hours", 0.0).toFloat(),
             sleepScore = s.optInt("sleep_score", 0),
+            sleepScorePct = s.optInt("sleep_score_pct", 0),
             hrvStatus = s.optString("hrv_status"),
+            hrvPct = s.optInt("hrv_pct", 0),
+            hrvWeeklyAvg = s.optInt("hrv_weekly_avg", 0),
             acuteLoad = s.optInt("acute_load", 0),
             feedbackShort = s.optString("feedback_short")
         )
@@ -1052,19 +1058,25 @@ object CoachParsers {
         profile: TrainingProfileModel?,
         wellness7d: List<GarminApiClient.DailyWellnessData>
     ): DailyReadinessAdvice {
-        val current = profile?.trainingReadiness?.current
+        val current = profile?.trainingReadiness?.current ?: profile?.trainingReadiness?.morning
         val score = current?.score ?: 0
         val recHours = current?.recoveryTimeHours ?: 0f
         val acwr = profile?.trainingStatus?.acwr ?: 0f
-        val latestW = wellness7d.firstOrNull()
-        val sleepScore = if ((current?.sleepScore ?: 0) > 0) current!!.sleepScore else (latestW?.sleepScore ?: 0)
-        val hrvStatus = current?.hrvStatus?.ifBlank { latestW?.hrvStatus.orEmpty() }.orEmpty()
+        val latestSleepW = wellness7d.firstOrNull { it.sleepScore > 0 || it.sleepDurationSeconds > 0L } ?: wellness7d.firstOrNull()
+        val latestHrvW = wellness7d.firstOrNull { it.hrvRmssd > 0.0 || it.hrvStatus.isNotBlank() || it.hrvWeeklyAvg > 0.0 } ?: wellness7d.firstOrNull()
+        val sleepScore = if ((current?.sleepScore ?: 0) > 0) current!!.sleepScore else (latestSleepW?.sleepScore ?: 0)
+        val sleepSec = latestSleepW?.sleepDurationSeconds ?: 0L
+        val hrvStatus = current?.hrvStatus?.ifBlank { latestHrvW?.hrvStatus.orEmpty() }.orEmpty()
 
         val reasons = mutableListOf<String>()
         if (score > 0) reasons.add("Readiness $score/100")
         if (recHours > 0f) reasons.add("recupero ${recHours.roundToInt()}h")
         if (acwr > 0f) reasons.add("ACWR ${String.format("%.2f", acwr)}")
-        if (sleepScore > 0) reasons.add("sonno $sleepScore")
+        if (sleepScore > 0) {
+            reasons.add("sonno $sleepScore")
+        } else if (sleepSec > 0L) {
+            reasons.add("sonno ${formatSleepHoursMinutes(sleepSec)}")
+        }
         if (hrvStatus.isNotBlank()) reasons.add("HRV $hrvStatus")
 
         val isHighAcwr = acwr >= 1.35f
@@ -1105,6 +1117,64 @@ object CoachParsers {
             recoveryHours = recHours,
             acwr = acwr
         )
+    }
+
+    private val NON_ENDURANCE_NAME_REGEX = Regex("""\b(sci|ski|skate|pattin\w*|snowboard)\b""", RegexOption.IGNORE_CASE)
+
+    fun isRunningSport(sportType: String): Boolean = sportType.contains("run", ignoreCase = true)
+
+    fun isCyclingSport(sportType: String): Boolean =
+        sportType.contains("cycl", ignoreCase = true) || sportType.contains("bik", ignoreCase = true)
+
+    fun isStrengthSport(sportType: String): Boolean =
+        sportType.contains("strength", ignoreCase = true) || sportType.contains("fitness", ignoreCase = true)
+
+    fun isSkiOrSkateSport(sportType: String, name: String = ""): Boolean {
+        val st = sportType.lowercase()
+        val isByType = st.contains("ski") ||
+            st.contains("snowboard") ||
+            st.contains("skate") ||
+            st.contains("skating") ||
+            st.contains("winter") ||
+            st.contains("backcountry")
+        if (isByType) return true
+        return !isRunningSport(sportType) && !isCyclingSport(sportType) && NON_ENDURANCE_NAME_REGEX.containsMatchIn(name)
+    }
+
+    fun countsForEnduranceDistance(activity: CompletedActivityItem): Boolean =
+        (isRunningSport(activity.sportType) || isCyclingSport(activity.sportType)) &&
+            !isSkiOrSkateSport(activity.sportType, activity.name)
+
+    fun computeSummaryDistanceKm(activities: List<CompletedActivityItem>, filter: String): Double {
+        return if (filter.equals("ALTRO", ignoreCase = true)) {
+            activities.sumOf { it.distanceMeters } / 1000.0
+        } else {
+            activities.filter { countsForEnduranceDistance(it) }.sumOf { it.distanceMeters } / 1000.0
+        }
+    }
+
+    fun formatSleepHoursMinutes(seconds: Long): String {
+        if (seconds <= 0L) return "--"
+        val totalMin = (seconds / 60L).toInt()
+        val h = totalMin / 60
+        val m = totalMin % 60
+        return if (m == 0) "${h}h" else String.format("%dh %02dm", h, m)
+    }
+
+    fun formatHrvStatusIt(rawStatus: String): String {
+        val s = rawStatus.trim()
+        if (s.isBlank()) return ""
+        return when (s.uppercase()) {
+            "BALANCED" -> "Bilanciata"
+            "UNBALANCED" -> "Sbilanciata"
+            "LOW" -> "Bassa"
+            "POOR" -> "Scarsa"
+            "VERY_GOOD" -> "Ottima"
+            "GOOD" -> "Buona"
+            "MODERATE" -> "Moderata"
+            "HIGH" -> "Alta"
+            else -> s.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
+        }
     }
 
     fun formatDuration(seconds: Int): String {
