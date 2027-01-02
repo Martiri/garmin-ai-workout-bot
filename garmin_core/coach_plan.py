@@ -510,6 +510,8 @@ VOLPE_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         "rest_label": "90'' cammino/jog",
         "intensity": "RPE 3–4; ritmo conversazionale e uniforme (Zona 2 Garmin)",
         "hr_zone": 2,
+        "pace_fast": "3:50",
+        "pace_slow": "4:00",
         "criteri": "Nessuna progressione finale; mantenere respirazione e tecnica rilassate. Non aggiungere volume anche se sembra facile.",
         "duration_est": "30–40 min",
     },
@@ -527,6 +529,8 @@ VOLPE_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         "rest_label": "2' cammino/jog",
         "intensity": "RPE 4 → 5 → 5–6; progressione controllata tra le serie, non massimale",
         "hr_zone": 2,
+        "pace_fast": "3:35",
+        "pace_slow": "3:45",
         "criteri": "Ultimo tratto più brillante ma senza arrivare a soglia o trasformare la seduta in un test. Ritmo sostenibile e ripetibile.",
         "duration_est": "35–45 min",
     },
@@ -544,6 +548,8 @@ VOLPE_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         "rest_label": "90'' cammino/jog",
         "intensity": "RPE 3–4; ritmo conversazionale (Zona 2 Garmin)",
         "hr_zone": 2,
+        "pace_fast": "3:50",
+        "pace_slow": "4:00",
         "criteri": "Ritmo uniforme, nessuna chiusura veloce. Mantenere la routine e ridurre la fatica.",
         "duration_est": "30–40 min",
     },
@@ -561,6 +567,8 @@ VOLPE_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         "rest_label": "90''–2' cammino/jog (1m 45s)",
         "intensity": "RPE 4–6 in progressione tra le ripetizioni",
         "hr_zone": 2,
+        "pace_fast": "3:35",
+        "pace_slow": "3:45",
         "criteri": "Le ultime ripetizioni possono essere leggermente più rapide mantenendo tecnica invariata; niente sprint finale o lavoro alla soglia.",
         "duration_est": "35–45 min",
     },
@@ -578,6 +586,8 @@ VOLPE_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         "rest_label": "90'' cammino/jog",
         "intensity": "RPE 3–4; facile e uniforme (Zona 2 Garmin)",
         "hr_zone": 2,
+        "pace_fast": "3:50",
+        "pace_slow": "4:00",
         "criteri": "Settimana di scarico/ponte prima del blocco traino: nessuna progressione finale.",
         "duration_est": "30–40 min",
     },
@@ -613,6 +623,8 @@ VOLPE_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         "rest_label": "90'' cammino/jog",
         "intensity": "RPE 3–4; facile e uniforme (Zona 2 Garmin)",
         "hr_zone": 2,
+        "pace_fast": "3:50",
+        "pace_slow": "4:00",
         "criteri": "Nessuna aggiunta di sprint o ripetute; priorità assoluta al recupero.",
         "duration_est": "30–40 min",
     },
@@ -648,6 +660,8 @@ VOLPE_WEEK_CONFIG: dict[int, dict[str, Any]] = {
         "rest_label": "90'' cammino/jog",
         "intensity": "RPE 3–4; ritmo facile e regolare (Zona 2 Garmin)",
         "hr_zone": 2,
+        "pace_fast": "3:50",
+        "pace_slow": "4:00",
         "criteri": "Non recuperare la seduta con doppie sedute ravvicinate; data spostabile nella stessa settimana.",
         "duration_est": "30–40 min",
     },
@@ -708,9 +722,12 @@ def build_volpe_running_workout(week: int = 1) -> WorkoutProposal:
                     f"Recupero attivo ({w_info['rest_label']}): cammino o jogging molto blando. "
                     "Al termine del timer, premi LAP quando sei pronto a partire."
                 ),
-                hr_zone=w_info.get("hr_zone", 2),
+                hr_zone=0,
+                pace_min_per_km_fast=w_info.get("pace_fast", ""),
+                pace_min_per_km_slow=w_info.get("pace_slow", ""),
                 notes=(
                     f"LAVORO PRINCIPALE ({w_info['phase']}): {w_info['reps']} × {w_info['distance_m']} m (Totale: {w_info['total_vol']}) | "
+                    f"Target passo: {w_info.get('pace_fast', '')}–{w_info.get('pace_slow', '')}/km | "
                     f"Obiettivo: {w_info['obiettivo']} | "
                     f"Intensità: {w_info['intensity']} | "
                     f"Criteri tecnici: {w_info['criteri']}"
@@ -850,6 +867,10 @@ VOLPE_2_WEEK_CONFIG: dict[int, dict[str, Any]] = {
             "rest_rep_sec": 50,
             "rest_block_sec": 150,
             "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "pace_200_fast": "3:00",
+            "pace_200_slow": "3:10",
+            "pace_150_fast": "2:55",
+            "pace_150_slow": "3:05",
             "tech_notes": "Prima i 200 m, poi i 150 m. Evitare cali marcati nelle ultime prove.",
         },
     },
@@ -887,6 +908,10 @@ VOLPE_2_WEEK_CONFIG: dict[int, dict[str, Any]] = {
             "rest_rep_sec": 50,
             "rest_block_sec": 150,
             "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "pace_200_fast": "3:15",
+            "pace_200_slow": "3:25",
+            "pace_150_fast": "3:10",
+            "pace_150_slow": "3:20",
             "tech_notes": "Ridurre il volume, mantenere la fluidità e terminare con margine.",
         },
     },
@@ -919,6 +944,10 @@ VOLPE_2_WEEK_CONFIG: dict[int, dict[str, Any]] = {
             "rest_rep_sec": 50,
             "rest_block_sec": 150,
             "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "pace_200_fast": "3:00",
+            "pace_200_slow": "3:10",
+            "pace_150_fast": "2:55",
+            "pace_150_slow": "3:05",
             "tech_notes": "Controllare la differenza tra prima e ultima ripetuta.",
         },
     },
@@ -956,6 +985,10 @@ VOLPE_2_WEEK_CONFIG: dict[int, dict[str, Any]] = {
             "rest_rep_sec": 50,
             "rest_block_sec": 150,
             "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "pace_200_fast": "3:15",
+            "pace_200_slow": "3:25",
+            "pace_150_fast": "3:10",
+            "pace_150_slow": "3:20",
             "tech_notes": "Seduta controllata, senza cercare progressioni di ritmo.",
         },
     },
@@ -988,6 +1021,10 @@ VOLPE_2_WEEK_CONFIG: dict[int, dict[str, Any]] = {
             "rest_rep_sec": 50,
             "rest_block_sec": 150,
             "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "pace_200_fast": "3:00",
+            "pace_200_slow": "3:10",
+            "pace_150_fast": "2:55",
+            "pace_150_slow": "3:05",
             "tech_notes": "Priorità alla ripetibilità dei 200 m.",
         },
     },
@@ -1025,6 +1062,10 @@ VOLPE_2_WEEK_CONFIG: dict[int, dict[str, Any]] = {
             "rest_rep_sec": 50,
             "rest_block_sec": 150,
             "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "pace_200_fast": "3:15",
+            "pace_200_slow": "3:25",
+            "pace_150_fast": "3:10",
+            "pace_150_slow": "3:20",
             "tech_notes": "Non compensare il volume ridotto aumentando l'intensità.",
         },
     },
@@ -1057,6 +1098,10 @@ VOLPE_2_WEEK_CONFIG: dict[int, dict[str, Any]] = {
             "rest_rep_sec": 50,
             "rest_block_sec": 150,
             "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "pace_200_fast": "3:00",
+            "pace_200_slow": "3:10",
+            "pace_150_fast": "2:55",
+            "pace_150_slow": "3:05",
             "tech_notes": "Massimo volume aerobico del ciclo; evitare accelerazioni finali.",
         },
     },
@@ -1094,6 +1139,10 @@ VOLPE_2_WEEK_CONFIG: dict[int, dict[str, Any]] = {
             "rest_rep_sec": 50,
             "rest_block_sec": 150,
             "rest_label": "45–60\" tra ripetute; 2'–3' tra blocchi",
+            "pace_200_fast": "3:15",
+            "pace_200_slow": "3:25",
+            "pace_150_fast": "3:10",
+            "pace_150_slow": "3:20",
             "tech_notes": "Chiudere il ciclo con margine; registrare tempi e RPE.",
         },
     },
@@ -1316,8 +1365,11 @@ def build_volpe_2_workout(seduta: str = "A", week: int = 1) -> WorkoutProposal:
                     "Recupero 45–60\" tra ripetute aerobiche (timer 50\" + LAP alla partenza)."
                 ),
                 hr_zone=0,
+                pace_min_per_km_fast=spec["pace_200_fast"],
+                pace_min_per_km_slow=spec["pace_200_slow"],
                 notes=(
                     f"BLOCCO 1 — {reps_200} × 200 m (Totale aerobico seduta: {spec['total_m']} m) | "
+                    f"Target passo: {spec['pace_200_fast']}–{spec['pace_200_slow']}/km | "
                     f"Ordine: prima 200 m, poi 150 m | {spec['intensity']} (~65–75% vel. rif., evitare prove massimali) | "
                     "Cronometraggio: confrontare prima e ultima ripetuta. "
                     f"Indicazioni: {spec['tech_notes']} Stop se dolore >2/10."
@@ -1353,8 +1405,11 @@ def build_volpe_2_workout(seduta: str = "A", week: int = 1) -> WorkoutProposal:
                     "Recupero 45–60\" tra ripetute aerobiche (timer 50\" + LAP alla partenza)."
                 ),
                 hr_zone=0,
+                pace_min_per_km_fast=spec["pace_150_fast"],
+                pace_min_per_km_slow=spec["pace_150_slow"],
                 notes=(
                     f"BLOCCO 2 — {reps_150} × 150 m (Totale aerobico seduta: {spec['total_m']} m) | "
+                    f"Target passo: {spec['pace_150_fast']}–{spec['pace_150_slow']}/km | "
                     f"{spec['intensity']} (~65–75% vel. rif., evitare prove massimali) | "
                     "Cronometraggio: confrontare prima e ultima ripetuta. "
                     f"Indicazioni: {spec['tech_notes']} Stop se dolore >2/10."

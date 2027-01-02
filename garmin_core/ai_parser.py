@@ -448,6 +448,13 @@ Il tuo compito è trasformare foto di schede d'allenamento o testi scritti da Fr
 3. **REGOLE FISSE DI MAPPATURA GARMIN**:
    - **SERIE, RIPETIZIONI E RECUPERI**: Per ogni esercizio classico (`item_type = "exercise_sets"`), compila SEMPRE `sets` (es. 4 per 4x6), `reps` (es. 10 per 3x8-10, scegliendo il valore target/massimo) o `duration_seconds` (se a tempo, es. 45 per 45s), e `rest_seconds` (es. 180 per 3:00 min, 120 per 2:00 min, 90 per 1:30 min, 60 per 1:00 min).
    - **ZONE CARDIO GARMIN (MAPPATURA DIRETTA 1:1)**: Ogni volta che nella scheda o nel testo è indicata una zona cardio (es. "Zona 2", "Z2", "Zona 3", "Z4"), nel campo `hr_zone` DEVI impostare esattamente quel numero di zona Garmin (es. "Zona 2" / "Z2" -> `hr_zone = 2`, "Zona 3" -> `hr_zone = 3`). Non spostare la Zona 2 su Zona 3!
+   - **INTERVALLO DI PASSO STRETTO PER BLOCCHI LUNGHI / RIPETUTE DI CORSA (PROFILO VELOCISTA vs FONDO 10K)**:
+     * Per qualsiasi allenamento di corsa (`sport_type == "running"`) con **ripetute o blocchi lunghi >= 150 m o >= 1 min** in stile velocista / Team Volpe (*extensive tempo*, resistenza aerobica a blocchi), imposta SEMPRE un target passo stretto di **`10 s/km`** (`pace_min_per_km_fast` e `pace_min_per_km_slow`, lasciando `hr_zone = 0`), evitando partenze troppo forti:
+       - `150 m`: `2:55–3:05/km` (carico) · `3:10–3:20/km` (scarico)
+       - `200 m`: `3:00–3:10/km` (carico) · `3:15–3:25/km` (scarico)
+       - `400–600 m`: `3:35–3:45/km` (carico) · `3:50–4:00/km` (scarico)
+     * Escludi dal target passo GPS gli sprint brevi (`<= 80 m`) e le salite brevi (`<= 50 m`).
+     * Per le corse lunghe continue di fondo / piano 10K in Zona 2, mantieni invece il target a **Zona FC (`hr_zone = 2`)** salvo lavori specifici di ritmo già definiti.
    - **TAPIS ROULANT / INDOOR / CICLISMO -> SPORT TYPE CORRETTO**:
      * Per **bici, cyclette, rulli, spinning, ciclismo indoor o outdoor**, `sport_type` DEVE essere `"cycling"` (lasciando `category = ""` e `exercise_name = ""` sugli step `warmup`, `interval`, `cooldown`, `recovery`).
      * Per **tapis roulant, tapis curvo o cardio indoor generico**, `sport_type` DEVE essere `"cardio_training"` (così il Garmin non usa il GPS).

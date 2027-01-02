@@ -121,7 +121,7 @@ Valuta i valori di `recovery_7d` in `garmin_coach_briefing.json` confrontando **
 - **Clearance & Regole Tecniche**:
   - **Seduta A — Salite (W1/3/5/7)**: pendenza costante, falcata efficace, busto stabile, non sprintare (`RPE 6–7/10`). Stop se la tecnica decade o dolore `> 2/10`.
   - **Seduta A — Traino + Sprint (W2/4/6/8)**: carico slitta **individualizzato** (nessuna `% PC` fissa; annotare carico, superficie e RPE; lieve aumento possibile solo in W6 se postura/passo puliti, mai più ripetizioni). **Sprint liberi `30 m`** in **blocco separato** dopo transizione di `4'–5'`, `95–100%` solo se tecnicamente pulito.
-  - **Seduta B — Aerobica `200 m + 150 m` (W1–W8)**: ordine fisso **prima `200 m`, poi `150 m`** (~65–75% vel. rif., evitare massimali). Confrontare sempre prima e ultima ripetuta per monitorare eventuali cali.
+  - **Seduta B — Aerobica `200 m + 150 m` (W1–W8)**: ordine fisso **prima `200 m`, poi `150 m`** (~65–75% vel. rif., evitare massimali). Su Garmin è impostato un **target passo stretto di `10 s/km`** (CARICO W1/3/5/7: `200 m @ 3:00–3:10/km`, `150 m @ 2:55–3:05/km`; SCARICO W2/4/6/8: `200 m @ 3:15–3:25/km`, `150 m @ 3:10–3:20/km`) per prevenire partenze troppo rapide e cali finali. (`CORSA_10K` mantiene i lunghi Z2 a Zona FC.) Confrontare sempre prima e ultima ripetuta per monitorare eventuali cali.
   - **Semaforo HRV**: in 🟡 Giallo ridurre volume o togliere intensità massimale sugli sprint `30 m`; in 🔴 Rosso o dolore `> 2/10`, stop seduta.
 
 | Sett. | Date | Fase | Martedì — Seduta A (`VOLPE_2_A`) | Giovedì — Seduta B (`VOLPE_2_B`) |
